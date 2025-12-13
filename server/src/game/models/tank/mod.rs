@@ -3,13 +3,12 @@ use crate::game::Vec2;
 use rand::Rng;
 
 // = CONSTANTS
-pub const WORLD_SIZE: f32 = 1000.0;
 
 // tank
 const BASE_SPEED: f32 = 224.0;
 
 const BASE_MAX_HEALTH: f32 = 100.0;
-const BASE_HEALTH_REGEN: f32 = 0.5; // per second
+const BASE_HEALTH_REGEN: f32 = 1.0; // per second
 const BASE_BODY_DAMAGE: f32 = 20.0;
 const BASE_BULLET_SPEED: f32 = 300.0;
 const BASE_BULLET_DAMAGE: f32 = 10.0;
@@ -22,12 +21,26 @@ const BASE_RECOIL: f32 = 50.0; // recoil force when shooting
 const STAT_MULTIPLIER: f32 = 0.1; // 10% per stat point
 
 // level/XP
-const MAX_LEVEL: u32 = 45;
-const XP_PER_LEVEL: [u32; 45] = [
-  0, 4, 13, 28, 50, 78, 113, 157, 211, 275, 350, 437, 538, 655, 787, 938, 1109, 1301, 1516, 1757, 2026, 2325, 2658,
-  3026, 3433, 3883, 4379, 4925, 5525, 6184, 6907, 7698, 8537, 9426, 10368, 11367, 12426, 13549, 14739, 16000, 17337,
-  18754, 20256, 21849, 23536,
+const MAX_LEVEL: u32 = 50;
+const XP_PER_LEVEL: [u32; MAX_LEVEL as usize] = [
+  0, 30, 91, 174, 276, 394, 527, 675, 836, 1009, 1194, 1391, 1599, 1817, 2046, 2285, 2533, 2792, 3059, 3335, 3621,
+  3914, 4217, 4528, 4847, 5174, 5509, 5852, 6203, 6561, 6927, 7300, 7680, 8068, 8462, 8864, 9273, 9688, 10111, 10540,
+  10975, 11418, 11866, 12322, 12783, 13251, 13726, 14206, 14693, 15186,
 ];
+
+// formula
+// (() => {
+//   const max = 50;
+//   const xp = [];
+//
+//   for (let lvl = 1; lvl <= max; lvl++) {
+//    if (lvl === 1) xp.push(0);
+//    else xp.push(Math.round(30 * Math.pow(lvl - 1, 1.6)));
+//   }
+//
+//   console.log(xp);
+//   return xp;
+// })();
 
 //= TANK (PLAYER)
 
@@ -49,7 +62,7 @@ pub struct Tank {
   pub id: u32,
   pub name: String,
   pub pos: Vec2,
-  pub angle: f32, // barrel
+  pub angle: f32,
   pub radius: f32,
   pub color: u32,
 
@@ -118,6 +131,41 @@ impl Tank {
     }
   }
 
+  pub fn new_arclos(id: u32, name: String, pos: Vec2) -> Self {
+    Self {
+      id,
+      name,
+      pos,
+      angle: 0.0,
+      radius: 64.0,
+      color: 0xFFEE8C,
+      health: 10000.0,
+      max_health: 10000.0,
+      regen_delay: 0.0,
+      level: 1,
+      xp: 0,
+      stat_points: 24,
+      stats: TankStats {
+        body_damage: 255,
+        bullet_damage: 255,
+        bullet_penetration: 255,
+        bullet_speed: 12,
+        health_regen: 255,
+        max_health: 255,
+        movement_speed: 12,
+        reload: 24,
+      },
+      kills: 0,
+      input: Vec2::default(),
+      target_angle: 0.0,
+      shooting: false,
+      vel: Vec2::default(),
+      shoot_cooldown: 0.0,
+      invulnerable_timer: 3.0,
+      body_damage_cooldown: 0.0,
+    }
+  }
+
   pub fn update(&mut self, dt: f32) {
     // cooldowns
     if self.shoot_cooldown > 0.0 {
@@ -166,8 +214,8 @@ impl Tank {
     self.pos.x += self.vel.x * dt;
     self.pos.y += self.vel.y * dt;
 
-    self.pos.x = self.pos.x.clamp(self.radius, WORLD_SIZE - self.radius);
-    self.pos.y = self.pos.y.clamp(self.radius, WORLD_SIZE - self.radius);
+    self.pos.x = self.pos.x.clamp(self.radius, crate::WORLD_SIZE - self.radius);
+    self.pos.y = self.pos.y.clamp(self.radius, crate::WORLD_SIZE - self.radius);
 
     self.angle = self.target_angle;
 
@@ -248,7 +296,6 @@ impl Tank {
     while self.level < MAX_LEVEL && self.xp >= XP_PER_LEVEL[self.level as usize] {
       self.level += 1;
       self.stat_points += 1;
-      // self.health = self.max_health; // full heal
     }
   }
 

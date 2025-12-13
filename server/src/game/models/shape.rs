@@ -43,7 +43,7 @@ impl Shape {
   pub fn new_square(pos: Vec2) -> Self {
     let mut rng = rand::thread_rng();
     Self {
-      id: crate::id(),
+      id: crate::shape_id(),
       shape_type: ShapeType::Square,
       pos,
       vel: Vec2::default(),
@@ -63,7 +63,7 @@ impl Shape {
   pub fn new_triangle(pos: Vec2) -> Self {
     let mut rng = rand::thread_rng();
     Self {
-      id: crate::id(),
+      id: crate::shape_id(),
       shape_type: ShapeType::Triangle,
       pos,
       vel: Vec2::default(),
@@ -83,7 +83,7 @@ impl Shape {
   pub fn new_pentagon(pos: Vec2) -> Self {
     let mut rng = rand::thread_rng();
     Self {
-      id: crate::id(),
+      id: crate::shape_id(),
       shape_type: ShapeType::Pentagon,
       pos,
       vel: Vec2::default(),

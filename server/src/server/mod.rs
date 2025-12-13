@@ -27,14 +27,13 @@ impl Server {
 
   pub async fn run(self: Arc<Self>) {
     let app = Router::new()
-      .route("/ws", get(ws_handler_auto))
-      .route("/ws/lobby/{id}", get(ws_handler_lobby))
-      .route("/ws/room/{id}", get(ws_handler_room))
+      .route("/", get(ws_handler_auto))
+      .route("/lobby/{id}", get(ws_handler_lobby))
+      .route("/room/{id}", get(ws_handler_room))
       .layer(CorsLayer::permissive())
       .with_state(self);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3001").await.unwrap();
-    println!("Game server running on http://localhost:3001");
     axum::serve(listener, app).await.unwrap();
   }
 
@@ -66,7 +65,6 @@ impl Server {
     let new_lobby = Arc::new(GameState::new());
     Self::start_game_loop(new_lobby.clone());
     lobbies.insert(lobby_id.to_string(), new_lobby.clone());
-    println!("Created new lobby: {}", lobby_id);
     new_lobby
   }
 
@@ -75,7 +73,6 @@ impl Server {
 
     for (id, lobby) in lobbies.iter() {
       if lobby.player_count().await < self.max_players_per_lobby {
-        println!("Joining existing lobby: {}", id);
         return lobby.clone();
       }
     }

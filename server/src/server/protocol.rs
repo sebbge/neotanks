@@ -86,6 +86,7 @@ pub enum ServerMessage {
     score: u32,
     kills: u32,
   },
+  #[allow(dead_code)]
   Error {
     message: String,
   },

@@ -1,24 +1,40 @@
-import {MessageType} from '../types';
-import type {TankState, BulletState, ShapeState, ShapeType} from '../types';
+import type {Vec2} from '@/types';
+import type {TankState, BulletState, ShapeState, ShapeType} from '@/game/models';
+
+export const MessageType = {
+  // client -> server
+  Join: 0x01,
+  Input: 0x02,
+  Ping: 0x03,
+  Upgrade: 0x04,
+
+  // server -> client
+  Welcome: 0x10,
+  WorldState: 0x11,
+  PlayerJoined: 0x12,
+  PlayerLeft: 0x13,
+  Pong: 0x14,
+  Death: 0x15,
+  Error: 0xff,
+} as const;
 
 export class Protocol {
-  //= ENCODE: client -> server
-
+  // encoding
   static encodeJoin(name: string): ArrayBuffer {
     const nameBytes = new TextEncoder().encode(name);
-    const buffer = new ArrayBuffer(2 + nameBytes.length);
-    const view = new DataView(buffer);
+    const buf = new ArrayBuffer(2 + nameBytes.length);
+    const view = new DataView(buf);
 
     view.setUint8(0, MessageType.Join);
     view.setUint8(1, nameBytes.length);
-    new Uint8Array(buffer, 2).set(nameBytes);
+    new Uint8Array(buf, 2).set(nameBytes);
 
-    return buffer;
+    return buf;
   }
 
   static encodeInput(moveX: number, moveY: number, targetAngle: number, shooting: boolean): ArrayBuffer {
-    const buffer = new ArrayBuffer(14);
-    const view = new DataView(buffer);
+    const buf = new ArrayBuffer(14);
+    const view = new DataView(buf);
 
     view.setUint8(0, MessageType.Input);
     view.setFloat32(1, moveX, true);
@@ -26,30 +42,31 @@ export class Protocol {
     view.setFloat32(9, targetAngle, true);
     view.setUint8(13, shooting ? 1 : 0);
 
-    return buffer;
+    return buf;
   }
 
   static encodeUpgrade(statIndex: number): ArrayBuffer {
-    const buffer = new ArrayBuffer(2);
-    const view = new DataView(buffer);
+    const buf = new ArrayBuffer(2);
+    const view = new DataView(buf);
 
     view.setUint8(0, MessageType.Upgrade);
     view.setUint8(1, statIndex);
 
-    return buffer;
+    return buf;
   }
 
   static encodePing(): ArrayBuffer {
-    const buffer = new ArrayBuffer(9);
-    const view = new DataView(buffer);
+    const buf = new ArrayBuffer(9);
+    const view = new DataView(buf);
 
     view.setUint8(0, MessageType.Ping);
     view.setBigUint64(1, BigInt(Date.now()), true);
 
-    return buffer;
+    return buf;
   }
 
-  //= DECODE: server -> client
+  // decoding
+
   static decode(data: ArrayBuffer): {type: number; payload: unknown} | null {
     const view = new DataView(data);
     if (data.byteLength === 0) return null;
@@ -122,10 +139,13 @@ export class Protocol {
     const tanks: TankState[] = [];
 
     for (let i = 0; i < tankCount; i++) {
+      const id = view.getUint32(offset, true);
+      const x = view.getFloat32(offset + 4, true);
+      const y = view.getFloat32(offset + 8, true);
+      const pos: Vec2 = {x, y};
       tanks.push({
-        id: view.getUint32(offset, true),
-        x: view.getFloat32(offset + 4, true),
-        y: view.getFloat32(offset + 8, true),
+        id,
+        pos,
         angle: view.getFloat32(offset + 12, true),
         radius: view.getFloat32(offset + 16, true),
         health: view.getFloat32(offset + 20, true),
@@ -150,12 +170,18 @@ export class Protocol {
     const bullets: BulletState[] = [];
 
     for (let i = 0; i < bulletCount; i++) {
+      const id = view.getUint32(offset, true);
+      const ownerId = view.getUint32(offset + 4, true);
+      const x = view.getFloat32(offset + 8, true);
+      const y = view.getFloat32(offset + 12, true);
+      const pos: Vec2 = {x, y};
+      const radius = view.getFloat32(offset + 16, true);
+
       bullets.push({
-        id: view.getUint32(offset, true),
-        ownerId: view.getUint32(offset + 4, true),
-        x: view.getFloat32(offset + 8, true),
-        y: view.getFloat32(offset + 12, true),
-        radius: view.getFloat32(offset + 16, true),
+        id,
+        ownerId,
+        pos,
+        radius,
         color:
           '#' +
           view
@@ -172,11 +198,15 @@ export class Protocol {
     const shapes: ShapeState[] = [];
 
     for (let i = 0; i < shapeCount; i++) {
+      const id = view.getUint32(offset, true);
+      const shapeType = view.getUint8(offset + 4) as ShapeType;
+      const x = view.getFloat32(offset + 5, true);
+      const y = view.getFloat32(offset + 9, true);
+      const pos: Vec2 = {x, y};
       shapes.push({
-        id: view.getUint32(offset, true),
-        shapeType: view.getUint8(offset + 4) as ShapeType,
-        x: view.getFloat32(offset + 5, true),
-        y: view.getFloat32(offset + 9, true),
+        id,
+        shapeType,
+        pos,
         angle: view.getFloat32(offset + 13, true),
         radius: view.getFloat32(offset + 17, true),
         health: view.getFloat32(offset + 21, true),

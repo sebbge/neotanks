@@ -27,7 +27,6 @@ body {
   transform-origin: top left;
 }
 
-/* hide scrollbars */
 ::-webkit-scrollbar {
   display: none;
 }

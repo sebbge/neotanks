@@ -56,7 +56,7 @@ impl World {
 
   pub fn add_tank(&mut self, id: u32, name: String) {
     let tank_pos = self.find_safe_spawn_position(None, 100.0);
-    let tank = Tank::new(id, name, tank_pos);
+    let tank = Tank::new_arclos(id, name, tank_pos);
     self.tanks.insert(id, tank);
   }
 
@@ -134,7 +134,7 @@ impl World {
     // TODO: typed defs
     let (shape_radius, shape_type) = if roll < 0.6 {
       (20.0, 0) // square
-    } else if roll < 0.9 {
+    } else if roll < 0.95 {
       (24.0, 1) // triangle
     } else {
       (40.0, 2) // pentagon
@@ -163,7 +163,6 @@ impl World {
     }
 
     // collisions
-    // TODO: clean this
 
     // shape-shape
     let shape_ids: Vec<u32> = self.shapes.keys().cloned().collect();
@@ -358,7 +357,7 @@ impl World {
 
         for (shape_id, shape_damage, tank_body_damage, nx, ny, overlap, shape_mass) in hit_shapes {
           // push both apart
-          let push_force = 300.0;
+          let push_force = 200.0;
           let tank_mass = 2.0;
           let total_mass = tank_mass + shape_mass;
 

@@ -18,7 +18,7 @@ pub struct Bullet {
 impl Bullet {
   pub fn new(owner_id: u32, pos: Vec2, vel: Vec2, damage: f32, penetration: f32, color: u32) -> Self {
     Self {
-      id: crate::id(),
+      id: crate::bullet_id(),
       owner_id,
       pos,
       vel,

@@ -46,7 +46,7 @@ impl GameState {
   }
 
   pub async fn add_player(&self, name: String, tx: Tx) -> u32 {
-    let player_id = crate::id();
+    let player_id = crate::tank_id();
     self.world.write().await.add_tank(player_id, name.clone());
     self.connections.write().await.insert(player_id, tx);
 
@@ -120,7 +120,7 @@ impl GameState {
               "Unknown".to_string()
             }
           } else {
-            "Shapes".to_string()
+            "Shape".to_string()
           };
 
           if let Some(tx) = self.connections.read().await.get(&victim_id) {

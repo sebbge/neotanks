@@ -1,0 +1,8 @@
+{
+  "name": "newtanks-server",
+  "private": true,
+  "scripts": {
+    "dev": "cargo watch -x run",
+    "build": "cargo build"
+  }
+}

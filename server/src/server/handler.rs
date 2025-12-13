@@ -1,4 +1,3 @@
-//TODO: clean this
 use std::sync::Arc;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -72,7 +71,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<GameState>) {
 
               let welcome = ServerMessage::Welcome {
                 player_id: id,
-                world_size: 1000.0, //TODO: depends on gamemode/lobby (defs)
+                world_size: crate::WORLD_SIZE, //TODO: depends on gamemode/lobby (defs)
               };
               state.send_to(id, &welcome).await;
 
