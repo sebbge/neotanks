@@ -1,7 +1,6 @@
 use std::io::{self, Read, Write};
 
 #[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageType {
   // client -> server
   Join = 0x01,
@@ -37,7 +36,6 @@ impl MessageType {
   }
 }
 
-#[derive(Debug, Clone)]
 pub enum ClientMessage {
   Join {
     name: String,
@@ -56,7 +54,6 @@ pub enum ClientMessage {
   },
 }
 
-#[derive(Debug, Clone)]
 pub enum ServerMessage {
   Welcome {
     player_id: u32,
@@ -92,7 +89,6 @@ pub enum ServerMessage {
   },
 }
 
-#[derive(Debug, Clone)]
 pub struct TankState {
   pub id: u32,
   pub x: f32,
@@ -107,7 +103,6 @@ pub struct TankState {
   pub color: u32,
 }
 
-#[derive(Debug, Clone)]
 pub struct BulletState {
   pub id: u32,
   pub owner_id: u32,
@@ -117,7 +112,6 @@ pub struct BulletState {
   pub color: u32,
 }
 
-#[derive(Debug, Clone)]
 pub struct ShapeState {
   pub id: u32,
   pub shape_type: u8, // 0=square, 1=triangle, 2=pentagon

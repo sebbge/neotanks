@@ -6,7 +6,7 @@ use axum::response::Response;
 use futures::{SinkExt, StreamExt};
 use tokio::sync::mpsc;
 
-use crate::game::GameState;
+use crate::game::{Game, Vec2};
 use crate::server::{ClientMessage, Protocol, Server, ServerMessage};
 
 pub async fn ws_handler_auto(ws: WebSocketUpgrade, State(server): State<Arc<Server>>) -> Response {
@@ -23,7 +23,6 @@ pub async fn ws_handler_lobby(
   ws.on_upgrade(move |socket| handle_socket(socket, game))
 }
 
-// private rooms
 pub async fn ws_handler_room(
   Path(id): Path<String>,
   State(server): State<Arc<Server>>,
@@ -33,7 +32,7 @@ pub async fn ws_handler_room(
   ws.on_upgrade(move |socket| handle_socket(socket, game))
 }
 
-async fn handle_socket(socket: WebSocket, state: Arc<GameState>) {
+async fn handle_socket(socket: WebSocket, state: Arc<Game>) {
   let (mut sender, mut receiver) = socket.split();
 
   // outgoing channel
@@ -71,7 +70,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<GameState>) {
 
               let welcome = ServerMessage::Welcome {
                 player_id: id,
-                world_size: crate::WORLD_SIZE, //TODO: depends on gamemode/lobby (defs)
+                world_size: state.get_world_size().await, //TODO: depends on gamemode/lobby (defs)
               };
               state.send_to(id, &welcome).await;
 
@@ -85,7 +84,8 @@ async fn handle_socket(socket: WebSocket, state: Arc<GameState>) {
               shooting,
             } => {
               if let Some(id) = player_id {
-                state.update_input(id, move_x, move_y, target_angle, shooting).await;
+                let new_pos = Vec2::new(move_x, move_y);
+                state.update_player_input(id, new_pos, target_angle, shooting).await;
               }
             }
 

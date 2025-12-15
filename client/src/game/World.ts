@@ -52,7 +52,7 @@ export class World {
     // camera follows tank
     const localTank = this.tanks.get(this.localPlayerId || -1);
     if (localTank) {
-      this.engine.camera.follow(localTank.pos.x, localTank.pos.y, localTank.radius, false);
+      this.engine.camera.follow(localTank.pos.x, localTank.pos.y, localTank.radius, true);
 
       let moveX = 0;
       let moveY = 0;

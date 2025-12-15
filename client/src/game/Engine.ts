@@ -207,18 +207,8 @@ export class Engine {
         );
       }
 
-      // level badge
-      //   ctx.fillStyle = '#000';
-      //   ctx.font = `bold ${12 * this.camera.getScale()}px Arial`;
-      //   ctx.textAlign = 'center';
-      //   ctx.textBaseline = 'middle';
-      //   ctx.fillText(`${tank.level}`, screen.x, screen.y);
-
-      if (isLocal) {
-        ctx.fillStyle = '#333';
-        ctx.font = '14px Arial';
-        ctx.fillText(this.playerName, screen.x, screen.y + screenRadius + 15);
-      }
+      drawText(ctx, `${tank.level}`, screen.x, screen.y, 12, 2);
+      drawText(ctx, tank.name, screen.x, screen.y + screenRadius + 15, 12, 2, {fontWeight: 'normal'});
     }
   }
 
@@ -362,12 +352,10 @@ export class Engine {
     const localTank = tanks.get(localPlayerId || -1)!;
 
     // ping
-    ctx.fillStyle = '#333';
-    ctx.font = '14px monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`Ping: ${latency}ms`, 10, 25);
-    ctx.fillText(`Tanks: ${tanks.size}`, 10, 45);
-    ctx.fillText(`Score: ${localTank?.xp}`, 10, 64);
+    drawText(ctx, `Ping: ${latency}ms`, 10, 25, 14, 1, {textAlign: 'left', fontFamily: 'monospace'});
+    drawText(ctx, `Tanks: ${tanks.size}`, 10, 45, 14, 1, {textAlign: 'left', fontFamily: 'monospace'});
+    drawText(ctx, `Score: ${localTank?.xp}`, 10, 64, 14, 1, {textAlign: 'left', fontFamily: 'monospace'});
 
     if (localTank) {
       this.renderXPBar(localTank, dt);
@@ -460,15 +448,26 @@ export class Engine {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
     ctx.fillRect(panelX, panelY, 200, lineHeight * 10);
 
-    ctx.fillStyle = '#FFD700';
-    ctx.font = 'bold 14px Arial';
-    ctx.textAlign = 'left';
-    ctx.fillText(`Stat Points: ${tank.statPoints}`, panelX + 10, panelY + 20);
+    drawText(
+      ctx,
+      `Stat Points: ${tank.statPoints}`,
+      panelX + 10,
+      panelY + 20,
+      14,
+      1,
+      {
+        textAlign: 'left',
+        fontWeight: 'bold',
+      },
+      '#FFD700',
+      '#000'
+    );
 
-    ctx.font = '12px Arial';
-    ctx.fillStyle = '#fff';
     for (let i = 0; i < STAT_NAMES.length; i++) {
-      ctx.fillText(`[${i + 1}] ${STAT_NAMES[i]}`, panelX + 10, panelY + 45 + i * lineHeight);
+      drawText(ctx, `[${i + 1}] ${STAT_NAMES[i]}`, panelX + 10, panelY + 45 + i * lineHeight, 12, 1, {
+        textAlign: 'left',
+        fontWeight: 'normal',
+      });
     }
   }
 
@@ -482,16 +481,26 @@ export class Engine {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
     ctx.fillRect(x - 10, y - 10, 180, 30 + sortedTanks.length * 22);
 
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 14px Arial';
-    ctx.textAlign = 'left';
-    ctx.fillText('Leaderboard', x, y + 8);
+    drawText(ctx, 'Leaderboard', x, y + 8, 14, 1, {textAlign: 'left', fontWeight: 'bold'});
 
-    ctx.font = '12px Arial';
     sortedTanks.forEach((tank, i) => {
       const isLocal = tank.id === localPlayerId;
-      ctx.fillStyle = isLocal ? '#FFD700' : '#fff';
-      ctx.fillText(`${i + 1}. Lv.${tank.level}`, x, y + 30 + i * 22);
+      const color = isLocal ? '#FFD700' : '#fff';
+      drawText(
+        ctx,
+        `${i + 1}. Lv.${tank.level}`,
+        x,
+        y + 30 + i * 22,
+        12,
+        1,
+
+        {
+          textAlign: 'left',
+          fontWeight: 'normal',
+        },
+
+        color
+      );
     });
   }
 
@@ -642,11 +651,18 @@ function drawText(
   y: number,
   size: number = 12,
   outlineSize: number = 1,
+  options?: {
+    textAlign?: 'left' | 'center' | 'right';
+    fontWeight?: 'normal' | 'bold';
+    fontFamily?: string;
+  },
   color: string = '#fff',
   outlineColor: string = '#222'
 ) {
-  ctx.font = `bold ${size}px Arial`;
-  ctx.textAlign = 'center';
+  const {textAlign = 'center', fontWeight = 'bold', fontFamily = 'Arial'} = options || {};
+
+  ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
+  ctx.textAlign = textAlign;
   ctx.textBaseline = 'middle';
 
   if (outlineSize > 0) {

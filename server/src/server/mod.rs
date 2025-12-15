@@ -1,8 +1,8 @@
-use crate::game::GameState;
+use crate::game::Game;
 use axum::{Router, routing::get};
 use std::collections::HashMap;
-use std::{sync::Arc, time::Duration};
-use tokio::sync::RwLock;
+use std::sync::Arc;
+use tokio::{net::TcpListener, sync::RwLock};
 use tower_http::cors::CorsLayer;
 
 mod protocol;
@@ -10,46 +10,32 @@ pub use protocol::*;
 mod handler;
 use handler::*;
 
-const TICK_RATE: u64 = 60;
-
 pub struct Server {
-  lobbies: RwLock<HashMap<String, Arc<GameState>>>,
+  lobbies: RwLock<HashMap<String, Arc<Game>>>,
   max_players_per_lobby: u64,
 }
-
 impl Server {
-  pub fn new() -> Arc<Self> {
-    Arc::new(Self {
+  pub fn new() -> Self {
+    Self {
       lobbies: RwLock::new(HashMap::new()),
       max_players_per_lobby: 50,
-    })
+    }
   }
 
-  pub async fn run(self: Arc<Self>) {
-    let app = Router::new()
+  pub async fn run(self, port: u16) {
+    let service = Router::new()
       .route("/", get(ws_handler_auto))
       .route("/lobby/{id}", get(ws_handler_lobby))
       .route("/room/{id}", get(ws_handler_room))
       .layer(CorsLayer::permissive())
-      .with_state(self);
+      .with_state(Arc::new(self));
 
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3001").await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    let ip = format!("0.0.0.0:{}", port);
+    let listener = TcpListener::bind(ip).await.unwrap();
+    axum::serve(listener, service).await.unwrap();
   }
 
-  fn start_game_loop(game: Arc<GameState>) {
-    tokio::spawn(async move {
-      let mut interval = tokio::time::interval(Duration::from_millis(1000 / TICK_RATE));
-      let dt = 1.0 / TICK_RATE as f32;
-
-      loop {
-        interval.tick().await;
-        game.tick(dt).await;
-      }
-    });
-  }
-
-  pub async fn get_or_create(&self, lobby_id: &str) -> Arc<GameState> {
+  pub async fn get_or_create(&self, lobby_id: &str) -> Arc<Game> {
     {
       let lobbies = self.lobbies.read().await;
       if let Some(lobby) = lobbies.get(lobby_id) {
@@ -62,16 +48,16 @@ impl Server {
       return lobby.clone();
     }
 
-    let new_lobby = Arc::new(GameState::new());
-    Self::start_game_loop(new_lobby.clone());
-    lobbies.insert(lobby_id.to_string(), new_lobby.clone());
-    new_lobby
+    let game = Game::new();
+    game.clone().start();
+    lobbies.insert(lobby_id.to_string(), game.clone());
+    game
   }
 
-  pub async fn find_available(&self) -> Arc<GameState> {
+  pub async fn find_available(&self) -> Arc<Game> {
     let lobbies = self.lobbies.read().await;
 
-    for (id, lobby) in lobbies.iter() {
+    for (_id, lobby) in lobbies.iter() {
       if lobby.player_count().await < self.max_players_per_lobby {
         return lobby.clone();
       }

@@ -1,106 +1,93 @@
 use crate::server::{BulletState, Protocol, ServerMessage, ShapeState, TankState};
-use std::collections::HashMap;
-use std::sync::Arc;
-use tokio::sync::{RwLock, mpsc};
+use std::{collections::HashMap, sync::Arc};
+use tokio::sync::{RwLock, mpsc::UnboundedSender};
+use tokio::time;
 
 mod models;
 use models::{GameEvent, World};
 
-pub type Tx = mpsc::UnboundedSender<Vec<u8>>;
-pub type PlayerConnections = Arc<RwLock<HashMap<u32, Tx>>>;
+mod types;
+pub use types::*;
 
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Vec2 {
-  pub x: f32,
-  pub y: f32,
+pub type Tx = UnboundedSender<Vec<u8>>;
+
+pub struct Game {
+  world: RwLock<World>,
+  connections: RwLock<HashMap<u32, Tx>>,
 }
-
-impl Vec2 {
-  pub fn new(x: f32, y: f32) -> Self {
-    Self { x, y }
+impl Game {
+  pub fn new() -> Arc<Self> {
+    Arc::new(Self {
+      world: RwLock::new(World::new()),
+      connections: RwLock::new(HashMap::new()),
+    })
   }
 
-  pub fn normalized(&self) -> Self {
-    let len = (self.x * self.x + self.y * self.y).sqrt();
-    if len > 0.0 {
-      Self {
-        x: self.x / len,
-        y: self.y / len,
+  pub fn start(self: Arc<Self>) {
+    const TICK_RATE: u64 = 60;
+
+    tokio::spawn(async move {
+      let mut interval = time::interval(time::Duration::from_millis(1000 / TICK_RATE));
+      let dt = 1.0 / TICK_RATE as f32;
+
+      loop {
+        interval.tick().await;
+        self.tick(dt).await;
       }
-    } else {
-      Self { x: 0.0, y: 0.0 }
-    }
+    });
   }
-}
-pub struct GameState {
-  pub world: Arc<RwLock<World>>,
-  pub connections: PlayerConnections,
-}
+  //
 
-impl GameState {
-  pub fn new() -> Self {
-    Self {
-      world: Arc::new(RwLock::new(World::new())),
-      connections: Arc::new(RwLock::new(HashMap::new())),
-    }
+  pub async fn get_world_size(&self) -> f32 {
+    self.world.read().await.size
   }
 
   pub async fn add_player(&self, name: String, tx: Tx) -> u32 {
-    let player_id = crate::tank_id();
-    self.world.write().await.add_tank(player_id, name.clone());
-    self.connections.write().await.insert(player_id, tx);
+    let id = crate::player_id();
+    self.connections.write().await.insert(id, tx);
+    self.world.write().await.add_tank(id, name.clone());
 
-    let tank = self.world.read().await.tanks.get(&player_id).cloned();
-    if let Some(t) = tank {
+    if let Some(tank) = self.world.read().await.tanks.get(&id).cloned().map(|t| t.data) {
       let msg = ServerMessage::PlayerJoined {
-        id: t.id,
-        name: t.name,
-        x: t.pos.x,
-        y: t.pos.y,
+        id: tank.id,
+        name: tank.name,
+        x: tank.pos.x,
+        y: tank.pos.y,
       };
-      self.broadcast_except(player_id, &msg).await;
+      self.broadcast_except(id, &msg).await;
     }
 
-    player_id
+    id
   }
 
-  pub async fn remove_player(&self, player_id: u32) {
-    self.world.write().await.remove_tank(player_id);
-    self.connections.write().await.remove(&player_id);
+  pub async fn remove_player(&self, id: u32) {
+    self.world.write().await.remove_tank(id);
+    self.connections.write().await.remove(&id);
 
-    let msg = ServerMessage::PlayerLeft { id: player_id };
-    self.broadcast(&msg).await;
+    self.broadcast(&ServerMessage::PlayerLeft { id }).await;
   }
 
-  pub async fn update_input(&self, player_id: u32, move_x: f32, move_y: f32, target_angle: f32, shooting: bool) {
-    let mut world = self.world.write().await;
-    if let Some(tank) = world.tanks.get_mut(&player_id) {
-      tank.set_input(move_x, move_y, target_angle, shooting);
+  pub async fn update_player_input(&self, id: u32, new_pos: Vec2, new_angle: f32, shooting: bool) {
+    if let Some(tank) = self.world.write().await.tanks.get_mut(&id) {
+      tank.data.set_input(new_pos, new_angle, shooting);
     }
   }
 
-  pub async fn upgrade_stat(&self, player_id: u32, stat_index: u8) {
-    let mut world = self.world.write().await;
-    if let Some(tank) = world.tanks.get_mut(&player_id) {
+  pub async fn upgrade_stat(&self, id: u32, stat_index: u8) {
+    if let Some(tank) = self.world.write().await.tanks.get_mut(&id) {
       tank.upgrade_stat(stat_index);
     }
   }
 
   pub async fn tick(&self, dt: f32) {
-    // shoot tanks
     {
       let mut world = self.world.write().await;
-      let tank_ids: Vec<u32> = world.tanks.keys().cloned().collect();
-      for tank_id in tank_ids {
-        world.tank_shoot(tank_id);
+      for id in world.tanks.keys().cloned().collect::<Vec<u32>>() {
+        world.tank_shoot(id);
       }
     }
 
-    // update world
-    let events = self.world.write().await.update(dt);
-
-    // handle events
-    for event in events {
+    for event in self.world.write().await.update(dt) {
       #[allow(clippy::single_match)]
       #[allow(unreachable_patterns)]
       match event {
@@ -114,8 +101,8 @@ impl GameState {
           let killer_name = if let Some(kid) = killer_id {
             let mut world = self.world.write().await;
             if let Some(killer) = world.tanks.get_mut(&kid) {
-              killer.kills += 1;
-              killer.name.clone()
+              killer.data.kills += 1;
+              killer.data.name.clone()
             } else {
               "Unknown".to_string()
             }
@@ -123,6 +110,7 @@ impl GameState {
             "Shape".to_string()
           };
 
+          // death
           if let Some(tx) = self.connections.read().await.get(&victim_id) {
             let msg = ServerMessage::Death {
               killer_id: killer_id.unwrap_or(0),
@@ -137,7 +125,6 @@ impl GameState {
           }
 
           self.world.write().await.remove_tank(victim_id);
-
           let msg = ServerMessage::PlayerLeft { id: victim_id };
           self.broadcast(&msg).await;
         }
@@ -151,21 +138,24 @@ impl GameState {
   async fn broadcast_world_state(&self) {
     let world = self.world.read().await;
 
+    // todo: implement Into trait Tank -> TankState
+    // todo: .serialize() to the binary protocol
+    // todo: maybe world.get_state() or get_entities()
     let tanks: Vec<TankState> = world
       .tanks
       .values()
       .map(|t| TankState {
-        id: t.id,
-        x: t.pos.x,
-        y: t.pos.y,
-        angle: t.angle,
-        radius: t.radius,
-        health: t.health,
-        max_health: t.max_health,
-        level: t.level,
-        xp: t.xp,
-        stat_points: t.stat_points,
-        color: t.color,
+        id: t.data.id,
+        x: t.data.pos.x,
+        y: t.data.pos.y,
+        angle: t.data.angle,
+        radius: t.data.radius,
+        health: t.data.health,
+        max_health: t.data.max_health,
+        level: t.data.level,
+        xp: t.data.xp,
+        stat_points: t.data.stat_points,
+        color: t.data.color,
       })
       .collect();
 
@@ -173,12 +163,12 @@ impl GameState {
       .bullets
       .values()
       .map(|b| BulletState {
-        id: b.id,
-        owner_id: b.owner_id,
-        x: b.pos.x,
-        y: b.pos.y,
-        radius: b.radius,
-        color: b.color,
+        id: b.data.id,
+        owner_id: b.data.owner_id,
+        x: b.data.pos.x,
+        y: b.data.pos.y,
+        radius: b.data.radius,
+        color: b.data.color,
       })
       .collect();
 
@@ -199,15 +189,14 @@ impl GameState {
       .collect();
 
     let msg = ServerMessage::WorldState { tanks, bullets, shapes };
-    drop(world); // !!
+    drop(world);
 
     self.broadcast(&msg).await;
   }
 
   async fn broadcast(&self, msg: &ServerMessage) {
     if let Ok(data) = Protocol::encode(msg) {
-      let connections = self.connections.read().await;
-      for tx in connections.values() {
+      for tx in self.connections.read().await.values() {
         let _ = tx.send(data.clone());
       }
     }
@@ -215,8 +204,7 @@ impl GameState {
 
   async fn broadcast_except(&self, except_id: u32, msg: &ServerMessage) {
     if let Ok(data) = Protocol::encode(msg) {
-      let connections = self.connections.read().await;
-      for (id, tx) in connections.iter() {
+      for (id, tx) in self.connections.read().await.iter() {
         if *id != except_id {
           let _ = tx.send(data.clone());
         }
@@ -234,11 +222,5 @@ impl GameState {
 
   pub async fn player_count(&self) -> u64 {
     self.connections.read().await.len() as u64
-  }
-}
-
-impl Default for GameState {
-  fn default() -> Self {
-    Self::new()
   }
 }
