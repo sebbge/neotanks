@@ -1,6 +1,6 @@
-import {STAT_NAMES, type MapN, type Vec2} from '@/types';
+import {STAT_NAMES, type MapN, type Rect, type Vec2} from '@/types';
 import {Camera} from './Camera';
-import type {Tank, BulletState, ShapeState, DeathEffect} from '@/game/models';
+import type {Tank, Bullet, Shape, DeathEffect} from '@/game/models';
 import {ShapeType} from '@/game/models';
 
 // must be aligned with server XP_PER_LEVEL
@@ -41,7 +41,7 @@ export class Engine {
     const startY = Math.floor(bounds.top / this.gridSize) * this.gridSize;
 
     for (let x = startX; x <= bounds.right; x += this.gridSize) {
-      const screen = this.camera.worldToScreen(x, 0);
+      const screen = this.camera.worldToScreen({x, y: 0});
       ctx.beginPath();
       ctx.moveTo(screen.x, 0);
       ctx.lineTo(screen.x, this.canvas.height);
@@ -49,7 +49,7 @@ export class Engine {
     }
 
     for (let y = startY; y <= bounds.bottom; y += this.gridSize) {
-      const screen = this.camera.worldToScreen(0, y);
+      const screen = this.camera.worldToScreen({x: 0, y});
       ctx.beginPath();
       ctx.moveTo(0, screen.y);
       ctx.lineTo(this.canvas.width, screen.y);
@@ -57,10 +57,10 @@ export class Engine {
     }
   }
 
-  public worldBounds(worldSize: number): void {
+  public worldBounds(worldBounds: Rect): void {
     const ctx = this.ctx;
-    const topLeft = this.camera.worldToScreen(0, 0);
-    const bottomRight = this.camera.worldToScreen(worldSize, worldSize);
+    const topLeft = this.camera.worldToScreen(worldBounds.min);
+    const bottomRight = this.camera.worldToScreen(worldBounds.max);
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
 
@@ -74,12 +74,22 @@ export class Engine {
     ctx.fillRect(bottomRight.x, topLeft.y, this.canvas.width - bottomRight.x, bottomRight.y - topLeft.y);
   }
 
-  public shapes(shapes: MapN<ShapeState>, shapeHits: MapN<number>): void {
+  public shapes(dt: number, shapes: MapN<Shape>, shapeHits: MapN<number>): void {
     const ctx = this.ctx;
 
     for (const shape of shapes.values()) {
-      const screen = this.camera.worldToScreen(shape.pos.x, shape.pos.y);
+      const screen = this.camera.worldToScreen(shape.pos);
       const screenRadius = shape.radius * this.camera.getScale();
+
+      // interpolate
+      shape.pos.x += (shape.targetPos.x - shape.pos.x) * Math.min(1, dt * 15);
+      shape.pos.y += (shape.targetPos.y - shape.pos.y) * Math.min(1, dt * 15);
+
+      // angle interpolation
+      let angleDiff = shape.targetAngle - shape.angle;
+      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+      shape.angle += angleDiff * Math.min(1, dt * 15);
 
       ctx.save();
       ctx.translate(screen.x, screen.y);
@@ -99,10 +109,19 @@ export class Engine {
           else ctx.lineTo(x, y);
         }
         ctx.closePath();
-      } else {
+      } else if (shape.shapeType === ShapeType.Pentagon) {
         // pentagon
         for (let i = 0; i < 5; i++) {
           const angle = (i * Math.PI * 2) / 5 - Math.PI / 2;
+          const x = Math.cos(angle) * screenRadius;
+          const y = Math.sin(angle) * screenRadius;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+      } else if (shape.shapeType === ShapeType.Hexagon) {
+        for (let i = 0; i < 6; i++) {
+          const angle = (i * Math.PI * 2) / 6 - Math.PI / 2;
           const x = Math.cos(angle) * screenRadius;
           const y = Math.sin(angle) * screenRadius;
           if (i === 0) ctx.moveTo(x, y);
@@ -138,12 +157,15 @@ export class Engine {
     }
   }
 
-  public bullets(bullets: MapN<BulletState>): void {
+  public bullets(dt: number, bullets: MapN<Bullet>): void {
     const ctx = this.ctx;
 
     for (const bullet of bullets.values()) {
-      const screen = this.camera.worldToScreen(bullet.pos.x, bullet.pos.y);
+      const screen = this.camera.worldToScreen(bullet.pos);
       const screenRadius = bullet.radius * this.camera.getScale();
+
+      bullet.pos.x += (bullet.targetPos.x - bullet.pos.x) * Math.min(1, dt * 15);
+      bullet.pos.y += (bullet.targetPos.y - bullet.pos.y) * Math.min(1, dt * 15);
 
       ctx.beginPath();
       ctx.arc(screen.x, screen.y, screenRadius, 0, Math.PI * 2);
@@ -155,13 +177,25 @@ export class Engine {
     }
   }
 
-  public tanks(tanks: MapN<Tank>, tankHeals: MapN<number>, localPlayerId: number | null): void {
+  public tanks(dt: number, tanks: MapN<Tank>, tankHeals: MapN<number>, localPlayerId: number | null): void {
     const ctx = this.ctx;
 
     for (const tank of tanks.values()) {
-      const screen = this.camera.worldToScreen(tank.pos.x, tank.pos.y);
+      const screen = this.camera.worldToScreen(tank.pos);
       const screenRadius = tank.radius * this.camera.getScale();
-      const isLocal = tank.id === localPlayerId;
+
+      // interpolate
+      tank.pos.x += (tank.target.x - tank.pos.x) * Math.min(1, dt * 15);
+      tank.pos.y += (tank.target.y - tank.pos.y) * Math.min(1, dt * 15);
+
+      // angle interpolation
+      let angleDiff = tank.targetAngle - tank.angle;
+      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+      tank.angle += angleDiff * Math.min(1, dt * 15);
+
+      // barrel recoil
+      if (tank.barrelRecoil > 0) tank.barrelRecoil = Math.max(0, tank.barrelRecoil - dt * 2); // 0.2s
 
       ctx.save();
       ctx.translate(screen.x, screen.y);
@@ -509,7 +543,7 @@ export class Engine {
     const ctx = this.ctx;
 
     for (const effect of this.deathFX) {
-      const screen = this.camera.worldToScreen(effect.pos.x, effect.pos.y);
+      const screen = this.camera.worldToScreen(effect.pos);
       const screenRadius = effect.radius * this.camera.getScale() * effect.scale;
 
       ctx.save();

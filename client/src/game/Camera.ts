@@ -54,10 +54,10 @@ export class Camera {
     };
   }
 
-  public worldToScreen(worldX: number, worldY: number): Vec2 {
+  public worldToScreen(worldPos: Vec2): Vec2 {
     return {
-      x: (worldX - this.pos.x) * this.scale + this.screenSize.x / 2,
-      y: (worldY - this.pos.y) * this.scale + this.screenSize.y / 2,
+      x: (worldPos.x - this.pos.x) * this.scale + this.screenSize.x * 0.5,
+      y: (worldPos.y - this.pos.y) * this.scale + this.screenSize.y * 0.5,
     };
   }
 

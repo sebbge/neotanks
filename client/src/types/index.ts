@@ -13,5 +13,9 @@ export interface Vec2 {
   x: number;
   y: number;
 }
+export interface Rect {
+  min: Vec2;
+  max: Vec2;
+}
 
 export type MapN<T> = Map<number, T>;

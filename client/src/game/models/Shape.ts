@@ -4,6 +4,7 @@ export const ShapeType = {
   Square: 0,
   Triangle: 1,
   Pentagon: 2,
+  Hexagon: 3,
 } as const;
 
 export type ShapeType = (typeof ShapeType)[keyof typeof ShapeType];
@@ -14,9 +15,12 @@ export interface ShapeState {
   pos: Vec2;
   angle: number;
   radius: number;
+  color: string;
   health: number;
   maxHealth: number;
-  color: string;
 }
 
-export interface Shape extends ShapeState {}
+export interface Shape extends ShapeState {
+  targetPos: Vec2;
+  targetAngle: number;
+}

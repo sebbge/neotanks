@@ -1,10 +1,7 @@
-mod counters;
-use counters::*;
-
-mod game;
+mod protocol;
 mod server;
 
 #[tokio::main]
 async fn main() {
-  server::Server::new().run(3000).await
+  server::Server::new().run(3001).await
 }

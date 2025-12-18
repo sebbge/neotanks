@@ -8,4 +8,6 @@ export interface BulletState {
   color: string;
 }
 
-export interface Bullet extends BulletState {}
+export interface Bullet extends BulletState {
+  targetPos: Vec2;
+}

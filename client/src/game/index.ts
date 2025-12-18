@@ -51,18 +51,19 @@ export class Game {
 
   private onPacket(type: number, payload: unknown): void {
     switch (type) {
-      case MessageType.Welcome: {
-        const {playerId, worldSize} = payload as {playerId: number; worldSize: number};
-        this.world.localPlayerId = playerId;
-        this.world.size = worldSize;
-        this.state = 'playing';
-        this.deathInfo = null;
-        break;
-      }
-
       case MessageType.WorldState: {
         const data = payload as {tanks: TankState[]; bullets: BulletState[]; shapes: ShapeState[]};
         this.world.update(data);
+        break;
+      }
+
+      case MessageType.Welcome: {
+        const {playerId, worldBounds} = payload as {playerId: number; worldBounds: {min: Vec2; max: Vec2}};
+
+        this.world.localPlayerId = playerId;
+        this.world.bounds = worldBounds;
+        this.state = 'playing';
+        this.deathInfo = null;
         break;
       }
 
@@ -78,14 +79,19 @@ export class Game {
       }
 
       case MessageType.Death: {
-        const {killerName, level, score, kills} = payload as {
+        const {victimId, victimName, killerName, level, score, kills} = payload as {
+          victimId: number;
+          victimName: string;
           killerName: string;
           level: number;
           score: number;
           kills: number;
         };
-        this.deathInfo = {killerName, level, score, kills};
-        this.world.localPlayerId = null;
+
+        if (victimId === this.world.localPlayerId) {
+          this.deathInfo = {killerName, level, score, kills};
+          this.world.localPlayerId = null;
+        }
         break;
       }
     }

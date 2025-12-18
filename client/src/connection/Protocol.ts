@@ -74,14 +74,18 @@ export class Protocol {
     const type = view.getUint8(0);
 
     switch (type) {
-      case MessageType.Welcome:
+      case MessageType.Welcome: {
         return {
           type,
           payload: {
             playerId: view.getUint32(1, true),
-            worldSize: view.getFloat32(5, true),
+            worldBounds: {
+              min: {x: view.getFloat32(5, true), y: view.getFloat32(9, true)},
+              max: {x: view.getFloat32(13, true), y: view.getFloat32(17, true)},
+            },
           },
         };
+      }
 
       case MessageType.WorldState:
         return {

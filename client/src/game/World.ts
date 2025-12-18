@@ -1,17 +1,21 @@
 import type {MapN, Vec2} from '@/types';
-import type {Tank, TankState, BulletState, ShapeState, DeathInfo} from '@/game/models';
+import type {Tank, TankState, Bullet, BulletState, Shape, ShapeState, DeathInfo} from '@/game/models';
 import type {Engine} from './Engine';
 import type {InputPayload} from '@/connection';
 
+export interface Rect {
+  min: Vec2;
+  max: Vec2;
+}
 export class World {
   public tanks: MapN<Tank> = new Map();
-  private bullets: MapN<BulletState> = new Map();
-  private shapes: MapN<ShapeState> = new Map();
+  private bullets: MapN<Bullet> = new Map();
+  private shapes: MapN<Shape> = new Map();
   private shapeHitTimers: MapN<number> = new Map();
   private tankHealTimers: MapN<number> = new Map();
   public localPlayerId: number | null = null;
 
-  public size: number = 4000;
+  public bounds: Rect = {min: {x: -1000, y: -1000}, max: {x: 1000, y: 1000}};
 
   private engine: Engine;
 
@@ -19,22 +23,6 @@ export class World {
     this.engine = engine;
   }
   public updateLocals(dt: number, keys: Set<String>, mousePos: Vec2, shooting: boolean): InputPayload | null {
-    // interpolate tanks
-    for (const tank of this.tanks.values()) {
-      tank.pos.x += (tank.target.x - tank.pos.x) * Math.min(1, dt * 15);
-      tank.pos.y += (tank.target.y - tank.pos.y) * Math.min(1, dt * 15);
-
-      // angle interpolation
-      let angleDiff = tank.targetAngle - tank.angle;
-      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-      tank.angle += angleDiff * Math.min(1, dt * 15);
-
-      // barrel recoil
-      if (tank.barrelRecoil > 0) tank.barrelRecoil = Math.max(0, tank.barrelRecoil - dt * 2); // 0.2s
-    }
-
-    // heal timers
     for (const [id, timer] of this.tankHealTimers) {
       const nt = timer - dt;
       if (nt <= 0) this.tankHealTimers.delete(id);
@@ -76,16 +64,16 @@ export class World {
   }
 
   public update(data: {tanks: TankState[]; bullets: BulletState[]; shapes: ShapeState[]}): void {
-    const receivedIds = new Set<number>();
-
-    // tanks
+    //= Tanks
+    const tankReceivedIds = new Set<number>();
     for (const state of data.tanks) {
-      receivedIds.add(state.id);
+      tankReceivedIds.add(state.id);
 
       const existing = this.tanks.get(state.id);
       if (existing) {
         existing.target = state.pos;
         existing.targetAngle = state.angle;
+
         existing.radius = state.radius;
         if (state.health > existing.health) {
           if (!this.tankHealTimers.has(state.id)) this.tankHealTimers.set(state.id, 1);
@@ -98,17 +86,7 @@ export class World {
         existing.color = state.color;
       } else {
         this.tanks.set(state.id, {
-          id: state.id,
-          pos: state.pos,
-          angle: state.angle,
-          radius: state.radius,
-          health: state.health,
-          maxHealth: state.maxHealth,
-          level: state.level,
-          xp: state.xp,
-          statPoints: state.statPoints,
-          color: state.color,
-          name: state.name,
+          ...state,
 
           target: state.pos,
           targetAngle: state.angle,
@@ -119,58 +97,77 @@ export class World {
 
     // deaths
     for (const id of this.tanks.keys()) {
-      if (!receivedIds.has(id)) {
+      if (!tankReceivedIds.has(id)) {
         const tank = this.tanks.get(id)!;
-        if (id !== this.localPlayerId) {
-          this.engine.createDeathEffect(tank.pos, tank.radius, tank.color, 'tank', undefined, tank.angle);
-        }
+        this.engine.createDeathEffect(tank.pos, tank.radius, tank.color, 'tank', undefined, tank.angle);
         this.tankHealTimers.delete(id);
         this.tanks.delete(id);
       }
     }
 
-    // bullets
-    const newBulletIds = new Set(data.bullets.map((b) => b.id));
-    const oldBulletIds = new Set(this.bullets.keys());
-    for (const [id, bullet] of this.bullets) {
-      if (!newBulletIds.has(id)) {
-        this.engine.createDeathEffect(bullet.pos, bullet.radius, bullet.color, 'bullet', undefined, 0);
-      }
-    }
+    //= Bullets
+    const bulletReceivedIds = new Set<number>();
+    for (const state of data.bullets) {
+      bulletReceivedIds.add(state.id);
 
-    // recoil for new bullets
-    for (const bullet of data.bullets) {
-      if (!oldBulletIds.has(bullet.id)) {
-        const tank = this.tanks.get(bullet.ownerId);
+      const existing = this.bullets.get(state.id);
+      if (existing) {
+        existing.targetPos = state.pos;
+
+        existing.radius = state.radius;
+        existing.color = state.color;
+      } else {
+        const tank = this.tanks.get(state.ownerId);
         if (tank) tank.barrelRecoil = 1.0;
+
+        this.bullets.set(state.id, {
+          ...state,
+          targetPos: state.pos,
+        });
       }
     }
 
-    this.bullets.clear();
-    for (const bullet of data.bullets) {
-      this.bullets.set(bullet.id, bullet);
+    for (const id of this.bullets.keys()) {
+      if (!bulletReceivedIds.has(id)) {
+        const bullet = this.bullets.get(id)!;
+        this.engine.createDeathEffect(bullet.pos, bullet.radius, bullet.color, 'bullet', undefined, 0);
+        this.bullets.delete(id);
+      }
     }
 
-    // shapes
-    const newShapeIds = new Set(data.shapes.map((s) => s.id));
-    for (const [id, shape] of this.shapes) {
-      if (!newShapeIds.has(id)) {
+    //= Shapes
+    const shapeReceivedIds = new Set<number>();
+    for (const state of data.shapes) {
+      shapeReceivedIds.add(state.id);
+
+      const existing = this.shapes.get(state.id);
+      if (existing) {
+        if (state.health < existing.health) this.shapeHitTimers.set(state.id, 0.2);
+
+        existing.targetPos = state.pos;
+        existing.targetAngle = state.angle;
+
+        existing.shapeType = state.shapeType;
+        existing.radius = state.radius;
+        existing.color = state.color;
+        existing.health = state.health;
+        existing.maxHealth = state.maxHealth;
+      } else {
+        this.shapes.set(state.id, {
+          ...state,
+          targetPos: state.pos,
+          targetAngle: state.angle,
+        });
+      }
+    }
+
+    for (const id of this.shapes.keys()) {
+      if (!shapeReceivedIds.has(id)) {
+        const shape = this.shapes.get(id)!;
         this.engine.createDeathEffect(shape.pos, shape.radius, shape.color, 'shape', shape.shapeType, shape.angle);
         this.shapeHitTimers.delete(id);
+        this.shapes.delete(id);
       }
-    }
-
-    // shape death
-    for (const newShape of data.shapes) {
-      const oldShape = this.shapes.get(newShape.id);
-      if (oldShape && newShape.health < oldShape.health) {
-        this.shapeHitTimers.set(newShape.id, 0.2); // 200ms flash
-      }
-    }
-
-    this.shapes.clear();
-    for (const shape of data.shapes) {
-      this.shapes.set(shape.id, shape);
     }
   }
 
@@ -185,10 +182,10 @@ export class World {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     this.engine.grid();
-    this.engine.worldBounds(this.size);
-    this.engine.shapes(this.shapes, this.shapeHitTimers);
-    this.engine.bullets(this.bullets);
-    this.engine.tanks(this.tanks, this.tankHealTimers, this.localPlayerId);
+    this.engine.worldBounds(this.bounds);
+    this.engine.shapes(dt, this.shapes, this.shapeHitTimers);
+    this.engine.bullets(dt, this.bullets);
+    this.engine.tanks(dt, this.tanks, this.tankHealTimers, this.localPlayerId);
     this.engine.deathEffects();
 
     if (deathInfo) {
