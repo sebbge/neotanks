@@ -1,6 +1,6 @@
 use std::ops::{Add, AddAssign, Deref, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Vec2 {
   x: f32,
   y: f32,
@@ -146,6 +146,7 @@ impl DivAssign for Vec2 {
 pub type Radius = f32;
 pub type Id = u32;
 
+#[derive(Default)]
 pub struct InvMass(f32);
 impl InvMass {
   pub fn new(mass: f32) -> Self {

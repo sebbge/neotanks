@@ -9,4 +9,8 @@ impl Behavior for Invincible {
   fn on_damage(&self, _data: &mut TankData, _damage: f32) -> WasKilled {
     false
   }
+
+  fn can_body_damage(&self, data: &TankData) -> bool {
+    false
+  }
 }

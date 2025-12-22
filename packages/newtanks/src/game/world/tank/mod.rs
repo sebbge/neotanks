@@ -1,5 +1,5 @@
 use super::stat_scale;
-use crate::Rect;
+use crate::{Id, Rect};
 use crate::{InvMass, Radius, Vec2};
 
 //
@@ -79,6 +79,7 @@ impl TankFov {
   }
 }
 
+#[derive(Default)]
 pub struct TankStats {
   pub health_regen: u8,
   pub max_health: u8,
@@ -90,8 +91,9 @@ pub struct TankStats {
   pub movement_speed: u8,
 }
 
+#[derive(Default)]
 pub struct TankData {
-  pub id: u32,
+  pub id: Id,
   pub name: String,
   pub pos: Vec2,
   pub vel: Vec2,
@@ -124,6 +126,38 @@ pub struct TankData {
   pub body_damage_cooldown: f32,
 }
 impl TankData {
+  #[allow(clippy::too_many_arguments)]
+  pub fn new(
+    id: Id,
+    name: String,
+    pos: Vec2,
+    mass: f32,
+    radius: Radius,
+    color: u32,
+    fov: f32,
+    health: f32,
+    xp: u32,
+  ) -> Self {
+    let level = xp;
+    Self {
+      id,
+      name,
+      pos,
+      imass: InvMass::new(mass),
+      base_radius: radius,
+      radius,
+      color,
+      base_fov: fov,
+      fov,
+      health,
+      max_health: health,
+      level,
+      xp,
+      invulnerable_timer: 3.0,
+      ..Default::default()
+    }
+  }
+
   pub fn update_cooldowns(&mut self, dt: f32) {
     self.shoot_cooldown = (self.shoot_cooldown - dt).max(0.0);
     self.invulnerable_timer = (self.invulnerable_timer - dt).max(0.0);
@@ -148,16 +182,26 @@ impl TankData {
   }
 }
 
+// impl Default for TankData {
+//   fn default() -> Self {}
+// }
+
 type Behaviors = Vec<Box<dyn Behavior>>;
 
 pub struct Tank {
   pub data: TankData,
   behaviors: Behaviors,
   cannons: Vec<cannon::Cannon>,
-  pub grow_on_lvl: bool,
-  pub no_body_damage: bool,
 }
 impl Tank {
+  pub fn new(data: TankData) -> Self {
+    Self {
+      data,
+      behaviors: Vec::default(),
+      cannons: Vec::default(),
+    }
+  }
+
   pub fn add_behavior<B: Behavior + Sync + 'static>(&mut self, b: B) {
     self.behaviors.push(Box::new(b));
   }
@@ -187,18 +231,6 @@ impl Tank {
     self.data.pos = bounds.clamp_circle(self.data.pos, self.data.radius);
 
     self.data.angle = self.data.target_angle;
-
-    if self.grow_on_lvl {
-      self.data.radius = self.data.base_radius + (self.data.level as f32 - 1.0) * 0.5;
-
-      let progress = (self.data.level as f32 - 1.0) / (MAX_LEVEL as f32 - 1.0);
-
-      let target_reduction = TankFov::Far.multiplier();
-
-      let target_fov = self.data.base_fov * target_reduction;
-
-      self.data.fov = self.data.base_fov + ((target_fov - self.data.base_fov) * progress);
-    }
 
     for c in &mut self.cannons {
       c.update(dt);
@@ -233,7 +265,10 @@ impl Tank {
   }
 
   pub fn can_body_damage(&self) -> bool {
-    !self.no_body_damage && self.data.body_damage_cooldown <= 0.0
+    if let Some(b) = self.behaviors.first() {
+      return b.can_body_damage(&self.data);
+    }
+    false
   }
 
   pub fn apply_body_damage_cooldown(&mut self) {

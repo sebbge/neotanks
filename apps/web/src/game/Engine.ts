@@ -342,7 +342,6 @@ export class Engine {
     ctx.fillStyle = '#555';
     ctx.fillRect(left - 2, y - 2, width + 4, height + 4);
 
-    // damage
     if (animPhase === 'damage' && clampedActual < clampedDisplayed) {
       ctx.fillStyle = color;
       ctx.fillRect(left + width * clampedActual, y, width * (clampedDisplayed - clampedActual), height);

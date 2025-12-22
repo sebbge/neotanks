@@ -1,9 +1,9 @@
-use super::{Behavior, BehaviorAction, TankData};
+use super::{Behavior, BehaviorAction, MAX_LEVEL, TankData, TankFov};
 use crate::game::world::stat_scale;
 
 const BASE_TANK_SPEED: f32 = 224.0;
 
-pub struct BasicMovement;
+pub struct BasicMovement(pub bool);
 impl Behavior for BasicMovement {
   fn on_update(&self, tank: &mut TankData, dt: f32) -> BehaviorAction {
     let speed = stat_scale(BASE_TANK_SPEED, tank.stats.movement_speed, 1.0);
@@ -24,6 +24,18 @@ impl Behavior for BasicMovement {
 
     // move
     tank.pos += tank.vel * dt;
+
+    if self.0 {
+      tank.radius = tank.base_radius + (tank.level as f32 - 1.0) * 0.5;
+
+      let progress = (tank.level as f32 - 1.0) / (MAX_LEVEL as f32 - 1.0);
+
+      let target_reduction = TankFov::Far.multiplier();
+
+      let target_fov = tank.base_fov * target_reduction;
+
+      tank.fov = tank.base_fov + ((target_fov - tank.base_fov) * progress);
+    }
     BehaviorAction::Keep
   }
 }

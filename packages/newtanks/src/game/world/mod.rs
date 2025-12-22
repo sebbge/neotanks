@@ -1,6 +1,6 @@
 use crate::{Id, Rect, Vec2};
 use rand::Rng;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 mod grid;
 pub use grid::Entity;
@@ -223,6 +223,7 @@ impl World {
     // collisions
 
     // shape - shape
+    let mut seen = HashSet::new();
     for cell in self.grid.cells() {
       for a in 0..cell.len() {
         let entity = cell[a];
@@ -237,7 +238,8 @@ impl World {
             _ => continue,
           };
 
-          if id1 >= *id2 {
+          let (small, large) = if id1 < *id2 { (id1, *id2) } else { (*id2, id1) };
+          if !seen.insert((small, large)) {
             continue;
           }
           //
