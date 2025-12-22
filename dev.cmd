@@ -1,3 +1,3 @@
 @echo off
-start /b cmd /c "cd client && bun run dev"
-start /b cmd /c "cd server && cargo watch -x run"
+start /b cmd /c "cd packages/server && cargo watch -x run"
+start /b cmd /c "cd apps/web && bun run dev"

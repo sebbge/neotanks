@@ -1,5 +1,5 @@
-.vscode/*
-target
+.vscode
 *.lock
+target
 node_modules
 dist
