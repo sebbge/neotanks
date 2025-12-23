@@ -15,7 +15,7 @@ export interface DeathEffect {
   radius: number;
   color: string;
   type: 'tank' | 'bullet' | 'shape';
-  shapeType?: number;
+  sides?: number;
   angle: number;
   alpha: number;
   scale: number;

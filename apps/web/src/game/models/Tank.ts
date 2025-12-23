@@ -13,6 +13,7 @@ export interface TankState {
   statPoints: number;
   color: string;
   name: string;
+  sides: number;
 }
 
 export interface Tank extends TankState {

@@ -3,6 +3,10 @@ name = "newtanks-server"
 version.workspace = true
 edition.workspace = true
 
+[[bin]]
+name = "newtanks-server"
+path = "main.rs"
+
 [dependencies]
 newtanks = { path = "../newtanks" }
 

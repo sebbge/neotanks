@@ -97,6 +97,7 @@ export class World {
         existing.xp = state.xp;
         existing.statPoints = state.statPoints;
         existing.color = state.color;
+        existing.sides = state.sides;
       } else {
         this.tanks.set(state.id, {
           ...state,
@@ -112,7 +113,7 @@ export class World {
     for (const id of this.tanks.keys()) {
       if (!tankReceivedIds.has(id)) {
         const tank = this.tanks.get(id)!;
-        this.engine.createDeathEffect(tank.pos, tank.radius, tank.color, 'tank', undefined, tank.angle);
+        this.engine.createDeathEffect(tank.pos, tank.radius, tank.color, 'tank', tank.sides, tank.angle);
         this.tankHealTimers.delete(id);
         this.tanks.delete(id);
       }
@@ -129,6 +130,8 @@ export class World {
 
         existing.radius = state.radius;
         existing.color = state.color;
+        existing.sides = state.sides;
+        existing.angle = state.angle;
       } else {
         const tank = this.tanks.get(state.ownerId);
         if (tank) tank.barrelRecoil = 1.0;
@@ -143,7 +146,7 @@ export class World {
     for (const id of this.bullets.keys()) {
       if (!bulletReceivedIds.has(id)) {
         const bullet = this.bullets.get(id)!;
-        this.engine.createDeathEffect(bullet.pos, bullet.radius, bullet.color, 'bullet', undefined, 0);
+        this.engine.createDeathEffect(bullet.pos, bullet.radius, bullet.color, 'bullet', bullet.sides, bullet.angle);
         this.bullets.delete(id);
       }
     }
@@ -160,7 +163,7 @@ export class World {
         existing.targetPos = state.pos;
         existing.targetAngle = state.angle;
 
-        existing.shapeType = state.shapeType;
+        existing.sides = state.sides;
         existing.radius = state.radius;
         existing.color = state.color;
         existing.health = state.health;
@@ -177,7 +180,7 @@ export class World {
     for (const id of this.shapes.keys()) {
       if (!shapeReceivedIds.has(id)) {
         const shape = this.shapes.get(id)!;
-        this.engine.createDeathEffect(shape.pos, shape.radius, shape.color, 'shape', shape.shapeType, shape.angle);
+        this.engine.createDeathEffect(shape.pos, shape.radius, shape.color, 'shape', shape.sides, shape.angle);
         this.shapeHitTimers.delete(id);
         this.shapes.delete(id);
       }

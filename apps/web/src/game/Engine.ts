@@ -2,7 +2,6 @@ import {STAT_NAMES} from '@/types';
 import type {MapN, Rect, Vec2} from '@/types';
 import {Camera} from './Camera';
 import type {Tank, Bullet, Shape, DeathEffect, Death} from '@/game/models';
-import {ShapeType} from '@/game/models';
 
 // must be aligned with server XP_PER_LEVEL
 const XP_PER_LEVEL = [
@@ -130,31 +129,13 @@ export class Engine {
 
       // draw shape
       ctx.beginPath();
-      if (shape.shapeType === ShapeType.Square) {
+      const sides = shape.sides;
+      if (sides === 4) {
         const half = screenRadius * 0.8;
         ctx.rect(-half, -half, half * 2, half * 2);
-      } else if (shape.shapeType === ShapeType.Triangle) {
-        for (let i = 0; i < 3; i++) {
-          const angle = (i * Math.PI * 2) / 3 - Math.PI / 2;
-          const x = Math.cos(angle) * screenRadius;
-          const y = Math.sin(angle) * screenRadius;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
-      } else if (shape.shapeType === ShapeType.Pentagon) {
-        // pentagon
-        for (let i = 0; i < 5; i++) {
-          const angle = (i * Math.PI * 2) / 5 - Math.PI / 2;
-          const x = Math.cos(angle) * screenRadius;
-          const y = Math.sin(angle) * screenRadius;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
-      } else if (shape.shapeType === ShapeType.Hexagon) {
-        for (let i = 0; i < 6; i++) {
-          const angle = (i * Math.PI * 2) / 6 - Math.PI / 2;
+      } else {
+        for (let i = 0; i < sides; i++) {
+          const angle = (i * Math.PI * 2) / sides - Math.PI / 2;
           const x = Math.cos(angle) * screenRadius;
           const y = Math.sin(angle) * screenRadius;
           if (i === 0) ctx.moveTo(x, y);
@@ -634,21 +615,13 @@ export class Engine {
         ctx.rotate(effect.angle);
         ctx.beginPath();
 
-        if (effect.shapeType === ShapeType.Square) {
+        const sides = effect.sides || 3;
+        if (sides === 4) {
           const half = screenRadius * 0.8;
           ctx.rect(-half, -half, half * 2, half * 2);
-        } else if (effect.shapeType === ShapeType.Triangle) {
-          for (let i = 0; i < 3; i++) {
-            const angle = (i * 2 * Math.PI) / 3 - Math.PI / 2;
-            const x = Math.cos(angle) * screenRadius;
-            const y = Math.sin(angle) * screenRadius;
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.closePath();
-        } else if (effect.shapeType === ShapeType.Pentagon) {
-          for (let i = 0; i < 5; i++) {
-            const angle = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+        } else {
+          for (let i = 0; i < sides; i++) {
+            const angle = (i * 2 * Math.PI) / sides - Math.PI / 2;
             const x = Math.cos(angle) * screenRadius;
             const y = Math.sin(angle) * screenRadius;
             if (i === 0) ctx.moveTo(x, y);
@@ -682,7 +655,7 @@ export class Engine {
     radius: number,
     color: string,
     type: 'tank' | 'bullet' | 'shape',
-    shapeType?: number,
+    sides?: number,
     angle: number = 0
   ): void {
     const maxLifetime = type === 'bullet' ? 0.15 : 0.3;
@@ -691,7 +664,7 @@ export class Engine {
       radius,
       color,
       type,
-      shapeType,
+      sides,
       angle,
       alpha: 1,
       scale: 1,

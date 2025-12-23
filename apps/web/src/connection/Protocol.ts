@@ -1,5 +1,5 @@
 import type {Vec2} from '@/types';
-import type {TankState, BulletState, ShapeState, ShapeType, Death} from '@/game/models';
+import type {TankState, BulletState, ShapeState, Death} from '@/game/models';
 
 export const MessageType = {
   // output
@@ -145,29 +145,48 @@ export class Protocol {
 
     for (let i = 0; i < tankCount; i++) {
       const id = view.getUint32(offset, true);
-      const x = view.getFloat32(offset + 4, true);
-      const y = view.getFloat32(offset + 8, true);
-      const pos: Vec2 = {x, y};
+      offset += 4;
+      const x = view.getFloat32(offset, true);
+      offset += 4;
+      const y = view.getFloat32(offset, true);
+      offset += 4;
+      const angle = view.getFloat32(offset, true);
+      offset += 4;
+      const colorU32 = view.getUint32(offset, true);
+      offset += 4;
+      const color = '#' + colorU32.toString(16).padStart(6, '0');
+      const health = view.getFloat32(offset, true);
+      offset += 4;
+      const maxHealth = view.getFloat32(offset, true);
+      offset += 4;
+      const radius = view.getFloat32(offset, true);
+      offset += 4;
+      const sides = view.getUint8(offset);
+      offset += 1;
+      const fov = view.getFloat32(offset, true);
+      offset += 4;
+      const level = view.getUint8(offset);
+      offset += 1;
+      const xp = view.getUint32(offset, true);
+      offset += 4;
+      const statPoints = view.getUint8(offset);
+      offset += 1;
+
       tanks.push({
         id,
-        pos,
-        angle: view.getFloat32(offset + 12, true),
-        radius: view.getFloat32(offset + 16, true),
-        fov: view.getFloat32(offset + 20, true),
-        health: view.getFloat32(offset + 24, true),
-        maxHealth: view.getFloat32(offset + 28, true),
-        level: view.getUint32(offset + 32, true),
-        xp: view.getUint32(offset + 36, true),
-        statPoints: view.getUint8(offset + 40),
-        color:
-          '#' +
-          view
-            .getUint32(offset + 41, true)
-            .toString(16)
-            .padStart(6, '0'),
+        pos: {x, y},
+        angle,
+        radius,
+        fov,
+        health,
+        maxHealth,
+        level,
+        xp,
+        statPoints,
+        color,
         name: '',
+        sides,
       });
-      offset += 45;
     }
 
     // bullets
@@ -177,25 +196,32 @@ export class Protocol {
 
     for (let i = 0; i < bulletCount; i++) {
       const id = view.getUint32(offset, true);
-      const ownerId = view.getUint32(offset + 4, true);
-      const x = view.getFloat32(offset + 8, true);
-      const y = view.getFloat32(offset + 12, true);
-      const pos: Vec2 = {x, y};
-      const radius = view.getFloat32(offset + 16, true);
+      offset += 4;
+      const x = view.getFloat32(offset, true);
+      offset += 4;
+      const y = view.getFloat32(offset, true);
+      offset += 4;
+      const angle = view.getFloat32(offset, true);
+      offset += 4;
+      const colorU32 = view.getUint32(offset, true);
+      offset += 4;
+      const color = '#' + colorU32.toString(16).padStart(6, '0');
+      const radius = view.getFloat32(offset, true);
+      offset += 4;
+      const sides = view.getUint8(offset);
+      offset += 1;
+      const ownerId = view.getUint32(offset, true);
+      offset += 4;
 
       bullets.push({
         id,
         ownerId,
-        pos,
+        pos: {x, y},
         radius,
-        color:
-          '#' +
-          view
-            .getUint32(offset + 20, true)
-            .toString(16)
-            .padStart(6, '0'),
+        color,
+        angle,
+        sides,
       });
-      offset += 24;
     }
 
     // shapes
@@ -205,26 +231,35 @@ export class Protocol {
 
     for (let i = 0; i < shapeCount; i++) {
       const id = view.getUint32(offset, true);
-      const shapeType = view.getUint8(offset + 4) as ShapeType;
-      const x = view.getFloat32(offset + 5, true);
-      const y = view.getFloat32(offset + 9, true);
-      const pos: Vec2 = {x, y};
+      offset += 4;
+      const x = view.getFloat32(offset, true);
+      offset += 4;
+      const y = view.getFloat32(offset, true);
+      offset += 4;
+      const angle = view.getFloat32(offset, true);
+      offset += 4;
+      const colorU32 = view.getUint32(offset, true);
+      offset += 4;
+      const color = '#' + colorU32.toString(16).padStart(6, '0');
+      const health = view.getFloat32(offset, true);
+      offset += 4;
+      const maxHealth = view.getFloat32(offset, true);
+      offset += 4;
+      const radius = view.getFloat32(offset, true);
+      offset += 4;
+      const sides = view.getUint8(offset);
+      offset += 1;
+
       shapes.push({
         id,
-        shapeType,
-        pos,
-        angle: view.getFloat32(offset + 13, true),
-        radius: view.getFloat32(offset + 17, true),
-        health: view.getFloat32(offset + 21, true),
-        maxHealth: view.getFloat32(offset + 25, true),
-        color:
-          '#' +
-          view
-            .getUint32(offset + 29, true)
-            .toString(16)
-            .padStart(6, '0'),
+        pos: {x, y},
+        angle,
+        radius,
+        color,
+        health,
+        maxHealth,
+        sides,
       });
-      offset += 33;
     }
 
     return {tanks, bullets, shapes};
@@ -245,11 +280,11 @@ export class Protocol {
   private static decodeDeath(view: DataView): Death {
     const victimId = view.getUint32(1, true);
     const killerId = view.getUint32(5, true);
-    const level = view.getUint32(9, true);
-    const score = view.getUint32(13, true);
-    const kills = view.getUint32(17, true);
+    const level = view.getUint8(9);
+    const score = view.getUint32(10, true);
+    const kills = view.getUint32(14, true);
 
-    let offset = 21;
+    let offset = 18;
     const victimNameLen = view.getUint8(offset);
     offset += 1;
     const victimNameBytes = new Uint8Array(view.buffer, offset, victimNameLen);

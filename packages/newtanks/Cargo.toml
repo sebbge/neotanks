@@ -3,6 +3,9 @@ name = "newtanks"
 version.workspace = true
 edition.workspace = true
 
+[lib]
+path = "lib.rs"
+
 [dependencies]
 engine = { path = "../engine" }
 

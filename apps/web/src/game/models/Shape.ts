@@ -11,7 +11,7 @@ export type ShapeType = (typeof ShapeType)[keyof typeof ShapeType];
 
 export interface ShapeState {
   id: number;
-  shapeType: ShapeType;
+  sides: number;
   pos: Vec2;
   angle: number;
   radius: number;
