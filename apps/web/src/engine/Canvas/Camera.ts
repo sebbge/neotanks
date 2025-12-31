@@ -1,10 +1,10 @@
-import type {Vec2} from '@/types';
+import {Vec2} from '@/types';
 
 export class Camera {
   private canvas: HTMLCanvasElement;
 
-  private pos: Vec2 = {x: 0, y: 0};
-  private screenSize: Vec2 = {x: 0, y: 0};
+  private pos: Vec2 = Vec2.zero();
+  private screenSize: Vec2 = Vec2.zero();
   private smoothing = 0.1;
 
   // zoom
@@ -29,6 +29,7 @@ export class Camera {
   public getScale(): number {
     return this.scale;
   }
+
   public follow(pos: Vec2, fov: number, smooth: boolean = true): void {
     if (smooth) {
       this.pos.x += (pos.x - this.pos.x) * this.smoothing;
@@ -92,7 +93,7 @@ export class Camera {
     const absoluteZoom = this.getAbsoluteBrowserZoom();
     this.currentBrowserZoom = absoluteZoom;
 
-    const compensationScale = 1 / absoluteZoom; // inverts
+    const compensationScale = 1 / absoluteZoom;
 
     this.canvas.style.transform = `scale(${compensationScale})`;
     this.canvas.style.transformOrigin = 'top left';

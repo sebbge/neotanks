@@ -4,7 +4,7 @@ mod vec2;
 pub use vec2::Vec2;
 
 pub type Radius = f32;
-pub type Side = f32;
+pub type Angle = f32;
 pub type Id = u32;
 pub type Xp = u32;
 

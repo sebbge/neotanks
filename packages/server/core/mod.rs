@@ -1,6 +1,6 @@
 mod handler;
 
-use newtanks::{Game, TickRate};
+use newtanks::{Game, GameHandle, Rate};
 
 use axum::{Router, routing::get};
 use std::{collections::HashMap, sync::Arc};
@@ -8,18 +8,18 @@ use tokio::{net::TcpListener, sync::RwLock};
 use tower_http::cors::CorsLayer;
 
 pub struct Games {
-  rooms: RwLock<HashMap<String, Game>>,
-  lobbies: RwLock<HashMap<String, Game>>,
+  rooms: RwLock<HashMap<String, GameHandle>>,
+  lobbies: RwLock<HashMap<String, GameHandle>>,
 }
 impl Games {
   // public lobbies
-  pub async fn create_lobby(&self, lobby_id: &str) -> Game {
-    let game = Game::new(50, TickRate::Highest);
+  pub async fn create_lobby(&self, lobby_id: &str) -> GameHandle {
+    let game = Game::new(50, Rate::normal());
     self.lobbies.write().await.insert(lobby_id.to_string(), game.clone());
     game
   }
 
-  pub async fn get_lobby(&self, lobby_id: &str) -> Option<Game> {
+  pub async fn get_lobby(&self, lobby_id: &str) -> Option<GameHandle> {
     self.lobbies.read().await.get(lobby_id).cloned()
   }
 
@@ -36,13 +36,13 @@ impl Games {
   }
 
   // private rooms
-  pub async fn get_room(&self, room_id: &str) -> Option<Game> {
+  pub async fn get_room(&self, room_id: &str) -> Option<GameHandle> {
     self.rooms.read().await.get(room_id).cloned()
   }
 
   #[allow(dead_code)]
-  pub async fn create_room(&self, room_id: &str) -> Game {
-    let game = Game::new(50, TickRate::Highest);
+  pub async fn create_room(&self, room_id: &str) -> GameHandle {
+    let game = Game::new(50, Rate::normal());
     self.rooms.write().await.insert(room_id.to_string(), game.clone());
     game
   }

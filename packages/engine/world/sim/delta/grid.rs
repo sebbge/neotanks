@@ -20,9 +20,9 @@ pub struct Visible {
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Entity {
-  Tank { id: Id },
-  Bullet { id: Id },
-  Shape { id: Id },
+  Tank(Id),
+  Bullet(Id),
+  Shape(Id),
 }
 
 pub struct SpatialGrid {
@@ -41,15 +41,15 @@ impl SpatialGrid {
   }
 
   pub fn add_tank(&mut self, id: Id, pos: Vec2, radius: Radius) {
-    self.add(Entity::Tank { id }, pos, radius);
+    self.add(Entity::Tank(id), pos, radius);
   }
 
   pub fn add_bullet(&mut self, id: Id, pos: Vec2, radius: Radius) {
-    self.add(Entity::Bullet { id }, pos, radius);
+    self.add(Entity::Bullet(id), pos, radius);
   }
 
   pub fn add_shape(&mut self, id: Id, pos: Vec2, radius: Radius) {
-    self.add(Entity::Shape { id }, pos, radius);
+    self.add(Entity::Shape(id), pos, radius);
   }
 
   fn add(&mut self, entity: Entity, pos: Vec2, radius: Radius) {
@@ -85,17 +85,17 @@ impl SpatialGrid {
         if let Some(entities) = self.cells.get(&Cell(x, y)) {
           for entity in entities {
             match entity {
-              Entity::Tank { id } => {
+              Entity::Tank(id) => {
                 if seen_tanks.insert(*id) {
                   out.tanks.push(*id)
                 }
               }
-              Entity::Bullet { id } => {
+              Entity::Bullet(id) => {
                 if seen_bullets.insert(*id) {
                   out.bullets.push(*id)
                 }
               }
-              Entity::Shape { id } => {
+              Entity::Shape(id) => {
                 if seen_shapes.insert(*id) {
                   out.shapes.push(*id)
                 }

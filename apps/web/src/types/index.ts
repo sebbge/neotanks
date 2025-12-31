@@ -9,9 +9,18 @@ export const STAT_NAMES = [
   'Tank Speed',
 ] as const;
 
-export interface Vec2 {
-  x: number;
-  y: number;
+export class Vec2 {
+  x: number = 0;
+  y: number = 0;
+
+  constructor(x: number, y: number) {
+    this.x = x;
+    this.y = y;
+  }
+
+  static zero() {
+    return new Vec2(0, 0);
+  }
 }
 export interface Rect {
   min: Vec2;

@@ -1,35 +1,32 @@
-import type {Vec2} from '@/types';
+import {Vec2} from '@/types';
 
-import {Connection, MessageType} from '@/connection';
-import type {TankState, BulletState, ShapeState, Death} from '@/game/models';
+import {MessageType, type RenderDefs} from '@/protocol';
+import type {Death} from '@/protocol/input';
 
-import {World} from './World';
-import {Camera} from './Camera';
-import {Engine} from './Engine';
+import {Connection} from './Connection';
+import {World} from './world';
+
+import type {Payload} from '@/protocol/input/types';
+import type {Init, Delta} from '@/protocol/input/types';
 
 type GameState = 'join' | 'playing';
 
 export class Game {
-  private canvas: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
-
   private connection: Connection;
   private world: World;
-  private camera: Camera;
 
   private lastTime = 0;
   private running = false;
 
   // inputs state
   private keys: Set<string> = new Set();
-  private mousePos: Vec2 = {x: 0, y: 0};
+  private mousePos: Vec2 = Vec2.zero();
   private mouseDown = false;
 
   // ui state
   private state: GameState = 'join';
-  private showJoinScreen = true;
   private playerName = '';
-  private latency = 0;
+  private latency = '';
   private death: Death | null = null;
 
   constructor(app: HTMLElement) {
@@ -37,33 +34,32 @@ export class Game {
     canvas.id = 'game';
     app.appendChild(canvas);
 
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d')!;
+    this.world = new World(canvas, {
+      tanks: [],
+    });
 
-    this.camera = new Camera(this.canvas);
-    const engine = new Engine(this.canvas, this.camera);
-    this.world = new World(engine);
-
-    this.connection = new Connection('ws:/localhost:3001', this.onPacket.bind(this));
+    this.connection = new Connection('ws://localhost:3001/', this.onPacket.bind(this));
 
     this.setupInputs();
   }
 
-  private onPacket(type: number, payload: unknown): void {
+  private onPacket(type: number, payload: Payload): void {
     switch (type) {
-      case MessageType.World: {
-        const data = payload as {tanks: TankState[]; bullets: BulletState[]; shapes: ShapeState[]};
-        this.world.update(data);
-        break;
-      }
-
-      case MessageType.Welcome: {
-        const {playerId, worldBounds} = payload as {playerId: number; worldBounds: {min: Vec2; max: Vec2}};
+      case MessageType.Init: {
+        const {playerId, worldBounds, defs, world} = payload as Init;
 
         this.world.localPlayerId = playerId;
         this.world.bounds = worldBounds;
+        this.world.setDefs(defs);
+        this.world.applySnapshot(world);
         this.state = 'playing';
         this.death = null;
+        break;
+      }
+
+      case MessageType.Delta: {
+        if (this.state !== 'playing') break;
+        this.world.applyDelta(payload as Delta);
         break;
       }
 
@@ -74,7 +70,7 @@ export class Game {
       }
 
       case MessageType.Pong: {
-        this.latency = (payload as {latency: number}).latency;
+        this.latency = this.connection.latency.toFixed(0);
         break;
       }
 
@@ -91,15 +87,15 @@ export class Game {
   }
 
   private setupInputs(): void {
-    this.canvas.addEventListener('mousemove', (e) => {
-      this.mousePos = this.camera.screenToCanvas(e.clientX, e.clientY);
+    this.world.engine.canvas.getElement().addEventListener('mousemove', (e) => {
+      this.mousePos = this.world.engine.canvas.camera.screenToCanvas(e.clientX, e.clientY);
     });
 
     // shoot
-    this.canvas.addEventListener('mousedown', (e) => {
+    this.world.engine.canvas.getElement().addEventListener('mousedown', (e) => {
       if (e.button === 0) this.mouseDown = true;
     });
-    this.canvas.addEventListener('mouseup', (e) => {
+    this.world.engine.canvas.getElement().addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouseDown = false;
     });
 
@@ -111,20 +107,20 @@ export class Game {
       if (e.code === 'Enter' && this.state === 'join' && this.connection.connected) {
         //TODO: name selection
         this.playerName = 'Tank' + Math.floor(Math.random() * 1000);
-        this.connection.join(this.playerName);
+        this.connection.send(this.connection.protocol.client.join({name: this.playerName}));
       }
 
       // enter: respawn
       if (e.code === 'Enter' && this.death && this.connection.connected) {
         this.death = null;
         this.playerName = 'Tank' + Math.floor(Math.random() * 1000);
-        this.connection.join(this.playerName);
+        this.connection.send(this.connection.protocol.client.join({name: this.playerName}));
       }
 
       // stats
       if (e.key >= '1' && e.key <= '8') {
-        const statIndex = parseInt(e.key) - 1;
-        this.connection.upgradeStat(statIndex);
+        const stat = parseInt(e.key) - 1;
+        this.connection.send(this.connection.protocol.client.upgrade({stat}));
       }
     });
 
@@ -133,19 +129,19 @@ export class Game {
     });
 
     // touch
-    this.canvas.addEventListener('touchmove', (e) => {
+    this.world.engine.canvas.getElement().addEventListener('touchmove', (e) => {
       e.preventDefault();
       const touch = e.touches[0];
-      if (touch) this.mousePos = this.camera.screenToCanvas(touch.clientX, touch.clientY);
+      if (touch) this.mousePos = this.world.engine.canvas.camera.screenToCanvas(touch.clientX, touch.clientY);
       if (this.state === 'join' && this.connection.connected) {
         //TODO: name selection
         this.playerName = 'Tank' + Math.floor(Math.random() * 1000);
-        this.connection.join(this.playerName);
+        this.connection.send(this.connection.protocol.client.join({name: this.playerName}));
       }
     });
 
-    this.canvas.addEventListener('touchstart', () => (this.mouseDown = true));
-    this.canvas.addEventListener('touchend', () => (this.mouseDown = false));
+    this.world.engine.canvas.getElement().addEventListener('touchstart', () => (this.mouseDown = true));
+    this.world.engine.canvas.getElement().addEventListener('touchend', () => (this.mouseDown = false));
   }
 
   public async start(): Promise<void> {
@@ -173,21 +169,31 @@ export class Game {
     this.lastTime = now;
 
     const input = this.world.updateLocals(dt, this.keys, this.mousePos, this.mouseDown, this.death);
-    if (input) this.connection.sendInput(input);
+    if (input) this.connection.input(input);
 
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.world.engine.canvas
+      .getCtx()
+      .clearRect(0, 0, this.world.engine.canvas.getDimensions().width, this.world.engine.canvas.getDimensions().height);
     if (this.state === 'join') this.renderJoinScreen();
-    else this.world.render(dt, this.canvas, this.ctx, this.latency, this.death);
+    else
+      this.world.render(
+        dt,
+        this.world.engine.canvas.getElement(),
+        this.world.engine.canvas.getCtx(),
+        this.latency,
+        this.death
+      );
 
     requestAnimationFrame(this.gameLoop);
   };
 
   public renderJoinScreen(): void {
-    const ctx = this.ctx;
-    const centerX = this.canvas.width / 2;
-    const centerY = this.canvas.height / 2;
+    const ctx = this.world.engine.canvas.getCtx();
+    const canvasD = this.world.engine.canvas.getDimensions();
+    const centerX = canvasD.width / 2;
+    const centerY = canvasD.height / 2;
 
-    this.ctx.fillStyle = '#333';
+    ctx.fillStyle = '#333';
     ctx.font = 'bold 64px Arial';
     ctx.textAlign = 'center';
     ctx.fillText('Tanks2D', centerX, centerY - 100);

@@ -1,11 +1,10 @@
-use super::{EntityBase, bullet::Bullet, stat_scale};
+use super::{base, bullet};
 use crate::types::{Radius, Rect, Vec2, Xp};
 
+mod behavior;
+pub use behavior::Behavior;
 pub mod cannon;
-
-pub const BASE_MAX_HEALTH: f32 = 100.0;
-pub const BASE_HEALTH_REGEN: f32 = 2.0; // per second
-pub const BASE_BODY_DAMAGE: f32 = 10.0;
+//
 
 // level/XP
 pub const MAX_LEVEL: u8 = 50;
@@ -14,61 +13,6 @@ const XP_PER_LEVEL: [u32; MAX_LEVEL as usize] = [
   3914, 4217, 4528, 4847, 5174, 5509, 5852, 6203, 6561, 6927, 7300, 7680, 8068, 8462, 8864, 9273, 9688, 10111, 10540,
   10975, 11418, 11866, 12322, 12783, 13251, 13726, 14206, 14693, 15186,
 ];
-
-// formula
-// (() => {
-//   const max = 50;
-//   const xp = [];
-//
-//   for (let lvl = 1; lvl <= max; lvl++) {
-//    if (lvl === 1) xp.push(0);
-//    else xp.push(Math.round(30 * Math.pow(lvl - 1, 1.6)));
-//   }
-//
-//   console.log(xp);
-//   return xp;
-// })();
-
-#[derive(Clone, Copy)]
-#[repr(u32)]
-#[allow(dead_code)]
-pub enum TankColor {
-  Red = 0xF45B5D,
-  Green = 0x63D471,
-  Blue = 0x5F79F2,
-  Yellow = 0xFFD93D,
-  Purple = 0xA56CF2,
-}
-
-#[derive(Clone, Copy)]
-#[allow(dead_code)]
-pub enum TankFov {
-  Nearest,
-  Near,
-  Mid,
-  Far,
-  Furthest,
-}
-impl TankFov {
-  pub fn scale(&self) -> f32 {
-    match self {
-      Self::Nearest => 1.1,
-      Self::Near => 1.0,
-      Self::Mid => 0.9,
-      Self::Far => 0.8,
-      Self::Furthest => 0.7,
-    }
-  }
-  pub fn multiplier(&self) -> f32 {
-    match self {
-      Self::Nearest => 1.2,
-      Self::Near => 1.0,
-      Self::Mid => 0.8,
-      Self::Far => 0.6,
-      Self::Furthest => 0.4,
-    }
-  }
-}
 
 #[derive(Default)]
 pub struct TankStats {
@@ -83,8 +27,10 @@ pub struct TankStats {
 }
 
 pub struct TankData {
-  pub base: EntityBase,
+  pub base: base::Entity,
   pub name: String,
+
+  pub kind: u8,
 
   pub base_radius: Radius,
   pub base_fov: f32,
@@ -108,7 +54,7 @@ pub struct TankData {
   pub body_damage_cooldown: f32,
 }
 impl TankData {
-  pub fn new(base: EntityBase, name: String, fov: f32, xp: Xp) -> Self {
+  pub fn new(base: base::Entity, name: String, kind: u8, fov: f32, xp: Xp) -> Self {
     let radius = base.bbox.radius;
 
     let level_idx = XP_PER_LEVEL.binary_search(&xp).map(|idx| idx + 1).unwrap_or_else(|idx| idx);
@@ -117,6 +63,8 @@ impl TankData {
     Self {
       base,
       name,
+
+      kind,
       base_radius: radius,
       base_fov: fov,
       fov,
@@ -142,13 +90,13 @@ impl TankData {
     self.body_damage_cooldown = (self.body_damage_cooldown - dt).max(0.0);
   }
 
-  pub fn set_input(&mut self, new_pos: Vec2, target_angle: f32, shooting: bool) {
+  pub fn input(&mut self, new_pos: Vec2, target_angle: f32, shooting: bool) {
     self.input = new_pos.normalized();
     self.target_angle = target_angle;
     self.shooting = shooting;
   }
 
-  pub fn add_xp(&mut self, xp: Xp) {
+  pub fn xp(&mut self, xp: Xp) {
     self.xp += xp;
 
     // level up
@@ -158,34 +106,11 @@ impl TankData {
     }
   }
 }
-
-// behavior
-pub type WasKilled = bool;
-
-pub enum BehaviorAction {
-  Keep,
-  Remove,
-}
-
-pub trait Behavior: Send + Sync {
-  fn on_update(&self, _base: &mut TankData, _dt: f32) -> BehaviorAction {
-    BehaviorAction::Keep
-  }
-
-  fn on_damage(&self, _base: &mut TankData, _damage: f32) -> WasKilled {
-    false
-  }
-
-  fn can_body_damage(&self, data: &TankData) -> bool {
-    data.body_damage_cooldown <= 0.0
-  }
-}
-
-type Behaviors = Vec<Box<dyn Behavior>>;
+//
 
 pub struct Tank {
   pub data: TankData,
-  behaviors: Behaviors,
+  behaviors: Vec<Box<dyn Behavior>>,
   cannons: Vec<cannon::Cannon>,
 }
 impl Tank {
@@ -197,7 +122,7 @@ impl Tank {
     }
   }
 
-  pub fn add_behavior<B: Behavior + Sync + 'static>(&mut self, b: B) {
+  pub fn add_behavior(&mut self, b: impl Behavior) {
     self.behaviors.push(Box::new(b));
   }
 
@@ -205,26 +130,28 @@ impl Tank {
     self.cannons.push(c);
   }
 
+  pub fn cannons(&self) -> &[cannon::Cannon] {
+    &self.cannons
+  }
+
   pub fn update(&mut self, dt: f32, bounds: &Rect) {
     self.data.update_cooldowns(dt);
 
-    // stats
-    self.data.base.max_health = stat_scale(BASE_MAX_HEALTH, self.data.stats.max_health, 2.0);
-    let health_regen = stat_scale(BASE_HEALTH_REGEN, self.data.stats.health_regen, 3.0);
-
-    // health regen
-    if self.data.base.health < self.data.base.max_health && self.data.regen_delay <= 0.0 {
-      self.data.base.health = (self.data.base.health + health_regen * dt).min(self.data.base.max_health);
+    self.data.base.damage.stat_increase(self.stats.body_damage, 1.5);
+    self.data.base.max_health.stat_increase(self.stats.max_health, 2.0);
+    let mut health_regen = base::Increaseable::new(2.0); // 2.0: base health regen factor
+    health_regen.stat_increase(self.data.stats.health_regen, 2.0);
+    if self.data.base.health < self.data.base.max_health.actual() && self.data.regen_delay <= 0.0 {
+      self.data.base.health =
+        (self.data.base.health + health_regen.actual() * dt).min(self.data.base.max_health.actual());
     }
 
-    // custom behaviors
     self.behaviors.retain(|b| match b.on_update(&mut self.data, dt) {
-      BehaviorAction::Keep => true,
-      BehaviorAction::Remove => false,
+      base::behavior::Action::Keep => true,
+      base::behavior::Action::Remove => false,
     });
 
     self.data.base.pos = bounds.clamp_circle(self.data.base.pos, self.data.base.bbox.radius);
-
     self.data.base.angle = self.data.target_angle;
 
     for c in &mut self.cannons {
@@ -232,7 +159,7 @@ impl Tank {
     }
   }
 
-  pub fn shoot(&mut self) -> Vec<Bullet> {
+  pub fn shoot(&mut self) -> Vec<bullet::Bullet> {
     if !self.data.shooting {
       return vec![];
     }
@@ -245,9 +172,9 @@ impl Tank {
     out
   }
 
-  pub fn take_damage(&mut self, damage: f32) -> WasKilled {
+  pub fn take_damage(&mut self, damage: base::Increaseable<f32>) -> base::behavior::WasKilled {
     for b in &mut self.behaviors {
-      let was_killed = b.on_damage(&mut self.data, damage);
+      let was_killed = b.on_damage(&mut self.data, damage.actual());
       if was_killed {
         return was_killed;
       }
@@ -255,18 +182,18 @@ impl Tank {
     false
   }
 
-  pub fn get_body_damage(&self) -> f32 {
-    stat_scale(BASE_BODY_DAMAGE, self.data.stats.body_damage, 1.5)
+  pub fn get_damage(&self) -> f32 {
+    self.damage.actual()
   }
 
-  pub fn can_body_damage(&self) -> bool {
+  pub fn can_damage(&self) -> bool {
     if let Some(b) = self.behaviors.first() {
       return b.can_body_damage(&self.data);
     }
     false
   }
 
-  pub fn apply_body_damage_cooldown(&mut self) {
+  pub fn apply_damage_cooldown(&mut self) {
     self.data.body_damage_cooldown = 0.1;
   }
 
@@ -294,30 +221,5 @@ impl Tank {
     *stat += 1;
     self.data.stat_points -= 1;
     true
-  }
-}
-
-use std::ops::{Deref, DerefMut};
-impl Deref for TankData {
-  type Target = EntityBase;
-  fn deref(&self) -> &Self::Target {
-    &self.base
-  }
-}
-impl DerefMut for TankData {
-  fn deref_mut(&mut self) -> &mut Self::Target {
-    &mut self.base
-  }
-}
-
-impl Deref for Tank {
-  type Target = TankData;
-  fn deref(&self) -> &Self::Target {
-    &self.data
-  }
-}
-impl DerefMut for Tank {
-  fn deref_mut(&mut self) -> &mut Self::Target {
-    &mut self.data
   }
 }

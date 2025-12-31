@@ -1,16 +1,16 @@
-#![allow(unused)]
+use super::props::TankFov;
 use engine::entity::{
-  EntityBase, stat_scale,
-  tank::{Behavior, BehaviorAction, MAX_LEVEL, TankData, TankFov, WasKilled},
+  base::{Increaseable, behavior},
+  tank::{Behavior, MAX_LEVEL, TankData},
 };
 
 pub struct BasicDamage;
 impl Behavior for BasicDamage {
-  fn on_update(&self, _data: &mut TankData, _dt: f32) -> BehaviorAction {
-    BehaviorAction::Keep
+  fn on_update(&self, _data: &mut TankData, _dt: f32) -> behavior::Action {
+    behavior::Action::Keep
   }
 
-  fn on_damage(&self, data: &mut TankData, damage: f32) -> WasKilled {
+  fn on_damage(&self, data: &mut TankData, damage: f32) -> bool {
     if data.base.health <= 0.0 {
       return false;
     }
@@ -26,30 +26,26 @@ impl Behavior for BasicDamage {
   }
 }
 
-// movement
-
-const BASE_TANK_SPEED: f32 = 224.0;
-
 pub struct BasicMovement(pub bool);
 impl Behavior for BasicMovement {
-  fn on_update(&self, data: &mut TankData, dt: f32) -> BehaviorAction {
-    let speed = stat_scale(BASE_TANK_SPEED, data.stats.movement_speed, 1.0);
-    let acceleration = stat_scale(600.0, data.stats.movement_speed, 1.0);
-    let friction = 2.0;
+  fn on_update(&self, data: &mut TankData, dt: f32) -> behavior::Action {
+    let mut speed = Increaseable::new(224.0); // 224.0: base tank speed
+    speed.stat_increase(data.stats.movement_speed, 1.0);
 
-    // input acceleration
-    data.base.vel += data.input * acceleration * dt;
+    let mut acc = Increaseable::new(600.0); // 600.0: base tank acceleration
+    acc.stat_increase(data.stats.movement_speed, 1.0);
 
-    // friction
+    let friction = 2.0; // 2.0: base tank friction
+
+    data.base.vel += data.input * acc.actual() * dt;
     data.base.vel *= 1.0 / (1.0 + friction * dt);
 
     // max speed
     let vel_len = data.base.vel.length_squared().sqrt();
-    if vel_len > speed {
-      data.base.vel = data.base.vel / vel_len * speed;
+    if vel_len > speed.actual() {
+      data.base.vel = data.base.vel / vel_len * speed.actual();
     }
 
-    // move
     data.base.pos += data.base.vel * dt;
 
     if self.0 {
@@ -63,7 +59,7 @@ impl Behavior for BasicMovement {
 
       data.fov = data.base_fov + ((target_fov - data.base_fov) * progress);
     }
-    BehaviorAction::Keep
+    behavior::Action::Keep
   }
 }
 
@@ -71,15 +67,15 @@ impl Behavior for BasicMovement {
 
 pub struct Invincible;
 impl Behavior for Invincible {
-  fn on_update(&self, _data: &mut TankData, _dt: f32) -> BehaviorAction {
-    BehaviorAction::Keep
+  fn on_update(&self, _data: &mut TankData, _dt: f32) -> behavior::Action {
+    behavior::Action::Keep
   }
 
-  fn on_damage(&self, _data: &mut TankData, _damage: f32) -> WasKilled {
+  fn on_damage(&self, _data: &mut TankData, _damage: f32) -> bool {
     false
   }
 
-  fn can_body_damage(&self, data: &TankData) -> bool {
+  fn can_body_damage(&self, _data: &TankData) -> bool {
     false
   }
 }

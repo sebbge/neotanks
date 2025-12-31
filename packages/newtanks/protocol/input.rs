@@ -1,23 +1,12 @@
-use super::MessageType;
+use super::{MessageType, tools::Quant};
 use std::io::{Read, Result};
 
 pub enum ClientMessage {
-  Join {
-    name: String,
-  },
+  Ping,
+  Join { name: String },
   Leave,
-  Input {
-    move_x: f32,
-    move_y: f32,
-    target_angle: f32,
-    shooting: bool,
-  },
-  Ping {
-    timestamp: u64,
-  },
-  Upgrade {
-    stat_index: u8,
-  },
+  Input { x: f32, y: f32, angle: f32, shooting: bool },
+  Upgrade { stat: u8 },
 }
 impl ClientMessage {
   pub fn decode(data: &[u8]) -> Result<Self> {
@@ -28,32 +17,45 @@ impl ClientMessage {
 
     let mut cursor = &data[1..];
     match msg_type {
+      MessageType::Input => {
+        let flags = read_u8(&mut cursor)?;
+        let q_angle = read_u16(&mut cursor)?;
+
+        let x_bits = flags & 0b11;
+        let y_bits = (flags >> 2) & 0b11;
+
+        let x = match x_bits {
+          0b00 => -1.0,
+          0b01 => 0.0,
+          0b10 => 1.0,
+          _ => 0.0,
+        };
+        let y = match y_bits {
+          0b00 => -1.0,
+          0b01 => 0.0,
+          0b10 => 1.0,
+          _ => 0.0,
+        };
+
+        let angle = Quant::deq_angle_u16(q_angle);
+        let shooting = (flags & (1 << 4)) != 0;
+        Ok(ClientMessage::Input { x, y, angle, shooting })
+      }
+
       MessageType::Join => {
         let name_len = read_u8(&mut cursor)? as usize;
         let name = read_string(&mut cursor, name_len)?;
         Ok(ClientMessage::Join { name })
       }
+
       MessageType::Leave => Ok(ClientMessage::Leave),
-      MessageType::Input => {
-        let move_x = read_f32(&mut cursor)?;
-        let move_y = read_f32(&mut cursor)?;
-        let target_angle = read_f32(&mut cursor)?;
-        let shooting = read_u8(&mut cursor)? != 0;
-        Ok(ClientMessage::Input {
-          move_x,
-          move_y,
-          target_angle,
-          shooting,
-        })
-      }
-      MessageType::Ping => {
-        let timestamp = read_u64(&mut cursor)?;
-        Ok(ClientMessage::Ping { timestamp })
-      }
+      MessageType::Ping => Ok(ClientMessage::Ping),
+
       MessageType::Upgrade => {
-        let stat_index = read_u8(&mut cursor)?;
-        Ok(ClientMessage::Upgrade { stat_index })
+        let stat = read_u8(&mut cursor)?;
+        Ok(ClientMessage::Upgrade { stat })
       }
+
       _ => Err(invalid_data("invalid message")),
     }
   }
@@ -65,16 +67,10 @@ fn read_u8(cursor: &mut &[u8]) -> Result<u8> {
   Ok(buf[0])
 }
 
-fn read_f32(cursor: &mut &[u8]) -> Result<f32> {
-  let mut buf = [0u8; 4];
+fn read_u16(cursor: &mut &[u8]) -> Result<u16> {
+  let mut buf = [0u8; 2];
   cursor.read_exact(&mut buf)?;
-  Ok(f32::from_le_bytes(buf))
-}
-
-fn read_u64(cursor: &mut &[u8]) -> Result<u64> {
-  let mut buf = [0u8; 8];
-  cursor.read_exact(&mut buf)?;
-  Ok(u64::from_le_bytes(buf))
+  Ok(u16::from_le_bytes(buf))
 }
 
 fn read_string(cursor: &mut &[u8], len: usize) -> Result<String> {

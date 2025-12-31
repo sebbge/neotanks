@@ -19,5 +19,5 @@ mod protocol;
 
 mod game;
 
-pub use game::{Game, TickRate};
+pub use game::{Game, GameHandle, Rate};
 pub use protocol::err_msg;

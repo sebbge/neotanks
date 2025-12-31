@@ -1,0 +1,8 @@
+{
+  "name": "newtanks",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}

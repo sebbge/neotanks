@@ -1,5 +1,5 @@
 use super::Server;
-use newtanks::Game;
+use newtanks::GameHandle;
 
 use axum::extract::{Path, State, ws};
 use axum::response::Response;
@@ -21,7 +21,7 @@ pub async fn room(Path(id): Path<String>, State(server): State<Server>, ws: ws::
   ws.on_upgrade(move |socket| handle(socket, game))
 }
 
-async fn handle(mut socket: ws::WebSocket, game: Option<Game>) {
+async fn handle(mut socket: ws::WebSocket, game: Option<GameHandle>) {
   let Some(game) = game else {
     let msg = newtanks::err_msg("This game does not exist.");
     if let Ok(data) = msg.encode() {
@@ -33,6 +33,7 @@ async fn handle(mut socket: ws::WebSocket, game: Option<Game>) {
 
   let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
   if let Some(player_id) = game.connect(tx).await {
+    println!("Player {} connected", player_id);
     let (mut sender, mut receiver) = socket.split();
 
     let send_task = tokio::spawn(async move {

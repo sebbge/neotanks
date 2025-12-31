@@ -1,24 +1,44 @@
+use super::MessageType;
+use super::tools::{Quant, Varint};
 use engine::{
   entity::{bullet::Bullet, shape::Shape, tank::Tank},
   types::{Id, Rect},
 };
 
-use super::MessageType;
 use std::io::Write;
+
+mod bitmask;
 
 mod serializer;
 use serializer::Serialize;
 
+#[derive(Clone)]
+pub struct CannonRenderDef {
+  pub dir_x: f32,
+  pub dir_y: f32,
+  pub angle_offset: f32,
+  pub dist: f32,
+  pub barrel_length_factor: f32,
+  pub barrel_width_factor: f32,
+  pub retract_factor: f32,
+}
+
+#[derive(Clone)]
+pub struct TankRenderDef {
+  pub kind: u8,
+  pub name: String,
+  pub cannons: Vec<CannonRenderDef>,
+}
+
+#[derive(Clone)]
+pub struct RenderDefs {
+  pub tanks: Vec<TankRenderDef>,
+}
+
+static WORLD_DELTA_ENCODE_COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 pub enum ServerMessage<'a> {
-  Welcome {
-    player_id: Id,
-    bounds: Rect,
-  },
-  World {
-    tanks: Vec<&'a Tank>,
-    bullets: Vec<&'a Bullet>,
-    shapes: Vec<&'a Shape>,
-  },
+  Pong,
   PlayerJoined {
     id: Id,
     name: String,
@@ -28,8 +48,21 @@ pub enum ServerMessage<'a> {
   PlayerLeft {
     id: Id,
   },
-  Pong {
-    timestamp: u64,
+  Init {
+    id: Id,
+    bounds: Rect,
+    defs: RenderDefs,
+    tanks: Vec<&'a Tank>,
+    bullets: Vec<&'a Bullet>,
+    shapes: Vec<&'a Shape>,
+  },
+  Delta {
+    tanks_updated: Vec<(u8, &'a Tank)>,
+    tanks_removed: Vec<Id>,
+    bullets_updated: Vec<(u8, &'a Bullet)>,
+    bullets_removed: Vec<Id>,
+    shapes_updated: Vec<(u8, &'a Shape)>,
+    shapes_removed: Vec<Id>,
   },
   Death {
     killer_id: Id,
@@ -49,42 +82,245 @@ impl ServerMessage<'_> {
     let mut buf = Vec::new();
 
     match self {
-      ServerMessage::Welcome { player_id, bounds } => {
-        buf.write_all(&[MessageType::Welcome as u8])?;
-        buf.write_all(&player_id.to_le_bytes())?;
+      ServerMessage::Delta {
+        tanks_updated,
+        tanks_removed,
+        bullets_updated,
+        bullets_removed,
+        shapes_updated,
+        shapes_removed,
+      } => {
+        use bitmask::*;
+
+        buf.write_all(&[MessageType::Delta as u8])?;
+
+        Varint::write_u32(&mut buf, tanks_updated.len() as u32);
+        for (set, t) in tanks_updated {
+          let mask = tank::set_to_mask(set);
+          Varint::write_u32(&mut buf, t.id);
+          buf.write_all(&[mask])?;
+          if mask & tank::TANK_F_POS != 0 {
+            let (x, y) = t.pos.split();
+            let x = Quant::pos_i32(x);
+            let y = Quant::pos_i32(y);
+            Varint::write_i32(&mut buf, x);
+            Varint::write_i32(&mut buf, y);
+          }
+          if mask & tank::TANK_F_ANGLE != 0 {
+            let a = Quant::angle_u16(t.angle);
+            buf.write_all(&a.to_le_bytes())?;
+          }
+          if mask & tank::TANK_F_HEALTH != 0 {
+            buf.write_all(&t.health.to_le_bytes())?;
+            buf.write_all(&t.max_health.actual().to_le_bytes())?;
+          }
+          if mask & tank::TANK_F_STATS != 0 {
+            buf.write_all(&t.fov.to_le_bytes())?;
+            let recoil: f32 = t.cannons().iter().map(|c| c.recoil).fold(0.0_f32, |a, b| a.max(b));
+            buf.write_all(&recoil.to_le_bytes())?;
+            buf.write_all(&t.level.to_le_bytes())?;
+            Varint::write_u32(&mut buf, t.xp);
+            buf.write_all(&[t.stat_points])?;
+          }
+          if mask & tank::TANK_F_STATIC != 0 {
+            buf.write_all(&[t.kind])?;
+            buf.write_all(&t.color.to_le_bytes())?;
+            buf.write_all(&t.bbox.radius.to_le_bytes())?;
+            buf.write_all(&t.bbox.sides.unwrap_or_default().to_le_bytes())?;
+          }
+        }
+
+        Varint::write_u32(&mut buf, tanks_removed.len() as u32);
+        for id in tanks_removed {
+          Varint::write_u32(&mut buf, id);
+        }
+
+        Varint::write_u32(&mut buf, bullets_updated.len() as u32);
+        for (set, b) in bullets_updated {
+          let mask = bullet::set_to_mask(set);
+          Varint::write_u32(&mut buf, b.id);
+          buf.write_all(&[mask])?;
+          if mask & bullet::BULLET_F_POS != 0 {
+            let (x, y) = b.pos.split();
+            let x = Quant::pos_i32(x);
+            let y = Quant::pos_i32(y);
+            Varint::write_i32(&mut buf, x);
+            Varint::write_i32(&mut buf, y);
+          }
+          if mask & bullet::BULLET_F_ANGLE != 0 {
+            let a = Quant::angle_u16(b.angle);
+            buf.write_all(&a.to_le_bytes())?;
+          }
+          if mask & bullet::BULLET_F_STATIC != 0 {
+            buf.write_all(&b.color.to_le_bytes())?;
+            buf.write_all(&b.bbox.radius.to_le_bytes())?;
+            buf.write_all(&b.bbox.sides.unwrap_or_default().to_le_bytes())?;
+            Varint::write_u32(&mut buf, b.owner_id);
+          }
+        }
+
+        Varint::write_u32(&mut buf, bullets_removed.len() as u32);
+        for id in bullets_removed {
+          Varint::write_u32(&mut buf, id);
+        }
+
+        let world_delta_index = WORLD_DELTA_ENCODE_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        let should_log_shapes = world_delta_index == 2;
+
+        Varint::write_u32(&mut buf, shapes_updated.len() as u32);
+
+        let mut shapes_total_bytes: usize = 0;
+        let mut shapes_log: Vec<(Id, u8, usize, &'static str)> = Vec::new();
+        if should_log_shapes {
+          shapes_log.reserve(shapes_updated.len());
+        }
+
+        for (set, s) in shapes_updated {
+          let mask = shape::set_to_mask(set);
+          let start_len = buf.len();
+
+          Varint::write_u32(&mut buf, s.id);
+          buf.write_all(&[mask])?;
+          if mask & shape::SHAPE_F_POS != 0 {
+            let (x, y) = s.pos.split();
+            let x = Quant::pos_i32(x);
+            let y = Quant::pos_i32(y);
+            Varint::write_i32(&mut buf, x);
+            Varint::write_i32(&mut buf, y);
+          }
+          if mask & shape::SHAPE_F_ANGLE != 0 {
+            let a = Quant::angle_u16(s.angle);
+            buf.write_all(&a.to_le_bytes())?;
+          }
+          if mask & shape::SHAPE_F_HEALTH != 0 {
+            buf.write_all(&s.health.to_le_bytes())?;
+            buf.write_all(&s.max_health.actual().to_le_bytes())?;
+          }
+          if mask & shape::SHAPE_F_STATIC != 0 {
+            buf.write_all(&s.color.to_le_bytes())?;
+            buf.write_all(&s.bbox.radius.to_le_bytes())?;
+            buf.write_all(&s.bbox.sides.unwrap_or_default().to_le_bytes())?;
+          }
+
+          let bytes = buf.len() - start_len;
+          shapes_total_bytes += bytes;
+
+          //todo: this can be better
+          if should_log_shapes {
+            let fields = match (
+              (mask & shape::SHAPE_F_POS) != 0,
+              (mask & shape::SHAPE_F_ANGLE) != 0,
+              (mask & shape::SHAPE_F_HEALTH) != 0,
+              (mask & shape::SHAPE_F_STATIC) != 0,
+            ) {
+              (true, true, true, true) => "pos|angle|health|max_health|static",
+              (true, true, true, false) => "pos|angle|health|max_health",
+              (true, true, false, true) => "pos|angle|static",
+              (true, false, true, true) => "pos|health|max_health|static",
+              (false, true, true, true) => "angle|health|max_health|static",
+              (true, true, false, false) => "pos|angle",
+              (true, false, true, false) => "pos|health|max_health",
+              (true, false, false, true) => "pos|static",
+              (false, true, true, false) => "angle|health|max_health",
+              (false, true, false, true) => "angle|static",
+              (false, false, true, true) => "health|max_health|static",
+              (true, false, false, false) => "pos",
+              (false, true, false, false) => "angle",
+              (false, false, true, false) => "health|max_health",
+              (false, false, false, true) => "static",
+              (false, false, false, false) => "<none>",
+            };
+
+            shapes_log.push((s.id, mask, bytes, fields));
+          }
+        }
+
+        if should_log_shapes {
+          // debug
+          eprintln!(
+            "[net] WorldDelta shapes_updated: count={} total_bytes={} (id+mask+fields per shape)",
+            shapes_log.len(),
+            shapes_total_bytes
+          );
+          for (id, mask, bytes, fields) in shapes_log {
+            eprintln!("  - shape id={} bytes={} mask=0x{:02X} fields={}", id, bytes, mask, fields);
+          }
+        }
+
+        Varint::write_u32(&mut buf, shapes_removed.len() as u32);
+        for id in shapes_removed {
+          Varint::write_u32(&mut buf, id);
+        }
+      }
+
+      ServerMessage::Init {
+        id,
+        bounds,
+        defs,
+        tanks,
+        bullets,
+        shapes,
+      } => {
+        buf.write_all(&[MessageType::Init as u8])?;
+        Varint::write_u32(&mut buf, id);
 
         let (min, max) = bounds.split();
         let (min_x, min_y) = min.split();
         let (max_x, max_y) = max.split();
-        buf.write_all(&min_x.to_le_bytes())?;
-        buf.write_all(&min_y.to_le_bytes())?;
-        buf.write_all(&max_x.to_le_bytes())?;
-        buf.write_all(&max_y.to_le_bytes())?;
-      }
+        let min_x = Quant::pos_i32(min_x);
+        let min_y = Quant::pos_i32(min_y);
+        let max_x = Quant::pos_i32(max_x);
+        let max_y = Quant::pos_i32(max_y);
+        Varint::write_i32(&mut buf, min_x);
+        Varint::write_i32(&mut buf, min_y);
+        Varint::write_i32(&mut buf, max_x);
+        Varint::write_i32(&mut buf, max_y);
 
-      ServerMessage::World { tanks, bullets, shapes } => {
-        buf.write_all(&[MessageType::World as u8])?;
+        // render defs
+        buf.write_all(&[defs.tanks.len().min(255) as u8])?;
+        for def in defs.tanks.iter().take(255) {
+          buf.write_all(&[def.kind])?;
 
-        buf.write_all(&(tanks.len() as u16).to_le_bytes())?;
+          let name_bytes = def.name.as_bytes();
+          buf.write_all(&[name_bytes.len().min(255) as u8])?;
+          buf.write_all(&name_bytes[..name_bytes.len().min(255)])?;
+
+          buf.write_all(&[def.cannons.len().min(255) as u8])?;
+          for c in def.cannons.iter().take(255) {
+            buf.write_all(&c.dir_x.to_le_bytes())?;
+            buf.write_all(&c.dir_y.to_le_bytes())?;
+            buf.write_all(&c.angle_offset.to_le_bytes())?;
+            buf.write_all(&c.dist.to_le_bytes())?;
+            buf.write_all(&c.barrel_length_factor.to_le_bytes())?;
+            buf.write_all(&c.barrel_width_factor.to_le_bytes())?;
+            buf.write_all(&c.retract_factor.to_le_bytes())?;
+          }
+        }
+
+        // full snapshot in current fov
+        Varint::write_u32(&mut buf, tanks.len() as u32);
         for tank in tanks {
           tank.serialize(&mut buf)?;
         }
 
-        buf.write_all(&(bullets.len() as u16).to_le_bytes())?;
+        Varint::write_u32(&mut buf, bullets.len() as u32);
         for bullet in bullets {
           bullet.serialize(&mut buf)?;
         }
 
-        buf.write_all(&(shapes.len() as u16).to_le_bytes())?;
+        Varint::write_u32(&mut buf, shapes.len() as u32);
         for shape in shapes {
           shape.serialize(&mut buf)?;
         }
       }
+
       ServerMessage::PlayerJoined { id, name, x, y } => {
         buf.write_all(&[MessageType::PlayerJoined as u8])?;
-        buf.write_all(&id.to_le_bytes())?;
-        buf.write_all(&x.to_le_bytes())?;
-        buf.write_all(&y.to_le_bytes())?;
+        Varint::write_u32(&mut buf, id);
+        let x = Quant::pos_i32(x);
+        let y = Quant::pos_i32(y);
+        Varint::write_i32(&mut buf, x);
+        Varint::write_i32(&mut buf, y);
 
         let name_bytes = name.as_bytes();
         buf.write_all(&(name_bytes.len() as u8).to_le_bytes())?;
@@ -93,12 +329,11 @@ impl ServerMessage<'_> {
 
       ServerMessage::PlayerLeft { id } => {
         buf.write_all(&[MessageType::PlayerLeft as u8])?;
-        buf.write_all(&id.to_le_bytes())?;
+        Varint::write_u32(&mut buf, id);
       }
 
-      ServerMessage::Pong { timestamp } => {
+      ServerMessage::Pong {} => {
         buf.write_all(&[MessageType::Pong as u8])?;
-        buf.write_all(&timestamp.to_le_bytes())?;
       }
 
       ServerMessage::Death {
@@ -111,11 +346,11 @@ impl ServerMessage<'_> {
         kills,
       } => {
         buf.write_all(&[MessageType::Death as u8])?;
-        buf.write_all(&victim_id.to_le_bytes())?;
-        buf.write_all(&killer_id.to_le_bytes())?;
+        Varint::write_u32(&mut buf, victim_id);
+        Varint::write_u32(&mut buf, killer_id);
         buf.write_all(&level.to_le_bytes())?;
-        buf.write_all(&score.to_le_bytes())?;
-        buf.write_all(&kills.to_le_bytes())?;
+        Varint::write_u32(&mut buf, score);
+        Varint::write_u32(&mut buf, kills);
 
         let victim_name_bytes = victim_name.as_bytes();
         buf.write_all(&(victim_name_bytes.len() as u8).to_le_bytes())?;
@@ -129,7 +364,7 @@ impl ServerMessage<'_> {
       ServerMessage::Error { message } => {
         buf.write_all(&[MessageType::Error as u8])?;
         let msg_bytes = message.as_bytes();
-        buf.write_all(&(msg_bytes.len() as u16).to_le_bytes())?;
+        Varint::write_u32(&mut buf, msg_bytes.len() as u32);
         buf.write_all(msg_bytes)?;
       }
     }

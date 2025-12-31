@@ -1,11 +1,66 @@
-mod base;
-pub use base::{BoundingBox, EntityBase};
+pub mod base;
 
 pub mod bullet;
 pub mod shape;
 pub mod tank;
 
-const STAT_MULTIPLIER: f32 = 0.1;
-pub fn stat_scale(base: f32, stat: u8, salt: f32) -> f32 {
-  base * (1.0 + stat as f32 * STAT_MULTIPLIER * salt)
+// derefs
+use std::ops::{Deref, DerefMut};
+
+impl Deref for tank::TankData {
+  type Target = base::Entity;
+  fn deref(&self) -> &Self::Target {
+    &self.base
+  }
+}
+impl DerefMut for tank::TankData {
+  fn deref_mut(&mut self) -> &mut Self::Target {
+    &mut self.base
+  }
+}
+impl Deref for tank::Tank {
+  type Target = tank::TankData;
+  fn deref(&self) -> &Self::Target {
+    &self.data
+  }
+}
+impl DerefMut for tank::Tank {
+  fn deref_mut(&mut self) -> &mut Self::Target {
+    &mut self.data
+  }
+}
+
+impl Deref for bullet::BulletData {
+  type Target = base::Entity;
+  fn deref(&self) -> &Self::Target {
+    &self.base
+  }
+}
+impl DerefMut for bullet::BulletData {
+  fn deref_mut(&mut self) -> &mut Self::Target {
+    &mut self.base
+  }
+}
+impl Deref for bullet::Bullet {
+  type Target = bullet::BulletData;
+  fn deref(&self) -> &Self::Target {
+    &self.data
+  }
+}
+impl DerefMut for bullet::Bullet {
+  fn deref_mut(&mut self) -> &mut Self::Target {
+    &mut self.data
+  }
+}
+
+impl Deref for shape::Shape {
+  type Target = base::Entity;
+  fn deref(&self) -> &Self::Target {
+    &self.base
+  }
+}
+impl DerefMut for shape::Shape {
+  fn deref_mut(&mut self) -> &mut Self::Target {
+    &mut self.base
+  }
 }
