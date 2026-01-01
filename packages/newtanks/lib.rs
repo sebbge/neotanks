@@ -15,9 +15,9 @@ pub fn shape_id() -> u32 {
   NEXT_SHAPE_ID.fetch_add(1, Ordering::Relaxed)
 }
 
-mod protocol;
-
+mod entity;
 mod game;
+mod protocol;
 
 pub use game::{Game, GameHandle, Rate};
 pub use protocol::err_msg;

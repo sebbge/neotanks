@@ -1,13 +1,18 @@
-use super::props::TankFov;
+use super::TankFov;
 use engine::entity::{
   base::{Increaseable, behavior},
-  tank::{Behavior, MAX_LEVEL, TankData},
+  tank::{Behavior, TankData},
 };
 
+const MAX_LEVEL: u8 = 50; //TODO: gamerules
+
+pub mod bullet;
+
+#[derive(Clone)]
 pub struct BasicDamage;
 impl Behavior for BasicDamage {
-  fn on_update(&self, _data: &mut TankData, _dt: f32) -> behavior::Action {
-    behavior::Action::Keep
+  fn on_update(&self, _data: &mut TankData, _dt: f32) -> behavior::BehaviorAction {
+    behavior::BehaviorAction::Keep
   }
 
   fn on_damage(&self, data: &mut TankData, damage: f32) -> bool {
@@ -26,9 +31,10 @@ impl Behavior for BasicDamage {
   }
 }
 
+#[derive(Clone)]
 pub struct BasicMovement(pub bool);
 impl Behavior for BasicMovement {
-  fn on_update(&self, data: &mut TankData, dt: f32) -> behavior::Action {
+  fn on_update(&self, data: &mut TankData, dt: f32) -> behavior::BehaviorAction {
     let mut speed = Increaseable::new(224.0); // 224.0: base tank speed
     speed.stat_increase(data.stats.movement_speed, 1.0);
 
@@ -59,16 +65,17 @@ impl Behavior for BasicMovement {
 
       data.fov = data.base_fov + ((target_fov - data.base_fov) * progress);
     }
-    behavior::Action::Keep
+    behavior::BehaviorAction::Keep
   }
 }
 
 // invincible
 
+#[derive(Clone)]
 pub struct Invincible;
 impl Behavior for Invincible {
-  fn on_update(&self, _data: &mut TankData, _dt: f32) -> behavior::Action {
-    behavior::Action::Keep
+  fn on_update(&self, _data: &mut TankData, _dt: f32) -> behavior::BehaviorAction {
+    behavior::BehaviorAction::Keep
   }
 
   fn on_damage(&self, _data: &mut TankData, _damage: f32) -> bool {

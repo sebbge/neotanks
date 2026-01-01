@@ -11,10 +11,6 @@ use tokio::{sync::mpsc, time};
 mod clients;
 use clients::{ClientRegistry, Tx};
 
-mod bullet;
-mod shape;
-mod tank;
-
 #[derive(Clone)]
 pub struct GameHandle {
   pub id: Id,
@@ -82,7 +78,7 @@ impl Game {
 
   async fn handle_join(&mut self, id: Id, name: String, x: f32, y: f32) {
     let bounds = *self.world.get_bounds();
-    let defs = tank::render_defs();
+    let defs = crate::entity::tanks::render_defs();
     let snap = self.world.build_full(id).await;
 
     let msg = ServerMessage::Init {
@@ -113,19 +109,20 @@ impl Game {
   }
 
   async fn simulation_tick(&mut self, dt: f32) {
+    use engine::entity::shape::ShapeFactory;
     self.shape_spawn_timer += dt;
     let spawn_interval = self.world.settings.shape_spawn_rate(self.world.get_bounds().area());
     while self.shape_spawn_timer >= spawn_interval {
       self.shape_spawn_timer -= spawn_interval;
       let rng: f32 = rand::rng().random();
       let shape = if rng < 0.6 {
-        shape::new_square(Vec2::ZERO)
+        crate::entity::shapes::Square::new(Vec2::ZERO).0
       } else if rng < 0.94 {
-        shape::new_triangle(Vec2::ZERO)
+        crate::entity::shapes::Triangle::new(Vec2::ZERO).0
       } else if rng < 0.99 {
-        shape::new_pentagon(Vec2::ZERO)
+        crate::entity::shapes::Pentagon::new(Vec2::ZERO).0
       } else {
-        shape::new_hexagon(Vec2::ZERO)
+        crate::entity::shapes::Hexagon::new(Vec2::ZERO).0
       };
 
       let _ = self.world.handle(Command::AddShape { shape }).await;
@@ -174,17 +171,18 @@ impl Game {
   }
 
   async fn spawn_initial_shapes(&mut self) {
+    use engine::entity::shape::ShapeFactory;
     let initial_shapes = self.world.settings.max_shapes(self.world.get_bounds().area()) / 2;
     for _ in 0..initial_shapes {
       let rng: f32 = rand::rng().random();
       let shape = if rng < 0.6 {
-        shape::new_square(Vec2::ZERO)
+        crate::entity::shapes::Square::new(Vec2::ZERO).0
       } else if rng < 0.94 {
-        shape::new_triangle(Vec2::ZERO)
+        crate::entity::shapes::Triangle::new(Vec2::ZERO).0
       } else if rng < 0.99 {
-        shape::new_pentagon(Vec2::ZERO)
+        crate::entity::shapes::Pentagon::new(Vec2::ZERO).0
       } else {
-        shape::new_hexagon(Vec2::ZERO)
+        crate::entity::shapes::Hexagon::new(Vec2::ZERO).0
       };
 
       let _ = self.world.handle(Command::AddShape { shape }).await;
@@ -239,8 +237,9 @@ impl GameHandle {
   }
 
   async fn add_player(&self, id: Id, name: String) {
+    use engine::entity::tank::TankFactory;
     if self.clients.has(id).await {
-      let tank = tank::new_arenacloser(id, Vec2::ZERO, name);
+      let tank = crate::entity::tanks::ArenaCloser::new((id, Vec2::ZERO, name)).0;
       self.tx.send(Command::Add { tank }).await.unwrap();
     }
   }

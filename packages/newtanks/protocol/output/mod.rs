@@ -12,7 +12,6 @@ mod bitmask;
 mod serializer;
 use serializer::Serialize;
 
-#[derive(Clone)]
 pub struct CannonRenderDef {
   pub dir_x: f32,
   pub dir_y: f32,
@@ -23,14 +22,12 @@ pub struct CannonRenderDef {
   pub retract_factor: f32,
 }
 
-#[derive(Clone)]
 pub struct TankRenderDef {
   pub kind: u8,
   pub name: String,
   pub cannons: Vec<CannonRenderDef>,
 }
 
-#[derive(Clone)]
 pub struct RenderDefs {
   pub tanks: Vec<TankRenderDef>,
 }
@@ -205,7 +202,6 @@ impl ServerMessage<'_> {
           let bytes = buf.len() - start_len;
           shapes_total_bytes += bytes;
 
-          //todo: this can be better
           if should_log_shapes {
             let fields = match (
               (mask & shape::SHAPE_F_POS) != 0,

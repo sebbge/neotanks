@@ -1,100 +1,74 @@
-use super::{
-  TankData,
-  base::Increaseable,
-  bullet::{Bullet, BulletFactory},
-};
-use crate::types::{Angle, Vec2};
-use rand::Rng;
+use super::{TankData, base, bullet};
+use crate::types::Vec2;
 
-pub struct Mount {
-  pub dir: Vec2,
-  pub dist: f32,
-  pub angle_offset: Angle,
-}
+use bullet::{Bullet, BulletModel};
 
+mod data;
+pub use data::{Barrel, Mount};
+mod model;
+pub use model::CannonModel;
+
+#[non_exhaustive]
 pub struct Cannon {
   pub mount: Mount,
-  pub bulletf: Box<dyn BulletFactory>,
-  pub barrels: u8,
-  pub spread: f32,
+  pub barrel: Barrel,
 
-  // visual only, relative to tank radius
-  pub barrel_length_factor: f32,
-  pub barrel_width_factor: f32,
-  pub retract_factor: f32,
-
-  // visual recoil state [0..1]
-  pub recoil: f32,
-
-  pub reload_time: Increaseable<f32>,
-  // pub inherit_velocity: f32,
-  pub cooldown: f32,
+  pub retract_f: f32, // visual retraction factor
+  pub recoil: f32,    // visual recoil [0..1]
 }
-
 impl Cannon {
-  pub fn new(mount: Mount, bulletf: impl BulletFactory, reload_time: Increaseable<f32>, retract: f32) -> Self {
-    Self {
-      mount,
-      bulletf: Box::new(bulletf),
-      cooldown: 0.0,
-      reload_time,
-      barrels: 1,
-      spread: 0.1,
-      barrel_length_factor: 1.9,
-      barrel_width_factor: 0.75,
-      retract_factor: retract,
-      recoil: 0.0,
-      // inherit_velocity: 0.0,
-    }
+  const RECOIL_RETURN_SECS: f32 = 0.5; // (s)
+  const RECOIL_IMPULSE: f32 = 50.0;
+
+  pub(crate) fn update(&mut self, dt: f32) {
+    self.barrel.cooldown = (self.barrel.cooldown - dt).max(0.0);
+
+    let recoil_decay_rate = 1.0 / Self::RECOIL_RETURN_SECS;
+    self.recoil = (self.recoil - dt * recoil_decay_rate).max(0.0);
   }
 
-  pub fn update(&mut self, dt: f32) {
-    self.cooldown = (self.cooldown - dt).max(0.0);
+  pub(crate) fn try_fire(&mut self, tank_data: &mut TankData) -> Vec<Bullet> {
+    use rand::Rng;
 
-    self.recoil = (self.recoil - dt * 2.0).max(0.0);
-  }
-
-  pub fn try_fire(&mut self, tank_data: &mut TankData) -> Vec<Bullet> {
-    if self.cooldown > 0.0 {
+    if self.barrel.cooldown > 0.0 || self.barrel.pellets == 0 {
       return vec![];
     }
-    let mut reload_time = self.reload_time;
-    reload_time.stat_reduce(tank_data.stats.reload, 1.5);
-    self.cooldown = reload_time.actual();
 
-    // start recoil when firing
+    self.barrel.cadence.stat_reduce(tank_data.stats.reload, 1.5);
+    self.barrel.cooldown = self.barrel.cadence.actual();
+
     self.recoil = 1.0;
 
     let mut rng = rand::rng();
-    let mut bullets = Vec::with_capacity(self.barrels as usize);
+    let pellet_count = self.barrel.pellets as usize;
+    let mut bullets = Vec::with_capacity(pellet_count);
 
-    for i in 0..self.barrels {
-      let barrel_offset = if self.barrels > 1 {
-        let span = self.spread;
-        let step = span / (self.barrels as f32 - 1.0).max(1.0);
+    let world_mount_dir = self.mount.dir.rotate(tank_data.base.angle);
+    let world_spawn = tank_data.base.pos + world_mount_dir * self.mount.dist;
+    let base_shot_angle = tank_data.base.angle + self.mount.angle_offset;
+
+    for i in 0..self.barrel.pellets {
+      let barrel_offset = if self.barrel.pellets > 1 {
+        let span = self.barrel.spread;
+        let step = span / (self.barrel.pellets as f32 - 1.0).max(1.0);
         -span * 0.5 + step * (i as f32)
       } else {
         0.0
       };
 
-      let jitter = if self.spread > 0.0 {
-        rng.random_range(-self.spread..self.spread)
+      let jitter = if self.barrel.spread > 0.0 {
+        rng.random_range(-self.barrel.spread..self.barrel.spread)
       } else {
         0.0
       };
 
-      let world_mount_dir = self.mount.dir.rotate(tank_data.base.angle);
-      let world_spawn = tank_data.base.pos + world_mount_dir * self.mount.dist;
-
-      let shot_angle = tank_data.base.angle + self.mount.angle_offset + barrel_offset + jitter;
+      let shot_angle = base_shot_angle + barrel_offset + jitter;
       let dir = Vec2::from_angle(shot_angle).normalized();
 
-      let bullet = self.bulletf.create(tank_data, world_spawn, dir);
+      let bullet = self.barrel.bullet.create(tank_data, world_spawn, dir, self.barrel.vel_inherit_f);
 
-      // bullet.data.vel += tank_data.base.vel * self.inherit_velocity;
-
-      let bullet_dir = bullet.data.vel.normalized();
-      tank_data.base.vel -= bullet_dir * 50.0; // 50.0 recoil factor
+      let bullet_dir = bullet.vel.normalized();
+      tank_data.base.vel -= bullet_dir * Self::RECOIL_IMPULSE;
 
       bullets.push(bullet);
     }
@@ -102,3 +76,21 @@ impl Cannon {
     bullets
   }
 }
+// impl Cannon {
+//   fn new(mount: Mount, bulletf: BulletModel, reload_time: base::Increaseable<f32>, retract: f32) -> Self {
+//     Self {
+//       mount,
+//       barrel: Barrel {
+//         bullet: bulletf,
+//         pellets: 1,
+//         spread: 0.1,
+//         vel_inherit_f: Some(0.0),
+//         cadence: reload_time,
+//         cooldown: 0.0,
+//       },
+
+//       retract_f: retract,
+//       recoil: 0.0,
+//     }
+//   }
+// }

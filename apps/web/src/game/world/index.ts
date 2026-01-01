@@ -159,6 +159,7 @@ export class World {
   }
 
   public applyDelta(data: Delta): void {
+    console.log(`DELTA: T:${data.tanksUpdated.length} S:${data.shapesUpdated.length}`);
     // tank upserts
     for (const u of data.tanksUpdated) {
       const existing = this.tanks.get(u.id);

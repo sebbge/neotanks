@@ -1,18 +1,22 @@
 use super::base;
-use crate::types::{Rect, Vec2, Xp};
-use rand::Rng;
+use crate::types::{Rect, Vec2};
 
+mod data;
+pub use data::ShapeData;
+
+mod model;
+pub use model::{ShapeFactory, ShapeModel};
+
+#[non_exhaustive]
 pub struct Shape {
-  pub base: base::Entity,
-  pub name: String,
-
-  pub xp: Xp,
-  pub spin_speed: f32,
-  pub drift_angle: f32,
-  pub drift_timer: f32,
+  pub data: ShapeData,
+  // pub behaviors: bool,
 }
+
 impl Shape {
-  pub fn update(&mut self, dt: f32, bounds: &Rect) {
+  pub(crate) fn update(&mut self, dt: f32, bounds: &Rect) {
+    use rand::Rng;
+
     self.base.angle += self.spin_speed * dt;
 
     self.drift_timer -= dt;
@@ -24,23 +28,21 @@ impl Shape {
 
     // drift
     let drift_speed = 12.0;
-    self.base.vel += Vec2::from_angle_scaled(self.drift_angle, drift_speed * dt);
+    self.data.base.vel += Vec2::from_angle_scaled(self.drift_angle, drift_speed * dt);
 
-    // move
-    self.base.pos += self.base.vel * dt;
+    self.data.base.pos += self.vel * dt;
 
-    // friction
     let friction = 3.0;
     self.base.vel *= 1.0 / (1.0 + friction * dt);
 
     self.base.pos = bounds.clamp_circle(self.base.pos, self.base.bbox.radius);
   }
 
-  pub fn hitbox_radius(&self) -> f32 {
+  pub(crate) fn hitbox_radius(&self) -> f32 {
     self.base.bbox.radius * 1.0
   }
 
-  pub fn take_damage(&mut self, damage: base::Increaseable<f32>) -> bool {
+  pub(crate) fn take_damage(&mut self, damage: base::Increaseable<f32>) -> bool {
     if self.base.health <= 0.0 {
       return false;
     }

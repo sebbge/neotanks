@@ -9,7 +9,6 @@ pub struct View {
   pub shapes: HashMap<Id, Shape>,
 }
 
-#[derive(Clone, Copy)]
 pub struct Tank {
   pub x: f32,
   pub y: f32,
@@ -27,7 +26,6 @@ pub struct Tank {
   pub sides: u8,
 }
 
-#[derive(Clone, Copy)]
 pub struct Bullet {
   pub x: f32,
   pub y: f32,
@@ -38,7 +36,6 @@ pub struct Bullet {
   pub owner_id: Id,
 }
 
-#[derive(Clone, Copy)]
 pub struct Shape {
   pub x: f32,
   pub y: f32,

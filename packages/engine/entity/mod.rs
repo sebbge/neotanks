@@ -1,8 +1,8 @@
 pub mod base;
 
-pub mod bullet;
 pub mod shape;
 pub mod tank;
+pub use tank::bullet;
 
 // derefs
 use std::ops::{Deref, DerefMut};
@@ -53,14 +53,25 @@ impl DerefMut for bullet::Bullet {
   }
 }
 
-impl Deref for shape::Shape {
+impl Deref for shape::ShapeData {
   type Target = base::Entity;
   fn deref(&self) -> &Self::Target {
     &self.base
   }
 }
-impl DerefMut for shape::Shape {
+impl DerefMut for shape::ShapeData {
   fn deref_mut(&mut self) -> &mut Self::Target {
     &mut self.base
+  }
+}
+impl Deref for shape::Shape {
+  type Target = shape::ShapeData;
+  fn deref(&self) -> &Self::Target {
+    &self.data
+  }
+}
+impl DerefMut for shape::Shape {
+  fn deref_mut(&mut self) -> &mut Self::Target {
+    &mut self.data
   }
 }

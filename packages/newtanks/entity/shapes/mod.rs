@@ -1,3 +1,5 @@
+#![allow(unused)]
+
 #[repr(u32)]
 pub enum ShapeColor {
   Red = 0xFC7677,
@@ -9,3 +11,12 @@ pub enum ShapeColor {
   Purple = 0xB38CFC,
   Pink = 0xF7A1D7,
 }
+
+mod square;
+pub use square::Square;
+mod triangle;
+pub use triangle::Triangle;
+mod pentagon;
+pub use pentagon::Pentagon;
+mod hexagon;
+pub use hexagon::Hexagon;
