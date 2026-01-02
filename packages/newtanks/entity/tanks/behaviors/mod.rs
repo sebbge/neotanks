@@ -20,13 +20,13 @@ impl Behavior for BasicDamage {
       return false;
     }
 
-    if data.invulnerable_timer > 0.0 {
+    if data.t_invulnerable > 0.0 {
       return false;
     }
 
     data.base.health -= damage;
     data.base.health = data.base.health.max(0.0);
-    data.regen_delay = 4.0;
+    data.t_regen = 4.0;
     data.base.health <= 0.0
   }
 }
@@ -43,7 +43,8 @@ impl Behavior for BasicMovement {
 
     let friction = 2.0; // 2.0: base tank friction
 
-    data.base.vel += data.input * acc.actual() * dt;
+    data.base.vel += data.i_dir * acc.actual() * dt;
+
     data.base.vel *= 1.0 / (1.0 + friction * dt);
 
     // max speed
@@ -55,13 +56,13 @@ impl Behavior for BasicMovement {
     data.base.pos += data.base.vel * dt;
 
     if self.0 {
-      data.base.bbox.radius = data.base_radius + (data.level as f32 - 1.0) * 0.5;
+      data.base.bbox.radius = data.base_radius + (data.level as f32 - 1.0) * 0.2;
 
       let progress = (data.level as f32 - 1.0) / (MAX_LEVEL as f32 - 1.0);
 
       let target_reduction = TankFov::Far.multiplier();
 
-      let target_fov = data.base_fov * target_reduction;
+      let target_fov = data.base_fov * target_reduction * 1.5;
 
       data.fov = data.base_fov + ((target_fov - data.base_fov) * progress);
     }

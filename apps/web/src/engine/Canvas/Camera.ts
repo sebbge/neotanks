@@ -5,9 +5,7 @@ export class Camera {
 
   private pos: Vec2 = Vec2.zero();
   private screenSize: Vec2 = Vec2.zero();
-  private smoothing = 0.1;
 
-  // zoom
   private scale = 1;
   private targetScale = 1;
   private baseDPR: number;
@@ -25,19 +23,13 @@ export class Camera {
     this.compensateZoom();
   }
 
-  // camera
   public getScale(): number {
     return this.scale;
   }
 
-  public follow(pos: Vec2, fov: number, smooth: boolean = true): void {
-    if (smooth) {
-      this.pos.x += (pos.x - this.pos.x) * this.smoothing;
-      this.pos.y += (pos.y - this.pos.y) * this.smoothing;
-    } else {
-      this.pos.x = pos.x;
-      this.pos.y = pos.y;
-    }
+  public follow(pos: Vec2, fov: number, smooth: number = 0.1): void {
+    this.pos.x += (pos.x - this.pos.x) * smooth;
+    this.pos.y += (pos.y - this.pos.y) * smooth;
 
     this.targetScale = fov;
     this.scale += (this.targetScale - this.scale) * 0.05;

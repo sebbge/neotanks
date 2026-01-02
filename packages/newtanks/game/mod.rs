@@ -1,5 +1,5 @@
 use engine::{
-  types::{Id, Rect, Vec2},
+  types::{Angle, Id, Radians, Rect, Vec2},
   world::{Command, World, WorldEvent, WorldSettings},
 };
 
@@ -137,11 +137,11 @@ impl Game {
       let (delta, death) = self.world.build_delta(player_id).await;
 
       let msg = ServerMessage::Delta {
-        tanks_updated: delta.updated_tanks,
+        tanks_updated: delta.tanks,
         tanks_removed: delta.removed_tanks,
-        bullets_updated: delta.updated_bullets,
+        bullets_updated: delta.bullets,
         bullets_removed: delta.removed_bullets,
-        shapes_updated: delta.updated_shapes,
+        shapes_updated: delta.shapes,
         shapes_removed: delta.removed_shapes,
       };
 
@@ -214,14 +214,10 @@ impl GameHandle {
       match msg {
         ClientMessage::Join { name } => self.add_player(player_id, name).await,
         ClientMessage::Leave => self.remove_player(player_id).await,
-        ClientMessage::Input {
-          x: move_x,
-          y: move_y,
-          angle: target_angle,
-          shooting,
-        } => {
-          let new_pos = Vec2::new(move_x, move_y);
-          self.update_player_input(player_id, new_pos, target_angle, shooting).await;
+        ClientMessage::Input { x, y, angle, shooting } => {
+          let t_pos = Vec2::new(x, y);
+          let t_angle = Angle::radians(angle);
+          self.update_player_input(player_id, t_pos, t_angle, shooting).await;
         }
         ClientMessage::Upgrade { stat: stat_index } => {
           self.upgrade_stat(player_id, stat_index).await;
@@ -239,7 +235,7 @@ impl GameHandle {
   async fn add_player(&self, id: Id, name: String) {
     use engine::entity::tank::TankFactory;
     if self.clients.has(id).await {
-      let tank = crate::entity::tanks::Twin::new((id, Vec2::ZERO, name)).0;
+      let tank = crate::entity::tanks::Cell::new((id, Vec2::ZERO, name)).0;
       self.tx.send(Command::Add { tank }).await.unwrap();
     }
   }
@@ -252,7 +248,7 @@ impl GameHandle {
     let _ = self.tx.send(Command::Stat { id, stat }).await;
   }
 
-  async fn update_player_input(&self, id: Id, pos: Vec2, angle: f32, shoot: bool) {
+  async fn update_player_input(&self, id: Id, pos: Vec2, angle: Angle<Radians>, shoot: bool) {
     let _ = self.tx.send(Command::Input { id, pos, angle, shoot }).await;
   }
 }

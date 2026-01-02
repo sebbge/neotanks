@@ -20,30 +20,6 @@ export const MessageType = {
   Error: 0x0d,
 } as const;
 
-export interface BBoxDef {
-  radius: number;
-  sides: number;
-}
-
-export interface CannonRenderDef {
-  dist: Vec2;
-  angleOffset: number;
-  barrelLength: number;
-  barrelWidth: number;
-  retract: number;
-  bulletBbox: BBoxDef;
-}
-
-export interface TankRenderDef {
-  kindId: number;
-  bbox: BBoxDef;
-  cannons: CannonRenderDef[];
-}
-
-export interface RenderDefs {
-  tanks: TankRenderDef[];
-}
-
 export class Protocol {
   client: ClientMessage;
   server: ServerMessage;
@@ -52,4 +28,34 @@ export class Protocol {
     this.client = new ClientMessage();
     this.server = new ServerMessage();
   }
+}
+
+// render defs
+export interface BBoxDef {
+  radius: number;
+  sides: number;
+}
+
+export interface IPolyDef {
+  radius: number;
+  vertices: Vec2[];
+}
+
+export interface CannonRenDef {
+  dist: Vec2;
+  angleOffset: number;
+  bbox: IPolyDef;
+  retract: number;
+  bulletBbox: BBoxDef;
+}
+
+export interface TankRenDef {
+  mId: number;
+  fromMId: number[];
+  bbox: BBoxDef;
+  cannons: CannonRenDef[];
+}
+
+export interface RenderDefs {
+  tanks: TankRenDef[];
 }

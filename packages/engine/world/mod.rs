@@ -1,6 +1,6 @@
 use crate::{
   entity::{bullet::Bullet, shape::Shape, tank::Tank},
-  types::{Id, Rect, Vec2},
+  types::{Angle, Id, Radians, Rect, Vec2},
 };
 
 mod settings;
@@ -168,11 +168,25 @@ impl World {
 }
 
 pub enum Command {
-  Add { tank: Tank },
-  Del { id: Id },
-  Stat { id: Id, stat: u8 },
-  Input { id: Id, pos: Vec2, angle: f32, shoot: bool },
-  AddShape { shape: Shape },
+  Add {
+    tank: Tank,
+  },
+  Del {
+    id: Id,
+  },
+  Stat {
+    id: Id,
+    stat: u8,
+  },
+  Input {
+    id: Id,
+    pos: Vec2,
+    angle: Angle<Radians>,
+    shoot: bool,
+  },
+  AddShape {
+    shape: Shape,
+  },
 }
 
 pub enum WorldEvent {

@@ -13,29 +13,25 @@ pub struct Cannon {
   pub mount: Mount,
   pub barrel: Barrel,
 
-  pub retract_f: f32, // visual retraction factor
-  pub recoil: f32,    // visual recoil [0..1]
+  pub retract_f: f32, // %
+  pub recoil: f32,    // visual [0..1]
 }
 impl Cannon {
   const RECOIL_RETURN_SECS: f32 = 0.5; // (s)
   const RECOIL_IMPULSE: f32 = 25.0;
 
   pub(crate) fn update(&mut self, dt: f32) {
-    self.barrel.cooldown = (self.barrel.cooldown - dt).max(0.0);
-
+    // self.barrel.cooldown = (self.barrel.cooldown - dt).max(0.0);
     let recoil_decay_rate = 1.0 / Self::RECOIL_RETURN_SECS;
     self.recoil = (self.recoil - dt * recoil_decay_rate).max(0.0);
   }
 
   pub(crate) fn try_fire(&mut self, tank_data: &mut TankData) -> Vec<Bullet> {
-    use rand::Rng;
-
-    if self.barrel.cooldown > 0.0 || self.barrel.pellets == 0 {
-      return vec![];
+    if self.barrel.pellets == 0 {
+      return Vec::default();
     }
 
-    self.barrel.cadence.stat_reduce(tank_data.stats.reload, 1.5);
-    self.barrel.cooldown = self.barrel.cadence.actual();
+    use rand::Rng;
 
     self.recoil = 1.0;
 
@@ -43,7 +39,7 @@ impl Cannon {
     let pellet_count = self.barrel.pellets as usize;
     let mut bullets = Vec::with_capacity(pellet_count);
 
-    let world_mount_dir = self.mount.dir.rotate(tank_data.base.angle);
+    let world_mount_dir = self.mount.dir.rotate(self.mount.angle_offset).rotate(tank_data.base.angle);
     let (dist_fwd, dist_side) = self.mount.dist.split();
     let (dx, dy) = world_mount_dir.split();
     let world_mount_side = Vec2::new(-dy, dx);

@@ -5,14 +5,31 @@ import type {Canvas} from '@/engine';
 
 import {HealthBar} from '.';
 
-export class Tank {
+export interface TankState {
   id: number;
   kindId: number;
   pos: Vec2;
   angle: number;
   radius: number;
   fov: number;
-  recoil: number;
+  recoils: number[];
+  health: number;
+  maxHealth: number;
+  level: number;
+  xp: number;
+  statPoints: number;
+  color: string;
+  name: string;
+  sides: number;
+}
+export class Tank implements TankState {
+  id: number;
+  kindId: number;
+  pos: Vec2;
+  angle: number;
+  radius: number;
+  fov: number;
+  recoils: number[];
   health: number;
   maxHealth: number;
   level: number;
@@ -24,54 +41,16 @@ export class Tank {
   //
   tPos: Vec2;
   tAngle: number;
-  tRecoil: number;
+  tRecoils: number[];
 
   //
   healthBar: HealthBar;
 
   readonly endOffset: number;
-
-  constructor(view: DataView, offset: number);
-  constructor(data: {
-    id: number;
-    kindId: number;
-    pos: Vec2;
-    angle: number;
-    radius: number;
-    fov: number;
-    recoil: number;
-    health: number;
-    maxHealth: number;
-    level: number;
-    xp: number;
-    statPoints: number;
-    color: string;
-    sides: number;
-  });
-  constructor(
-    arg1:
-      | DataView
-      | {
-          id: number;
-          kindId: number;
-          pos: Vec2;
-          angle: number;
-          radius: number;
-          fov: number;
-          recoil: number;
-          health: number;
-          maxHealth: number;
-          level: number;
-          xp: number;
-          statPoints: number;
-          color: string;
-          sides: number;
-        },
-    arg2?: number
-  ) {
-    if (arg1 instanceof DataView) {
-      const view = arg1;
-      let offset = arg2 ?? 0;
+  constructor(arg: DataView | TankState, start_offset?: number) {
+    if (arg instanceof DataView) {
+      const view = arg;
+      let offset = start_offset ?? 0;
 
       const idRes = Varint.readU32(view, offset);
       const id = idRes.value;
@@ -104,8 +83,13 @@ export class Tank {
       offset += 1;
       const fov = view.getFloat32(offset, true);
       offset += 4;
-      const recoil = view.getFloat32(offset, true);
-      offset += 4;
+      const recoilsCount = view.getUint8(offset);
+      offset += 1;
+      const recoils: number[] = [];
+      for (let i = 0; i < recoilsCount; i++) {
+        recoils.push(view.getFloat32(offset, true));
+        offset += 4;
+      }
       const level = view.getUint8(offset);
       offset += 1;
       const xpRes = Varint.readU32(view, offset);
@@ -121,7 +105,7 @@ export class Tank {
       this.angle = angle;
       this.radius = radius;
       this.fov = fov;
-      this.recoil = recoil;
+      this.recoils = recoils;
       this.health = health;
       this.maxHealth = maxHealth;
       this.level = level;
@@ -133,7 +117,7 @@ export class Tank {
       //
       this.tPos = new Vec2(x, y);
       this.tAngle = angle;
-      this.tRecoil = recoil;
+      this.tRecoils = [...recoils];
       //
       this.healthBar = new HealthBar(health);
 
@@ -141,7 +125,7 @@ export class Tank {
       return;
     }
 
-    const data = arg1;
+    const data = arg;
 
     this.id = data.id;
     this.kindId = data.kindId;
@@ -149,7 +133,7 @@ export class Tank {
     this.angle = data.angle;
     this.radius = data.radius;
     this.fov = data.fov;
-    this.recoil = data.recoil;
+    this.recoils = [...data.recoils];
     this.health = data.health;
     this.maxHealth = data.maxHealth;
     this.level = data.level;
@@ -161,7 +145,7 @@ export class Tank {
     //
     this.tPos = new Vec2(data.pos.x, data.pos.y);
     this.tAngle = data.angle;
-    this.tRecoil = data.recoil;
+    this.tRecoils = [...data.recoils];
     //
     this.healthBar = new HealthBar(data.health);
 
@@ -174,7 +158,7 @@ export class Tank {
     //
     this.kindId = fresh.kindId;
     this.radius = fresh.radius;
-    this.tRecoil = fresh.recoil;
+    this.tRecoils = [...fresh.recoils];
     this.health = fresh.health;
     this.maxHealth = fresh.maxHealth;
     this.level = fresh.level;
@@ -187,7 +171,7 @@ export class Tank {
   public partialUpdate(fresh: Partial<Tank>) {
     if (fresh.pos) this.tPos = fresh.pos;
     if (fresh.angle !== undefined) this.tAngle = fresh.angle;
-    if (fresh.recoil !== undefined) this.tRecoil = fresh.recoil;
+    if (fresh.recoils !== undefined) this.tRecoils = [...fresh.recoils];
     //
     if (fresh.kindId !== undefined) this.kindId = fresh.kindId;
     if (fresh.radius !== undefined) this.radius = fresh.radius;
@@ -205,7 +189,9 @@ export class Tank {
     this.pos.x += (this.tPos.x - this.pos.x) * Math.min(1, dt * 15);
     this.pos.y += (this.tPos.y - this.pos.y) * Math.min(1, dt * 15);
 
-    this.recoil += (this.tRecoil - this.recoil) * Math.min(1, dt * 15);
+    for (let i = 0; i < this.recoils.length && i < this.tRecoils.length; i++) {
+      this.recoils[i]! += (this.tRecoils[i]! - this.recoils[i]!) * Math.min(1, dt * 15);
+    }
 
     let angleDiff = this.tAngle - this.angle;
     while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;

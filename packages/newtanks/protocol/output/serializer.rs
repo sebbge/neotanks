@@ -11,12 +11,11 @@ impl Serialize for &Tank {
   fn serialize(&self, buf: &mut Vec<u8>) -> Result<()> {
     let (x, y) = self.pos.split();
     let sides = self.bbox.sides.unwrap_or_default();
-    let recoil: f32 = self.cannons().iter().map(|c| c.recoil).fold(0.0_f32, |a, b| a.max(b));
     Varint::write_u32(buf, self.id);
     buf.write_all(&self.model.to_le_bytes())?;
     let x = Quant::pos_i32(x);
     let y = Quant::pos_i32(y);
-    let angle = Quant::angle_u16(self.angle);
+    let angle = Quant::angle_u16(*self.angle);
     Varint::write_i32(buf, x);
     Varint::write_i32(buf, y);
     buf.write_all(&angle.to_le_bytes())?;
@@ -27,7 +26,10 @@ impl Serialize for &Tank {
     buf.write_all(&sides.to_le_bytes())?;
     //
     buf.write_all(&self.fov.to_le_bytes())?;
-    buf.write_all(&recoil.to_le_bytes())?;
+    buf.write_all(&[self.cannons().len().min(255) as u8])?;
+    for cannon in self.cannons().iter().take(255) {
+      buf.write_all(&cannon.recoil.to_le_bytes())?;
+    }
     buf.write_all(&self.level.to_le_bytes())?;
     Varint::write_u32(buf, self.xp);
     buf.write_all(&[self.stat_points])?;
@@ -42,7 +44,7 @@ impl Serialize for Bullet {
     Varint::write_u32(buf, self.id);
     let x = Quant::pos_i32(x);
     let y = Quant::pos_i32(y);
-    let angle = Quant::angle_u16(self.angle);
+    let angle = Quant::angle_u16(*self.angle);
     Varint::write_i32(buf, x);
     Varint::write_i32(buf, y);
     buf.write_all(&angle.to_le_bytes())?;
@@ -62,7 +64,7 @@ impl Serialize for Shape {
     Varint::write_u32(buf, self.id);
     let x = Quant::pos_i32(x);
     let y = Quant::pos_i32(y);
-    let angle = Quant::angle_u16(self.angle);
+    let angle = Quant::angle_u16(*self.angle);
     Varint::write_i32(buf, x);
     Varint::write_i32(buf, y);
     buf.write_all(&angle.to_le_bytes())?;

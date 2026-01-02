@@ -1,3 +1,4 @@
+use super::{Angle, Radians};
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
 
 #[derive(Clone, Copy)]
@@ -28,17 +29,17 @@ impl Vec2 {
     if len > 0.0 { self / len } else { Self::ZERO }
   }
 
-  pub fn from_angle(angle: f32) -> Self {
+  pub fn from_angle(angle: Angle<Radians>) -> Self {
     let (s, c) = angle.sin_cos();
     Self { x: c, y: s }
   }
 
-  pub fn from_angle_scaled(angle: f32, mag: f32) -> Self {
+  pub fn from_angle_scaled(angle: Angle<Radians>, mag: f32) -> Self {
     Self::from_angle(angle) * mag
   }
 
-  pub fn rotate(&self, radians: f32) -> Self {
-    let (s, c) = radians.sin_cos();
+  pub fn rotate(&self, angle: Angle<Radians>) -> Self {
+    let (s, c) = angle.sin_cos();
     Self {
       x: self.x * c - self.y * s,
       y: self.x * s + self.y * c,

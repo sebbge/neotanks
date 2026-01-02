@@ -1,13 +1,11 @@
 use super::Entities;
-use crate::{
-  entity::{
-    bullet::{Bullet, Context},
-    shape::Shape,
-    tank::Tank,
-  },
-  types::{Id, Rect, Vec2},
+use crate::entity::{
+  bullet::{Bullet, Context},
+  shape::Shape,
+  tank::Tank,
 };
-use std::collections::HashSet;
+use crate::types::{Id, Rect, Vec2};
+use std::collections::{HashMap, HashSet};
 
 mod grid;
 pub use grid::Entity;
@@ -16,8 +14,12 @@ use grid::SpatialGrid;
 mod cache;
 use cache::Cache;
 
+mod update;
+pub use update::{BulletUpdate, ShapeUpdate, TankUpdate};
+use update::{approx_changed, set_bit};
+
 pub type Death = (Id, Entity);
-type Deaths = std::collections::HashMap<Id, Entity>;
+type Deaths = HashMap<Id, Entity>;
 
 pub struct Delta {
   pub grid: SpatialGrid,
@@ -33,7 +35,6 @@ impl Delta {
     }
   }
 
-  /// update all entities and fill the grid
   pub fn update_and_refill(&mut self, dt: f32, entities: &mut Entities, bounds: &Rect) {
     self.grid.clear();
 
@@ -62,8 +63,8 @@ impl Delta {
       bullet.update(dt, &ctx)
     });
   }
-
   //
+
   pub async fn build_full<'a>(&self, player_id: Id, entities: &'a Entities) -> FullSnapshot<'a> {
     let camera_pos = if let Some(tank) = entities.tanks.get(&player_id) {
       tank.data.pos
@@ -112,9 +113,9 @@ impl Delta {
 
     (
       DeltaSnapshot {
-        updated_tanks,
-        updated_bullets,
-        updated_shapes,
+        tanks: updated_tanks,
+        bullets: updated_bullets,
+        shapes: updated_shapes,
         removed_tanks,
         removed_bullets,
         removed_shapes,
@@ -124,7 +125,7 @@ impl Delta {
   }
   //
 
-  fn diff_tanks<'a>(cache: &mut cache::View, tanks: &[&'a Tank]) -> (Vec<(u8, &'a Tank)>, Vec<Id>) {
+  fn diff_tanks<'a>(cache: &mut cache::Cached, tanks: &[&'a Tank]) -> (Vec<(u8, &'a Tank)>, Vec<Id>) {
     let mut updated: Vec<(u8, &'a Tank)> = Vec::with_capacity(tanks.len());
     let mut visible_now: HashSet<Id> = HashSet::with_capacity(tanks.len());
 
@@ -134,15 +135,15 @@ impl Delta {
 
       let (x, y) = t.pos.split();
       let sides = t.bbox.sides.unwrap_or_default();
-      let recoil: f32 = t.cannons.iter().map(|c| c.recoil).fold(0.0_f32, |a, b| a.max(b));
-      let cur = cache::Tank {
+      let recoils: Vec<f32> = t.cannons.iter().map(|c| c.recoil).collect();
+      let cur = cache::CachedTank {
         x,
         y,
         angle: t.angle,
         health: t.health,
         max_health: t.max_health.actual(),
         fov: t.fov,
-        recoil,
+        recoils,
         level: t.level,
         xp: t.xp,
         stat_points: t.stat_points,
@@ -167,7 +168,7 @@ impl Delta {
             set_bit(&mut set, TankUpdate::Pos as u8);
           }
 
-          if approx_changed(cur.angle, prev.angle) {
+          if approx_changed(*cur.angle, *prev.angle) {
             set_bit(&mut set, TankUpdate::Angle as u8);
           }
 
@@ -175,8 +176,11 @@ impl Delta {
             set_bit(&mut set, TankUpdate::Health as u8);
           }
 
+          let recoils_changed = cur.recoils.len() != prev.recoils.len()
+            || cur.recoils.iter().zip(&prev.recoils).any(|(a, b)| approx_changed(*a, *b));
+
           if approx_changed(cur.fov, prev.fov)
-            || approx_changed(cur.recoil, prev.recoil)
+            || recoils_changed
             || cur.level != prev.level
             || cur.xp != prev.xp
             || cur.stat_points != prev.stat_points
@@ -214,7 +218,7 @@ impl Delta {
     (updated, removed)
   }
 
-  fn diff_bullets<'a>(cache: &mut cache::View, bullets: &[&'a Bullet]) -> (Vec<(u8, &'a Bullet)>, Vec<Id>) {
+  fn diff_bullets<'a>(cache: &mut cache::Cached, bullets: &[&'a Bullet]) -> (Vec<(u8, &'a Bullet)>, Vec<Id>) {
     let mut updated: Vec<(u8, &'a Bullet)> = Vec::with_capacity(bullets.len());
     let mut visible_now: HashSet<Id> = HashSet::with_capacity(bullets.len());
 
@@ -224,7 +228,7 @@ impl Delta {
 
       let (x, y) = b.pos.split();
       let sides = b.bbox.sides.unwrap_or_default();
-      let cur = cache::Bullet {
+      let cur = cache::CachedBullet {
         x,
         y,
         angle: b.angle,
@@ -245,7 +249,7 @@ impl Delta {
           if approx_changed(cur.x, prev.x) || approx_changed(cur.y, prev.y) {
             set_bit(&mut set, BulletUpdate::Pos as u8);
           }
-          if approx_changed(cur.angle, prev.angle) {
+          if approx_changed(*cur.angle, *prev.angle) {
             set_bit(&mut set, BulletUpdate::Angle as u8);
           }
           if cur.color != prev.color
@@ -278,7 +282,7 @@ impl Delta {
     (updated, removed)
   }
 
-  fn diff_shapes<'a>(cache: &mut cache::View, shapes: &[&'a Shape]) -> (Vec<(u8, &'a Shape)>, Vec<Id>) {
+  fn diff_shapes<'a>(cache: &mut cache::Cached, shapes: &[&'a Shape]) -> (Vec<(u8, &'a Shape)>, Vec<Id>) {
     let mut updated: Vec<(u8, &'a Shape)> = Vec::with_capacity(shapes.len());
     let mut visible_now: HashSet<Id> = HashSet::with_capacity(shapes.len());
 
@@ -288,7 +292,7 @@ impl Delta {
 
       let (x, y) = s.pos.split();
       let sides = s.bbox.sides.unwrap_or_default();
-      let cur = cache::Shape {
+      let cur = cache::CachedShape {
         x,
         y,
         angle: s.angle,
@@ -311,7 +315,7 @@ impl Delta {
           if approx_changed(cur.x, prev.x) || approx_changed(cur.y, prev.y) {
             set_bit(&mut set, ShapeUpdate::Pos as u8);
           }
-          if approx_changed(cur.angle, prev.angle) {
+          if approx_changed(*cur.angle, *prev.angle) {
             set_bit(&mut set, ShapeUpdate::Angle as u8);
           }
           if approx_changed(cur.health, prev.health) || approx_changed(cur.max_health, prev.max_health) {
@@ -351,43 +355,10 @@ pub struct FullSnapshot<'a> {
 }
 
 pub struct DeltaSnapshot<'a> {
-  pub updated_tanks: Vec<(u8, &'a Tank)>,
-  pub updated_bullets: Vec<(u8, &'a Bullet)>,
-  pub updated_shapes: Vec<(u8, &'a Shape)>,
+  pub tanks: Vec<(u8, &'a Tank)>,
+  pub bullets: Vec<(u8, &'a Bullet)>,
+  pub shapes: Vec<(u8, &'a Shape)>,
   pub removed_tanks: Vec<Id>,
   pub removed_bullets: Vec<Id>,
   pub removed_shapes: Vec<Id>,
-}
-
-fn approx_changed(a: f32, b: f32) -> bool {
-  (a - b).abs() > 0.001
-}
-
-#[repr(u8)]
-pub enum TankUpdate {
-  Pos = 0,
-  Angle = 1,
-  Health = 2,
-  Stats = 3,
-  Static = 4,
-}
-
-#[repr(u8)]
-pub enum BulletUpdate {
-  Pos,
-  Angle,
-  Static,
-}
-
-#[repr(u8)]
-pub enum ShapeUpdate {
-  Pos,
-  Angle,
-  Health,
-  Static,
-}
-
-#[inline]
-fn set_bit(set: &mut u8, u: u8) {
-  *set |= 1 << u;
 }

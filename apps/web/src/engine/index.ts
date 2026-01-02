@@ -73,7 +73,6 @@ export class Engine {
   // entities
   public tanks(dt: number, tanks: MapN<Tank>): void {
     const ctx = this.canvas.getCtx();
-
     for (const tank of tanks.values()) {
       tank.healthBar.update(dt, tank.health, tank.maxHealth);
 
@@ -85,12 +84,7 @@ export class Engine {
       ctx.save();
       ctx.translate(screen.x, screen.y);
 
-      // barrels
-      const fallbackBarrelLength = screenRadius * 1.9;
-      const fallbackBarrelWidth = screenRadius * 0.75;
-      const fallbackRecoilOffset = tank.recoil * screenRadius * 0.4;
-
-      const tankDef = this.defs.tanks.find((d) => d.kindId === tank.kindId);
+      const tankDef = this.defs.tanks.find((d) => d.mId === tank.kindId);
       const cannons = tankDef?.cannons?.length ? tankDef.cannons : null;
 
       ctx.fillStyle = '#999999';
@@ -98,43 +92,67 @@ export class Engine {
       ctx.lineWidth = this.worldLineWidth(3);
 
       if (cannons) {
-        const scale = this.canvas.camera.getScale();
-        for (const c of cannons) {
-          const barrelLength = screenRadius * c.barrelLength;
-          const barrelWidth = screenRadius * c.barrelWidth;
-          const recoilOffset = tank.recoil * screenRadius * c.retract;
+        for (let i = 0; i < cannons.length; i++) {
+          const c = cannons[i];
+          if (!c) continue;
+          const recoilOffset = (tank.recoils[i] ?? 0) * screenRadius * c.retract;
+
+          const polyRadius = c.bbox.radius * this.canvas.camera.getScale();
+          const verts = c.bbox.vertices;
 
           ctx.save();
-          ctx.rotate(tank.angle);
-          ctx.translate(c.dist.x * scale, c.dist.y * scale);
-          ctx.rotate(c.angleOffset);
+          ctx.rotate(tank.angle + c.angleOffset);
+          ctx.translate(c.dist.x * screenRadius, c.dist.y * screenRadius);
+          ctx.translate(-recoilOffset, 0);
 
-          const x0 = -barrelLength - recoilOffset;
-          ctx.fillRect(x0, -barrelWidth / 2, barrelLength, barrelWidth);
-          ctx.strokeRect(x0, -barrelWidth / 2, barrelLength, barrelWidth);
+          if (verts.length >= 3) {
+            ctx.beginPath();
+            for (let vi = 0; vi < verts.length; vi++) {
+              const v = verts[vi]!;
+              const x = v.x * polyRadius;
+              const y = v.y * polyRadius;
+              if (vi === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
           ctx.restore();
         }
-      } else {
-        // fb single forward barrel
-        ctx.save();
-        ctx.rotate(tank.angle);
-        ctx.fillRect(-fallbackRecoilOffset, -fallbackBarrelWidth / 2, fallbackBarrelLength, fallbackBarrelWidth);
-        ctx.strokeRect(-fallbackRecoilOffset, -fallbackBarrelWidth / 2, fallbackBarrelLength, fallbackBarrelWidth);
-        ctx.restore();
       }
 
       // tank body
+      const bodySides = tankDef?.bbox?.sides ?? 0;
+
+      ctx.save();
+      ctx.rotate(tank.angle);
       ctx.beginPath();
-      ctx.arc(0, 0, screenRadius, 0, Math.PI * 2);
+
+      if (bodySides === 0) ctx.arc(0, 0, screenRadius, 0, Math.PI * 2);
+      else if (bodySides === 4) {
+        const half = screenRadius * 0.8;
+        ctx.rect(-half, -half, half * 2, half * 2);
+      } else {
+        for (let i = 0; i < bodySides; i++) {
+          const angle = (i * Math.PI * 2) / bodySides - Math.PI / 2;
+          const x = Math.cos(angle) * screenRadius;
+          const y = Math.sin(angle) * screenRadius;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+      }
+
       ctx.fillStyle = tank.color;
       ctx.fill();
       ctx.strokeStyle = this.canvas.darkenColor(tank.color);
       ctx.lineWidth = this.worldLineWidth(3);
       ctx.stroke();
+      ctx.restore();
 
       ctx.restore();
 
-      // health bar
       if (tank.health < tank.maxHealth) {
         tank.healthBar.render(
           this.canvas,
@@ -181,12 +199,10 @@ export class Engine {
       const screenRadius = shape.radius * this.canvas.camera.getScale();
 
       shape.interpolate(dt);
-
       ctx.save();
       ctx.translate(screen.x, screen.y);
       ctx.rotate(shape.angle);
 
-      // draw shape
       ctx.beginPath();
       const sides = shape.sides;
       if (sides === 4) {
@@ -203,7 +219,6 @@ export class Engine {
         ctx.closePath();
       }
 
-      // fill and stroke
       const hitTimer = shapeHits.get(shape.id);
       if (hitTimer !== undefined) {
         const flashIntensity = hitTimer / 0.2;
@@ -248,18 +263,15 @@ export class Engine {
     const panelX = centerX - panelWidth / 2;
     const panelY = centerY - panelHeight / 2;
 
-    // bg
     ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
     ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
 
-    // title
     ctx.fillStyle = '#c0c0c0';
     ctx.font = '32px Ubuntu, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('You were destroyed', centerX, panelY + 50);
 
-    // div
     ctx.strokeStyle = '#555';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -303,15 +315,12 @@ export class Engine {
     ctx.font = '14px Ubuntu, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('Press ENTER to respawn', centerX, panelY + panelHeight - 20);
-
-    if (killer) this.canvas.camera.follow(killer.pos, killer.fov, true);
   }
 
-  public ui(dt: number, latency: string, tanks: MapN<Tank>, localPlayerId: number | null): void {
+  public ui(latency: string, tanks: MapN<Tank>, localPlayerId: number | null): void {
     const ctx = this.canvas.getCtx();
-    const localTank = tanks.get(localPlayerId || -1)!;
+    const localTank = tanks.get(localPlayerId ?? -1)!;
 
-    // ping
     ctx.textAlign = 'left';
     this.canvas.drawText(ctx, `Ping: ${latency}ms`, 10, 25, 14, 1, {textAlign: 'left', fontFamily: 'monospace'});
     this.canvas.drawText(ctx, `Tanks: ${tanks.size}`, 10, 45, 14, 1, {textAlign: 'left', fontFamily: 'monospace'});
@@ -385,7 +394,6 @@ export class Engine {
     });
   }
 
-  // death effects
   public deathEffects(): void {
     const ctx = this.canvas.getCtx();
 
@@ -398,7 +406,6 @@ export class Engine {
       ctx.translate(screen.x, screen.y);
 
       if (effect.type === 'bullet') {
-        // circle
         ctx.beginPath();
         ctx.arc(0, 0, screenRadius, 0, Math.PI * 2);
         ctx.fillStyle = effect.color;
@@ -428,7 +435,6 @@ export class Engine {
         ctx.lineWidth = this.worldLineWidth(3);
         ctx.stroke();
       } else if (effect.type === 'tank') {
-        // tank body
         ctx.beginPath();
         ctx.arc(0, 0, screenRadius, 0, Math.PI * 2);
         ctx.fillStyle = effect.color;

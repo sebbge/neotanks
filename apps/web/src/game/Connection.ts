@@ -145,7 +145,6 @@ export class Connection {
   }
 
   // senders
-
   public input(payload: Input): void {
     const buf = this.protocol.client.input(payload);
     const bytes = new Uint8Array(buf);

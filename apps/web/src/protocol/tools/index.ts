@@ -2,21 +2,23 @@ import {Varint} from './Varint';
 
 const TAU = Math.PI * 2;
 
+type Dec<T> = {value: T; offset: number};
+
 export class Decode {
   private static readonly POS_SCALE = 64;
 
-  static posVi(view: DataView, offset: number): {value: number; offset: number} {
+  static posVi(view: DataView, offset: number): Dec<number> {
     const qRes = Varint.readI32(view, offset);
     return {value: qRes.value / Decode.POS_SCALE, offset: qRes.offset};
   }
 
-  static angleU16(view: DataView, offset: number): {value: number; offset: number} {
+  static angleU16(view: DataView, offset: number): Dec<number> {
     const q = view.getUint16(offset, true);
     const a = (q / 65535) * TAU - Math.PI;
     return {value: a, offset: offset + 2};
   }
 
-  static colorU32(view: DataView, offset: number): {value: string; offset: number} {
+  static colorU32(view: DataView, offset: number): Dec<string> {
     const colorU32 = view.getUint32(offset, true);
     const color = '#' + colorU32.toString(16).padStart(6, '0');
     return {value: color, offset: offset + 4};

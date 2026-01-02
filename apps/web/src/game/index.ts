@@ -1,6 +1,6 @@
 import {Vec2} from '@/types';
 
-import {MessageType, type RenderDefs} from '@/protocol';
+import {MessageType} from '@/protocol';
 import type {Death} from '@/protocol/input';
 
 import {Connection} from './Connection';
@@ -19,9 +19,9 @@ export class Game {
   private running = false;
 
   // inputs state
-  private keys: Set<string> = new Set();
-  private mousePos: Vec2 = Vec2.zero();
-  private mouseDown = false;
+  private iKeys: Set<string> = new Set();
+  private iMousePos: Vec2 = Vec2.zero();
+  private iMouseDown = false;
 
   // ui state
   private state: GameState = 'join';
@@ -35,7 +35,7 @@ export class Game {
     app.appendChild(canvas);
 
     this.world = new World(canvas, {
-      tanks: [],
+      tanks: [], //TODO: render defs cache
     });
 
     this.connection = new Connection('ws://localhost:3001/', this.onPacket.bind(this));
@@ -88,20 +88,20 @@ export class Game {
 
   private setupInputs(): void {
     this.world.engine.canvas.getElement().addEventListener('mousemove', (e) => {
-      this.mousePos = this.world.engine.canvas.camera.screenToCanvas(e.clientX, e.clientY);
+      this.iMousePos = this.world.engine.canvas.camera.screenToCanvas(e.clientX, e.clientY);
     });
 
     // shoot
     this.world.engine.canvas.getElement().addEventListener('mousedown', (e) => {
-      if (e.button === 0) this.mouseDown = true;
+      if (e.button === 0) this.iMouseDown = true;
     });
     this.world.engine.canvas.getElement().addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.mouseDown = false;
+      if (e.button === 0) this.iMouseDown = false;
     });
 
     // keyboard
     window.addEventListener('keydown', (e) => {
-      this.keys.add(e.code);
+      this.iKeys.add(e.code);
 
       // enter: join
       if (e.code === 'Enter' && this.state === 'join' && this.connection.connected) {
@@ -125,14 +125,14 @@ export class Game {
     });
 
     window.addEventListener('keyup', (e) => {
-      this.keys.delete(e.code);
+      this.iKeys.delete(e.code);
     });
 
     // touch
     this.world.engine.canvas.getElement().addEventListener('touchmove', (e) => {
       e.preventDefault();
       const touch = e.touches[0];
-      if (touch) this.mousePos = this.world.engine.canvas.camera.screenToCanvas(touch.clientX, touch.clientY);
+      if (touch) this.iMousePos = this.world.engine.canvas.camera.screenToCanvas(touch.clientX, touch.clientY);
       if (this.state === 'join' && this.connection.connected) {
         //TODO: name selection
         this.playerName = 'Tank' + Math.floor(Math.random() * 1000);
@@ -140,8 +140,8 @@ export class Game {
       }
     });
 
-    this.world.engine.canvas.getElement().addEventListener('touchstart', () => (this.mouseDown = true));
-    this.world.engine.canvas.getElement().addEventListener('touchend', () => (this.mouseDown = false));
+    this.world.engine.canvas.getElement().addEventListener('touchstart', () => (this.iMouseDown = true));
+    this.world.engine.canvas.getElement().addEventListener('touchend', () => (this.iMouseDown = false));
   }
 
   public async start(): Promise<void> {
@@ -168,7 +168,7 @@ export class Game {
     const dt = (now - this.lastTime) / 1000;
     this.lastTime = now;
 
-    const input = this.world.updateLocals(dt, this.keys, this.mousePos, this.mouseDown, this.death);
+    const input = this.world.updateLocals(dt, this.iKeys, this.iMousePos, this.iMouseDown, this.death);
     if (input) this.connection.input(input);
 
     this.world.engine.canvas

@@ -57,10 +57,9 @@ export class World {
       else this.shapeHitTimers.set(id, newTimer);
     }
 
-    // camera follows tank
-    const localTank = this.tanks.get(this.localPlayerId || -1);
+    const localTank = this.tanks.get(this.localPlayerId ?? -1);
     if (localTank) {
-      this.engine.canvas.camera.follow(localTank.pos, localTank.fov, true);
+      this.engine.canvas.camera.follow(localTank.pos, localTank.fov);
 
       let moveX = 0;
       let moveY = 0;
@@ -81,11 +80,13 @@ export class World {
         shooting,
       };
     } else if (death) {
-      const killer = this.tanks.get(death.killerId);
-      if (killer) {
-        console.log(death);
-        if (killer) this.engine.canvas.camera.follow(killer.pos, killer.fov, true);
-        else this.engine.canvas.camera.follow({x: 0, y: 0}, 1, true);
+      const killerTank = this.tanks.get(death.killerId);
+      if (killerTank) {
+        this.engine.canvas.camera.follow(killerTank.pos, killerTank.fov);
+      } else {
+        const killerShape = this.shapes.get(death.killerId);
+        if (killerShape) this.engine.canvas.camera.follow(killerShape.pos, 1);
+        else this.engine.canvas.camera.follow({x: 0, y: 0}, 1);
       }
     }
 
@@ -94,7 +95,7 @@ export class World {
 
   // FULL SNAPSHOT
   public applySnapshot(data: WorldState): void {
-    //= Tanks
+    // tanks
     const tankReceivedIds = new Set<number>();
     for (const fresh of data.tanks) {
       tankReceivedIds.add(fresh.id);
@@ -108,7 +109,6 @@ export class World {
       } else this.tanks.set(fresh.id, fresh);
     }
 
-    // deaths
     for (const id of this.tanks.keys()) {
       if (!tankReceivedIds.has(id)) {
         const tank = this.tanks.get(id)!;
@@ -118,7 +118,7 @@ export class World {
       }
     }
 
-    //= Bullets
+    // bullets
     const bulletReceivedIds = new Set<number>();
     for (const fresh of data.bullets) {
       bulletReceivedIds.add(fresh.id);
@@ -136,7 +136,7 @@ export class World {
       }
     }
 
-    //= Shapes
+    // shapes
     const shapeReceivedIds = new Set<number>();
     for (const fresh of data.shapes) {
       shapeReceivedIds.add(fresh.id);
@@ -160,7 +160,8 @@ export class World {
 
   public applyDelta(data: Delta): void {
     console.log(`DELTA: T:${data.tanksUpdated.length} S:${data.shapesUpdated.length}`);
-    // tank upserts
+
+    // tanks
     for (const u of data.tanksUpdated) {
       const existing = this.tanks.get(u.id);
       if (existing) {
@@ -173,7 +174,6 @@ export class World {
       } else if (u.fields instanceof Tank) this.tanks.set(u.id, u.fields);
     }
 
-    // tank removals
     for (const id of data.tanksRemoved) {
       const tank = this.tanks.get(id);
       if (tank) {
@@ -183,7 +183,7 @@ export class World {
       }
     }
 
-    // bullet upserts
+    // bullets
     for (const u of data.bulletsUpdated) {
       const existing = this.bullets.get(u.id);
       if (existing) existing.partialUpdate(u.fields);
@@ -198,7 +198,7 @@ export class World {
       }
     }
 
-    // shape upserts
+    // shapes
     for (const u of data.shapesUpdated) {
       const existing = this.shapes.get(u.id);
       if (existing) {
@@ -227,7 +227,7 @@ export class World {
     ctx.fillStyle = '#CDCDCD';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    const localTank = this.tanks.get(this.localPlayerId || -1);
+    const localTank = this.tanks.get(this.localPlayerId ?? -1);
 
     this.engine.grid();
     this.engine.worldBounds(this.bounds);
@@ -247,6 +247,6 @@ export class World {
       return;
     }
 
-    this.engine.ui(dt, latency, this.tanks, this.localPlayerId);
+    this.engine.ui(latency, this.tanks, this.localPlayerId);
   }
 }

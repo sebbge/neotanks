@@ -1,5 +1,5 @@
-use super::base::Entity;
-use crate::types::{Radius, Vec2, Xp};
+use super::base::{Entity, Increaseable};
+use crate::types::{Angle, Radians, Radius, Vec2, Xp};
 
 #[non_exhaustive]
 pub struct TankData {
@@ -17,16 +17,21 @@ pub struct TankData {
   pub stats: TankStats,
   pub kills: u32,
 
-  // input
-  pub input: Vec2,
-  pub target_angle: f32,
-  pub shooting: bool,
+  // cannons
+  pub cadence: Increaseable<f32>, // reload time (s)
+  pub cooldown1: f32,             // (s) time remaining in current firing cycle
+  pub shot_mask: u8,              // bit0: primary half fired, bit1: secondary half fired
+
+  // user input
+  pub i_dir: Vec2,
+  pub i_angle: Angle<Radians>,
+  pub i_shooting: bool,
 
   // timers
-  pub regen_delay: f32,
-  pub shoot_cooldown: f32,
-  pub invulnerable_timer: f32,
-  pub body_damage_cooldown: f32,
+  pub t_regen: f32,
+  pub t_shoot: f32,
+  pub t_invulnerable: f32,
+  pub t_damage: f32,
 }
 impl TankData {
   pub(crate) fn xp(&mut self, xp: Xp) {
@@ -40,7 +45,7 @@ impl TankData {
   }
 
   pub(crate) fn apply_damage_cooldown(&mut self) {
-    self.body_damage_cooldown = 0.1;
+    self.t_damage = 0.1;
   }
 
   pub(crate) fn upgrade_stat(&mut self, stat_index: u8) -> bool {
@@ -90,9 +95,7 @@ pub struct TankStats {
   pub movement_speed: u8,
 }
 
-// behaviors
 use super::base::behavior::{BehaviorAction, WasKilled};
-
 pub trait Behavior: Send + Sync {
   fn on_update(&self, _base: &mut TankData, _dt: f32) -> BehaviorAction {
     BehaviorAction::Keep
@@ -103,6 +106,6 @@ pub trait Behavior: Send + Sync {
   }
 
   fn can_body_damage(&self, data: &TankData) -> bool {
-    data.body_damage_cooldown <= 0.0
+    data.t_damage <= 0.0
   }
 }

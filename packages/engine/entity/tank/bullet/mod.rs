@@ -31,7 +31,7 @@ impl Bullet {
   }
 
   pub(crate) fn can_collide(&self) -> bool {
-    self.age >= 0.05
+    self.age >= 0.075
   }
 }
 impl Bullet {

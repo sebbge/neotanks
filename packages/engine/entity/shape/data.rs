@@ -1,5 +1,5 @@
 use super::base::{Entity, Increaseable};
-use crate::types::Xp;
+use crate::types::{Angle, AngularVelocity, Radians, Xp};
 
 #[non_exhaustive]
 pub struct ShapeData {
@@ -7,8 +7,8 @@ pub struct ShapeData {
   pub name: String,
 
   pub xp: Xp,
-  pub spin_speed: f32,
-  pub drift_angle: f32,
+  pub spin_speed: AngularVelocity,
+  pub drift_angle: Angle<Radians>,
   pub drift_timer: f32,
 }
 impl ShapeData {

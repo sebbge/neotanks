@@ -3,8 +3,10 @@ use std::ops::Deref;
 mod vec2;
 pub use vec2::Vec2;
 
+mod angle;
+pub use angle::{Angle, AngularVelocity, Degrees, Radians};
+
 pub type Radius = f32;
-pub type Angle = f32;
 pub type Id = u32;
 pub type Xp = u32;
 

@@ -5,7 +5,17 @@ import type {Canvas} from '@/engine';
 
 import {HealthBar} from '.';
 
-export class Shape {
+export interface ShapeState {
+  id: number;
+  sides: number;
+  pos: Vec2;
+  angle: number;
+  radius: number;
+  color: string;
+  health: number;
+  maxHealth: number;
+}
+export class Shape implements ShapeState {
   id: number;
   sides: number;
   pos: Vec2;
@@ -22,36 +32,10 @@ export class Shape {
   healthBar: HealthBar;
 
   readonly endOffset: number;
-
-  constructor(view: DataView, offset: number);
-  constructor(data: {
-    id: number;
-    pos: Vec2;
-    angle: number;
-    radius: number;
-    color: string;
-    health: number;
-    maxHealth: number;
-    sides: number;
-  });
-  constructor(
-    arg1:
-      | DataView
-      | {
-          id: number;
-          pos: Vec2;
-          angle: number;
-          radius: number;
-          color: string;
-          health: number;
-          maxHealth: number;
-          sides: number;
-        },
-    arg2?: number
-  ) {
-    if (arg1 instanceof DataView) {
-      const view = arg1;
-      let offset = arg2 ?? 0;
+  constructor(arg: DataView | ShapeState, start_offset?: number) {
+    if (arg instanceof DataView) {
+      const view = arg;
+      let offset = start_offset ?? 0;
 
       const idRes = Varint.readU32(view, offset);
       const id = idRes.value;
@@ -100,7 +84,7 @@ export class Shape {
       return;
     }
 
-    const data = arg1;
+    const data = arg;
     this.id = data.id;
     this.pos = new Vec2(data.pos.x, data.pos.y);
     this.angle = data.angle;

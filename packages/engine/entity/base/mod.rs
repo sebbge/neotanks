@@ -1,4 +1,4 @@
-use crate::types::{Id, Mass, Radius, Vec2};
+use crate::types::{Angle, Id, Mass, Radians, Radius, Vec2};
 
 pub mod behavior;
 
@@ -7,7 +7,7 @@ pub struct Entity {
   pub id: Id,
   pub pos: Vec2,
   pub vel: Vec2,
-  pub angle: f32,
+  pub angle: Angle<Radians>,
   pub mass: Mass,
   pub color: u32,
   pub health: f32,
@@ -49,6 +49,48 @@ impl BoundingBox {
 
   pub const fn hexagon(radius: Radius) -> Self {
     Self::rpoly(radius, 6)
+  }
+}
+
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct IPoly {
+  pub radius: Radius,
+  pub vertices: &'static [Vec2], // [-1, 1]
+}
+impl IPoly {
+  const RECT_VERTS: &[Vec2] = &[
+    Vec2::new(-1.0, -0.4),
+    Vec2::new(1.0, -0.4),
+    Vec2::new(1.0, 0.4),
+    Vec2::new(-1.0, 0.4),
+  ];
+
+  const STAR_VERTS: &[Vec2] = &{
+    const INNER: f32 = 0.45;
+    [
+      Vec2::new(0.0, -1.0),
+      Vec2::new(INNER, -INNER),
+      Vec2::new(1.0, 0.0),
+      Vec2::new(INNER, INNER),
+      Vec2::new(0.0, 1.0),
+      Vec2::new(-INNER, INNER),
+      Vec2::new(-1.0, 0.0),
+      Vec2::new(-INNER, -INNER),
+    ]
+  };
+
+  pub const fn new(radius: Radius, vertices: &'static [Vec2]) -> Self {
+    assert!(vertices.len() >= 3, "a polygon must have at least three vertices");
+    Self { radius, vertices }
+  }
+
+  pub const fn rectangle(radius: Radius) -> Self {
+    Self::new(radius, Self::RECT_VERTS)
+  }
+
+  pub const fn star(radius: Radius) -> Self {
+    Self::new(radius, Self::STAR_VERTS)
   }
 }
 

@@ -40,8 +40,7 @@ export class Varint {
   static readI32(view: DataView, offset: number): {value: number; offset: number} {
     const uRes = this.readU32(view, offset);
     const u = uRes.value >>> 0;
-    // zigzag decode: (u >> 1) ^ -(u & 1)
-    const v = ((u >>> 1) ^ -(u & 1)) | 0;
+    const v = ((u >>> 1) ^ -(u & 1)) | 0; // zigzag
     return {value: v, offset: uRes.offset};
   }
 }

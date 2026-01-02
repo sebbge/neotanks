@@ -1,6 +1,6 @@
 use super::base::{BoundingBox, Entity, Increaseable};
 use super::{Behavior, Bullet, BulletData, TankData};
-use crate::types::{Id, Mass, Vec2};
+use crate::types::{Angle, Id, Mass, Vec2};
 
 pub struct BulletModel {
   pub id: fn() -> Id,
@@ -33,7 +33,7 @@ impl BulletModel {
           id: (self.id)(),
           pos,
           vel: vel * speed.actual() + tank.vel * vel_inherit_f,
-          angle: 0.0,
+          angle: Angle::ZERO,
           mass: Mass::new(self.mass),
           color: tank.color,
           health: health.actual(),

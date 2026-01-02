@@ -2,6 +2,7 @@ import {Encode, Varint} from '../tools';
 import type {Join, Input, Upgrade} from './types';
 import {MessageType} from '..';
 
+//TODO: use varint on output
 export class ClientMessage {
   join(p: Join): ArrayBuffer {
     const nameBytes = new TextEncoder().encode(p.name);

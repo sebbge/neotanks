@@ -1,30 +1,34 @@
 use super::{TankColor, TankFov, behaviors};
 use engine::{
   entity::{
-    base::BoundingBox,
+    base::{BoundingBox, IPoly},
     bullet::BulletModel,
     tank::{Tank, TankFactory, TankModel, cannon::CannonModel},
   },
-  types::{Id, Vec2},
+  types::{Angle, Id, Vec2},
 };
 
 pub struct Twin(pub Tank);
 impl TankFactory for Twin {
   const MODEL: TankModel = TankModel {
-    model_id: 2,
+    mid: 2,
+    from_mid: Some(&[1]),
 
     mass: 5.0,
     max_health: 100.0,
     damage: 10.0,
     bbox: BoundingBox::circle(24.0),
     initial_fov: TankFov::Nearest.scale(),
+    cadence: 0.6,
 
-    behaviors: &[&behaviors::BasicMovement(false), &behaviors::BasicDamage],
+    behaviors: &[&behaviors::BasicMovement(true), &behaviors::BasicDamage],
     cannons: &[
       CannonModel {
-        dist: Vec2::new(40.0, -12.0),
-        angle_offset: 0.0,
+        dist: Vec2::new(25.0, -12.0),
+        angle_offset: Angle::new(0.0),
+        bbox: IPoly::rectangle(24.0),
 
+        secondary: false,
         bullet: &BulletModel {
           id: crate::bullet_id,
           speed: 300.0, // 300.0: base bullet speed
@@ -41,13 +45,15 @@ impl TankFactory for Twin {
         pellets: 1,
         spread: 0.1,
         vel_inheritance: 0.0,
-        cadence: 0.6,
+
         retract: 0.4,
       },
       CannonModel {
-        dist: Vec2::new(40.0, 12.0),
-        angle_offset: 0.0,
+        dist: Vec2::new(25.0, -12.0),
+        angle_offset: Angle::new(0.0),
+        bbox: IPoly::rectangle(24.0),
 
+        secondary: true,
         bullet: &BulletModel {
           id: crate::bullet_id,
           speed: 300.0, // 300.0: base bullet speed
@@ -64,7 +70,6 @@ impl TankFactory for Twin {
         pellets: 1,
         spread: 0.1,
         vel_inheritance: 0.0,
-        cadence: 0.6,
         retract: 0.4,
       },
     ],
@@ -76,7 +81,7 @@ impl TankFactory for Twin {
     let mut rng = rand::rng();
 
     let color = [TankColor::Red, TankColor::Green, TankColor::Blue, TankColor::Purple][rng.random_range(0..4)] as u32;
-    let tank = Self::MODEL.create(id, pos, name, color, 0);
+    let tank = Self::MODEL.create(id, pos, name, color, 45000);
     Self(tank)
   }
 }

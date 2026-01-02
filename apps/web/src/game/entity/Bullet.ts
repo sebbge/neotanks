@@ -3,7 +3,16 @@ import {Decode, Varint} from '@/protocol/tools';
 
 import type {Canvas} from '@/engine';
 
-export class Bullet {
+interface BulletState {
+  id: number;
+  ownerId: number;
+  pos: Vec2;
+  angle: number;
+  radius: number;
+  color: string;
+  sides: number;
+}
+export class Bullet implements BulletState {
   id: number;
   ownerId: number;
   pos: Vec2;
@@ -16,26 +25,10 @@ export class Bullet {
   tAngle: number;
 
   readonly endOffset: number;
-
-  constructor(view: DataView, offset: number);
-  constructor(data: {
-    id: number;
-    ownerId: number;
-    pos: Vec2;
-    angle: number;
-    radius: number;
-    color: string;
-    sides: number;
-  });
-  constructor(
-    arg1:
-      | DataView
-      | {id: number; ownerId: number; pos: Vec2; angle: number; radius: number; color: string; sides: number},
-    arg2?: number
-  ) {
-    if (arg1 instanceof DataView) {
-      const view = arg1;
-      let offset = arg2 ?? 0;
+  constructor(arg: DataView | BulletState, start_offset?: number) {
+    if (arg instanceof DataView) {
+      const view = arg;
+      let offset = start_offset ?? 0;
 
       const idRes = Varint.readU32(view, offset);
       const id = idRes.value;
@@ -80,7 +73,7 @@ export class Bullet {
       return;
     }
 
-    const data = arg1;
+    const data = arg;
     this.id = data.id;
     this.ownerId = data.ownerId;
     this.pos = new Vec2(data.pos.x, data.pos.y);

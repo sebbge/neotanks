@@ -88,7 +88,7 @@ impl ServerMessage<'_> {
             Varint::write_i32(&mut buf, y);
           }
           if mask & tank::TANK_F_ANGLE != 0 {
-            let a = Quant::angle_u16(t.angle);
+            let a = Quant::angle_u16(*t.angle);
             buf.write_all(&a.to_le_bytes())?;
           }
           if mask & tank::TANK_F_HEALTH != 0 {
@@ -97,8 +97,10 @@ impl ServerMessage<'_> {
           }
           if mask & tank::TANK_F_STATS != 0 {
             buf.write_all(&t.fov.to_le_bytes())?;
-            let recoil: f32 = t.cannons().iter().map(|c| c.recoil).fold(0.0_f32, |a, b| a.max(b));
-            buf.write_all(&recoil.to_le_bytes())?;
+            buf.write_all(&[t.cannons().len().min(255) as u8])?;
+            for cannon in t.cannons().iter().take(255) {
+              buf.write_all(&cannon.recoil.to_le_bytes())?;
+            }
             buf.write_all(&t.level.to_le_bytes())?;
             Varint::write_u32(&mut buf, t.xp);
             buf.write_all(&[t.stat_points])?;
@@ -129,7 +131,7 @@ impl ServerMessage<'_> {
             Varint::write_i32(&mut buf, y);
           }
           if mask & bullet::BULLET_F_ANGLE != 0 {
-            let a = Quant::angle_u16(b.angle);
+            let a = Quant::angle_u16(*b.angle);
             buf.write_all(&a.to_le_bytes())?;
           }
           if mask & bullet::BULLET_F_STATIC != 0 {
@@ -170,7 +172,7 @@ impl ServerMessage<'_> {
             Varint::write_i32(&mut buf, y);
           }
           if mask & shape::SHAPE_F_ANGLE != 0 {
-            let a = Quant::angle_u16(s.angle);
+            let a = Quant::angle_u16(*s.angle);
             buf.write_all(&a.to_le_bytes())?;
           }
           if mask & shape::SHAPE_F_HEALTH != 0 {
@@ -261,6 +263,22 @@ impl ServerMessage<'_> {
         for def in defs.iter().take(255) {
           // TankRenDef
           buf.write_all(&def.id.to_le_bytes())?;
+
+          // from_mid: Option<Vec<u16>>
+          match &def.from_mid {
+            None => {
+              buf.write_all(&[0u8])?;
+            }
+            Some(from_mid) => {
+              buf.write_all(&[1u8])?;
+              let count = from_mid.len().min(255) as u8;
+              buf.write_all(&[count])?;
+              for mid in from_mid.iter().take(255) {
+                buf.write_all(&mid.to_le_bytes())?;
+              }
+            }
+          }
+
           buf.write_all(&def.bbox.radius.to_le_bytes())?;
           buf.write_all(&def.bbox.sides.unwrap_or_default().to_le_bytes())?;
 
@@ -271,8 +289,15 @@ impl ServerMessage<'_> {
             buf.write_all(&dist_x.to_le_bytes())?;
             buf.write_all(&dist_y.to_le_bytes())?;
             buf.write_all(&c.angle_offset.to_le_bytes())?;
-            buf.write_all(&c.barrel_length.to_le_bytes())?;
-            buf.write_all(&c.barrel_width.to_le_bytes())?;
+            buf.write_all(&c.bbox.radius.to_le_bytes())?;
+            let vert_count: u8 = c.bbox.vertices.len().min(255) as u8;
+            buf.write_all(&[vert_count])?;
+            for v in c.bbox.vertices.iter().take(255) {
+              let (vx, vy) = v.split();
+              buf.write_all(&vx.to_le_bytes())?;
+              buf.write_all(&vy.to_le_bytes())?;
+            }
+
             buf.write_all(&c.retract.to_le_bytes())?;
             buf.write_all(&c.bullet_bbox.radius.to_le_bytes())?;
             buf.write_all(&c.bullet_bbox.sides.unwrap_or_default().to_le_bytes())?;

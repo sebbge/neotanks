@@ -1,5 +1,5 @@
 use super::base;
-use crate::types::{Rect, Vec2};
+use crate::types::{Angle, Radians, Rect, Vec2};
 
 mod data;
 pub use data::{Behavior, TankData};
@@ -18,16 +18,19 @@ pub struct Tank {
 }
 impl Tank {
   pub(crate) fn update(&mut self, dt: f32, bounds: &Rect) {
-    self.shoot_cooldown = (self.shoot_cooldown - dt).max(0.0);
-    self.invulnerable_timer = (self.invulnerable_timer - dt).max(0.0);
-    self.regen_delay = (self.regen_delay - dt).max(0.0);
-    self.body_damage_cooldown = (self.body_damage_cooldown - dt).max(0.0);
+    self.cooldown1 = (self.cooldown1 - dt).max(0.0);
+    self.t_shoot = (self.t_shoot - dt).max(0.0);
+    self.t_invulnerable = (self.t_invulnerable - dt).max(0.0);
+    self.t_regen = (self.t_regen - dt).max(0.0);
+    self.t_damage = (self.t_damage - dt).max(0.0);
 
     self.data.base.damage.stat_increase(self.stats.body_damage, 1.5);
     self.data.base.max_health.stat_increase(self.stats.max_health, 2.0);
+
+    //todo: customizable
     let mut health_regen = base::Increaseable::new(2.0); // 2.0: base health regen factor
     health_regen.stat_increase(self.data.stats.health_regen, 2.0);
-    if self.data.base.health < self.data.base.max_health.actual() && self.data.regen_delay <= 0.0 {
+    if self.data.base.health < self.data.base.max_health.actual() && self.data.t_regen <= 0.0 {
       self.data.base.health =
         (self.data.base.health + health_regen.actual() * dt).min(self.data.base.max_health.actual());
     }
@@ -35,7 +38,7 @@ impl Tank {
     self.behaviors.retain(|b| b.on_update(&mut self.data, dt).keep());
 
     self.data.base.pos = bounds.clamp_circle(self.data.base.pos, self.data.base.bbox.radius);
-    self.data.base.angle = self.data.target_angle;
+    self.data.base.angle = self.data.i_angle;
 
     for c in &mut self.cannons {
       c.update(dt);
@@ -43,22 +46,44 @@ impl Tank {
   }
 
   pub(crate) fn shoot(&mut self) -> Vec<bullet::Bullet> {
-    if !self.data.shooting {
-      return vec![];
+    if !self.data.i_shooting {
+      return Vec::new();
     }
-    let mut out = Vec::new();
 
-    for c in &mut self.cannons {
-      let bullets = c.try_fire(&mut self.data);
-      out.extend(bullets);
+    self.data.cadence.stat_reduce(self.stats.reload, 1.5);
+    let cadence = self.cadence.actual();
+    if cadence <= 0.0 {
+      return Vec::new();
     }
-    out
+
+    if self.cooldown1 <= 0.0 {
+      self.cooldown1 = cadence;
+      self.shot_mask = 0;
+    }
+
+    let secondary = self.cooldown1 <= cadence / 2.0;
+    let mask = if secondary { 0b10 } else { 0b01 };
+
+    if (self.shot_mask & mask) != 0 {
+      return Vec::new();
+    }
+
+    let mut bullets = Vec::new();
+    for c in self.cannons.iter_mut().filter(|c| c.barrel.secondary == secondary) {
+      bullets.extend(c.try_fire(&mut self.data));
+    }
+
+    if !bullets.is_empty() {
+      self.shot_mask |= mask;
+    }
+
+    bullets
   }
 
-  pub(crate) fn input(&mut self, new_pos: Vec2, target_angle: f32, shooting: bool) {
-    self.input = new_pos.normalized();
-    self.target_angle = target_angle;
-    self.shooting = shooting;
+  pub(crate) fn input(&mut self, new_pos: Vec2, target_angle: Angle<Radians>, shooting: bool) {
+    self.i_dir = new_pos.normalized();
+    self.i_angle = target_angle;
+    self.i_shooting = shooting;
   }
 
   pub(crate) fn take_damage(&mut self, damage: base::Increaseable<f32>) -> base::behavior::WasKilled {
