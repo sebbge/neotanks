@@ -2,7 +2,7 @@ mod input;
 pub use input::ClientMessage;
 
 mod output;
-pub use output::{CannonRenderDef, RenderDefs, ServerMessage, TankRenderDef};
+pub use output::ServerMessage;
 
 mod tools;
 

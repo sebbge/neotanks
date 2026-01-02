@@ -1,11 +1,11 @@
 use super::base;
-use crate::types::{Rect, Vec2, Xp};
+use crate::types::{Rect, Vec2};
 
 mod data;
-pub use data::{Behavior, CloneBehavior, TankData};
+pub use data::{Behavior, TankData};
 use data::{MAX_LEVEL, TankStats, XP_PER_LEVEL};
 mod model;
-pub use model::{TankFactory, TankModel};
+pub use model::{TankFactory, TankModel, TankRenDef};
 
 pub mod bullet;
 pub mod cannon;
@@ -13,8 +13,8 @@ pub mod cannon;
 #[non_exhaustive]
 pub struct Tank {
   pub(crate) data: TankData,
-  behaviors: Vec<Box<dyn Behavior>>,
-  cannons: Vec<cannon::Cannon>,
+  behaviors: Vec<&'static dyn Behavior>,
+  pub(crate) cannons: Vec<cannon::Cannon>,
 }
 impl Tank {
   pub(crate) fn update(&mut self, dt: f32, bounds: &Rect) {
@@ -61,16 +61,6 @@ impl Tank {
     self.shooting = shooting;
   }
 
-  pub(crate) fn xp(&mut self, xp: Xp) {
-    self.xp += xp;
-
-    // level up
-    while self.level < MAX_LEVEL && self.xp >= XP_PER_LEVEL[self.level as usize] {
-      self.level += 1;
-      self.stat_points += 1;
-    }
-  }
-
   pub(crate) fn take_damage(&mut self, damage: base::Increaseable<f32>) -> base::behavior::WasKilled {
     for b in &mut self.behaviors {
       let was_killed = b.on_damage(&mut self.data, damage.actual());
@@ -86,42 +76,13 @@ impl Tank {
     self.behaviors.iter().any(|b| b.can_body_damage(data))
   }
 
-  pub(crate) fn apply_damage_cooldown(&mut self) {
-    self.data.body_damage_cooldown = 0.1;
-  }
-
-  pub(crate) fn upgrade_stat(&mut self, stat_index: u8) -> bool {
-    if self.data.stat_points == 0 {
-      return false;
-    }
-
-    let stat = match stat_index {
-      0 => &mut self.data.stats.health_regen,
-      1 => &mut self.data.stats.max_health,
-      2 => &mut self.data.stats.body_damage,
-      3 => &mut self.data.stats.bullet_speed,
-      4 => &mut self.data.stats.bullet_penetration,
-      5 => &mut self.data.stats.bullet_damage,
-      6 => &mut self.data.stats.reload,
-      7 => &mut self.data.stats.movement_speed,
-      _ => return false,
-    };
-
-    if *stat >= 7 {
-      return false;
-    }
-
-    *stat += 1;
-    self.data.stat_points -= 1;
-    true
+  #[inline]
+  pub fn cannons(&self) -> &[cannon::Cannon] {
+    &self.cannons
   }
 }
 impl Tank {
-  pub fn add_behavior(&mut self, b: impl Behavior) {
-    self.behaviors.push(Box::new(b));
-  }
-
-  pub fn cannons(&self) -> &[cannon::Cannon] {
-    &self.cannons
+  pub fn add_behavior(&mut self, b: &'static dyn Behavior) {
+    self.behaviors.push(b);
   }
 }

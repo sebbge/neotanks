@@ -15,8 +15,8 @@ impl ShapeFactory for Square {
     damage: 8.0,
     bbox: BoundingBox::square(20.0),
     xp_value: 10,
-    min_speed: -5.0,
-    max_speed: 5.0,
+    min_speed: -0.5,
+    max_speed: 0.5,
   };
 
   type Params = engine::types::Vec2;

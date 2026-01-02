@@ -76,8 +76,8 @@ export class Tank {
       const idRes = Varint.readU32(view, offset);
       const id = idRes.value;
       offset = idRes.offset;
-      const kindId = view.getUint8(offset);
-      offset += 1;
+      const kindId = view.getUint16(offset, true);
+      offset += 2;
 
       const xRes = Decode.posVi(view, offset);
       const x = xRes.value;

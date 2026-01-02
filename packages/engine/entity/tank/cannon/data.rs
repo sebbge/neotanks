@@ -3,7 +3,7 @@ use crate::types::{Angle, Vec2};
 
 pub struct Mount {
   pub dir: Vec2,
-  pub dist: f32,
+  pub dist: Vec2,
   pub angle_offset: Angle,
 
   // visual: relative to tank radius

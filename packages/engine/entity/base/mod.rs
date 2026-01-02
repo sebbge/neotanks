@@ -1,4 +1,4 @@
-use crate::types::{Id, InvMass, Radius, Vec2};
+use crate::types::{Id, Mass, Radius, Vec2};
 
 pub mod behavior;
 
@@ -8,7 +8,7 @@ pub struct Entity {
   pub pos: Vec2,
   pub vel: Vec2,
   pub angle: f32,
-  pub mass: InvMass,
+  pub mass: Mass,
   pub color: u32,
   pub health: f32,
   pub max_health: Increaseable<f32>,
@@ -16,8 +16,8 @@ pub struct Entity {
   pub bbox: BoundingBox,
 }
 
-#[non_exhaustive]
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct BoundingBox {
   pub radius: Radius,
   pub sides: Option<u8>,
@@ -63,10 +63,12 @@ impl<T: Copy> Increaseable<T> {
     self.1 = new
   }
 
+  #[inline]
   pub fn base(&self) -> T {
     self.0
   }
 
+  #[inline]
   pub fn actual(&self) -> T {
     self.1
   }
@@ -74,10 +76,12 @@ impl<T: Copy> Increaseable<T> {
 impl Increaseable<f32> {
   const STAT_MULTIPLIER: f32 = 0.1;
 
+  #[inline]
   pub fn stat_increase(&mut self, stat: u8, salt: f32) {
     self.1 = self.base() * (1.0 + stat as f32 * Self::STAT_MULTIPLIER * salt)
   }
 
+  #[inline]
   pub fn stat_reduce(&mut self, stat: u8, salt: f32) {
     self.1 = self.base() / (1.0 + stat as f32 * Self::STAT_MULTIPLIER * salt)
   }

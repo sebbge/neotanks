@@ -13,7 +13,7 @@ impl Serialize for &Tank {
     let sides = self.bbox.sides.unwrap_or_default();
     let recoil: f32 = self.cannons().iter().map(|c| c.recoil).fold(0.0_f32, |a, b| a.max(b));
     Varint::write_u32(buf, self.id);
-    buf.write_all(&[self.kind])?;
+    buf.write_all(&self.model.to_le_bytes())?;
     let x = Quant::pos_i32(x);
     let y = Quant::pos_i32(y);
     let angle = Quant::angle_u16(self.angle);

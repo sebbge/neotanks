@@ -10,6 +10,7 @@ pub struct View {
 }
 
 pub struct Tank {
+  pub model: u16,
   pub x: f32,
   pub y: f32,
   pub angle: f32,
@@ -20,7 +21,7 @@ pub struct Tank {
   pub level: u8,
   pub xp: u32,
   pub stat_points: u8,
-  pub kind: u8,
+
   pub color: u32,
   pub radius: f32,
   pub sides: u8,

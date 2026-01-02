@@ -28,15 +28,21 @@ impl Vec2 {
     if len > 0.0 { self / len } else { Self::ZERO }
   }
 
-  #[inline]
   pub fn from_angle(angle: f32) -> Self {
     let (s, c) = angle.sin_cos();
     Self { x: c, y: s }
   }
 
-  #[inline]
   pub fn from_angle_scaled(angle: f32, mag: f32) -> Self {
     Self::from_angle(angle) * mag
+  }
+
+  pub fn rotate(&self, radians: f32) -> Self {
+    let (s, c) = radians.sin_cos();
+    Self {
+      x: self.x * c - self.y * s,
+      y: self.x * s + self.y * c,
+    }
   }
 
   #[inline]
@@ -62,15 +68,6 @@ impl Vec2 {
     Self {
       x: self.x.max(other.x),
       y: self.y.max(other.y),
-    }
-  }
-
-  #[inline]
-  pub fn rotate(&self, radians: f32) -> Self {
-    let (s, c) = radians.sin_cos();
-    Self {
-      x: self.x * c - self.y * s,
-      y: self.x * s + self.y * c,
     }
   }
 
@@ -127,12 +124,6 @@ impl Div<f32> for Vec2 {
   type Output = Vec2;
   fn div(self, v: f32) -> Vec2 {
     Vec2::new(self.x / v, self.y / v)
-  }
-}
-impl Div for Vec2 {
-  type Output = Vec2;
-  fn div(self, v: Vec2) -> Vec2 {
-    Vec2::new(self.x / v.x, self.y / v.y)
   }
 }
 impl DivAssign for Vec2 {

@@ -8,14 +8,13 @@ pub type Angle = f32;
 pub type Id = u32;
 pub type Xp = u32;
 
-#[derive(Default)]
-pub struct InvMass(f32);
-impl InvMass {
+pub struct Mass(f32);
+impl Mass {
   pub fn new(mass: f32) -> Self {
     if mass > 0.0 { Self(1.0 / mass) } else { Self(0.0) }
   }
 }
-impl Deref for InvMass {
+impl Deref for Mass {
   type Target = f32;
   fn deref(&self) -> &Self::Target {
     &self.0
@@ -29,7 +28,6 @@ pub struct Rect {
 }
 impl Rect {
   #[inline]
-  #[allow(unused)]
   pub fn new(min: Vec2, max: Vec2) -> Self {
     Self { min, max }
   }
@@ -52,6 +50,7 @@ impl Rect {
     }
   }
 
+  #[inline]
   pub fn center(&self) -> Vec2 {
     (self.min + self.max) * 0.5
   }
@@ -84,8 +83,7 @@ impl Rect {
     }
   }
 
-  #[inline]
-  pub fn random_point<R: rand::Rng + ?Sized>(&self, rng: &mut R, margin: f32) -> Vec2 {
+  pub fn random_point<R: rand::Rng>(&self, rng: &mut R, margin: f32) -> Vec2 {
     let min_x = self.min.x + margin;
     let max_x = self.max.x - margin;
     let min_y = self.min.y + margin;

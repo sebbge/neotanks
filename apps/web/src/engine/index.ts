@@ -95,18 +95,18 @@ export class Engine {
 
       ctx.fillStyle = '#999999';
       ctx.strokeStyle = '#777777';
-      ctx.lineWidth = this.worldLineWidth(4);
+      ctx.lineWidth = this.worldLineWidth(3);
 
       if (cannons) {
         const scale = this.canvas.camera.getScale();
         for (const c of cannons) {
-          const barrelLength = screenRadius * c.barrelLengthFactor;
-          const barrelWidth = screenRadius * c.barrelWidthFactor;
-          const recoilOffset = tank.recoil * screenRadius * c.retractFactor;
+          const barrelLength = screenRadius * c.barrelLength;
+          const barrelWidth = screenRadius * c.barrelWidth;
+          const recoilOffset = tank.recoil * screenRadius * c.retract;
 
           ctx.save();
           ctx.rotate(tank.angle);
-          ctx.translate(c.dirX * c.dist * scale, c.dirY * c.dist * scale);
+          ctx.translate(c.dist.x * scale, c.dist.y * scale);
           ctx.rotate(c.angleOffset);
 
           const x0 = -barrelLength - recoilOffset;
@@ -129,7 +129,7 @@ export class Engine {
       ctx.fillStyle = tank.color;
       ctx.fill();
       ctx.strokeStyle = this.canvas.darkenColor(tank.color);
-      ctx.lineWidth = this.worldLineWidth(4);
+      ctx.lineWidth = this.worldLineWidth(3);
       ctx.stroke();
 
       ctx.restore();
@@ -166,7 +166,7 @@ export class Engine {
       ctx.fillStyle = bullet.color;
       ctx.fill();
       ctx.strokeStyle = this.canvas.darkenColor(bullet.color);
-      ctx.lineWidth = this.worldLineWidth(4);
+      ctx.lineWidth = this.worldLineWidth(3);
       ctx.stroke();
     }
   }
@@ -213,7 +213,7 @@ export class Engine {
       }
       ctx.fill();
       ctx.strokeStyle = this.canvas.darkenColor(shape.color);
-      ctx.lineWidth = this.worldLineWidth(4);
+      ctx.lineWidth = this.worldLineWidth(3);
       ctx.stroke();
 
       ctx.restore();

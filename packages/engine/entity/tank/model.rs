@@ -1,15 +1,17 @@
 use super::base::{BoundingBox, Entity, Increaseable};
-use super::{CloneBehavior, MAX_LEVEL, Tank, TankData, TankStats, XP_PER_LEVEL, cannon::CannonModel};
-use crate::types::{Id, InvMass, Vec2, Xp};
+use super::cannon::{CannonModel, CannonRenDef};
+use super::{Behavior, MAX_LEVEL, Tank, TankData, TankStats, XP_PER_LEVEL};
+use crate::types::{Id, Mass, Vec2, Xp};
 
 pub struct TankModel {
+  pub model_id: u16,
   pub mass: f32,
   pub max_health: f32,
   pub damage: f32,
   pub bbox: BoundingBox,
   pub initial_fov: f32,
 
-  pub behaviors: &'static [&'static dyn CloneBehavior],
+  pub behaviors: &'static [&'static dyn Behavior],
   pub cannons: &'static [CannonModel],
 }
 impl TankModel {
@@ -25,7 +27,7 @@ impl TankModel {
           pos,
           vel: Vec2::ZERO,
           angle: 0.0,
-          mass: InvMass::new(self.mass),
+          mass: Mass::new(self.mass),
           color,
           health: self.max_health,
           max_health: Increaseable::new(self.max_health),
@@ -33,7 +35,8 @@ impl TankModel {
           bbox: self.bbox.clone(),
         },
         name,
-        kind: 0,
+        model: self.model_id,
+
         base_radius: self.bbox.radius,
         base_fov: self.initial_fov,
         fov: self.initial_fov,
@@ -50,7 +53,7 @@ impl TankModel {
         invulnerable_timer: 3.0,
         body_damage_cooldown: 0.0,
       },
-      behaviors: self.behaviors.iter().map(|b| b.boxed()).collect(),
+      behaviors: self.behaviors.to_vec(),
       cannons: self.cannons.iter().map(|c| c.create()).collect(),
     }
   }
@@ -61,4 +64,22 @@ pub trait TankFactory {
 
   type Params;
   fn new(params: Self::Params) -> Self;
+  fn render_ref() -> TankRenDef {
+    Self::MODEL.render_ref()
+  }
+}
+
+pub struct TankRenDef {
+  pub id: u16,
+  pub bbox: BoundingBox,
+  pub cannons: Vec<CannonRenDef>,
+}
+impl TankModel {
+  pub fn render_ref(&self) -> TankRenDef {
+    TankRenDef {
+      id: self.model_id,
+      bbox: self.bbox.clone(),
+      cannons: self.cannons.iter().map(|c| c.render_ref()).collect(),
+    }
+  }
 }

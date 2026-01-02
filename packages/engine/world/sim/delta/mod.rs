@@ -134,7 +134,7 @@ impl Delta {
 
       let (x, y) = t.pos.split();
       let sides = t.bbox.sides.unwrap_or_default();
-      let recoil: f32 = t.cannons().iter().map(|c| c.recoil).fold(0.0_f32, |a, b| a.max(b));
+      let recoil: f32 = t.cannons.iter().map(|c| c.recoil).fold(0.0_f32, |a, b| a.max(b));
       let cur = cache::Tank {
         x,
         y,
@@ -146,7 +146,7 @@ impl Delta {
         level: t.level,
         xp: t.xp,
         stat_points: t.stat_points,
-        kind: t.kind,
+        model: t.model,
         color: t.color,
         radius: t.bbox.radius,
         sides,
@@ -184,7 +184,7 @@ impl Delta {
             set_bit(&mut set, TankUpdate::Stats as u8);
           }
 
-          if cur.kind != prev.kind
+          if cur.model != prev.model
             || cur.color != prev.color
             || approx_changed(cur.radius, prev.radius)
             || cur.sides != prev.sides

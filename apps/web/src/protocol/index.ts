@@ -1,3 +1,5 @@
+import type {Vec2} from '@/types';
+
 import {ServerMessage} from './input';
 import {ClientMessage} from './output';
 
@@ -18,19 +20,23 @@ export const MessageType = {
   Error: 0x0d,
 } as const;
 
+export interface BBoxDef {
+  radius: number;
+  sides: number;
+}
+
 export interface CannonRenderDef {
-  dirX: number;
-  dirY: number;
+  dist: Vec2;
   angleOffset: number;
-  dist: number;
-  barrelLengthFactor: number;
-  barrelWidthFactor: number;
-  retractFactor: number;
+  barrelLength: number;
+  barrelWidth: number;
+  retract: number;
+  bulletBbox: BBoxDef;
 }
 
 export interface TankRenderDef {
   kindId: number;
-  name: string;
+  bbox: BBoxDef;
   cannons: CannonRenderDef[];
 }
 

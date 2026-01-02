@@ -239,7 +239,7 @@ impl GameHandle {
   async fn add_player(&self, id: Id, name: String) {
     use engine::entity::tank::TankFactory;
     if self.clients.has(id).await {
-      let tank = crate::entity::tanks::ArenaCloser::new((id, Vec2::ZERO, name)).0;
+      let tank = crate::entity::tanks::Twin::new((id, Vec2::ZERO, name)).0;
       self.tx.send(Command::Add { tank }).await.unwrap();
     }
   }

@@ -11,8 +11,9 @@ use engine::{
 pub struct ArenaCloser(pub Tank);
 impl TankFactory for ArenaCloser {
   const MODEL: TankModel = TankModel {
-    mass: 0.0,
+    model_id: 1,
 
+    mass: 0.0,
     max_health: 9999.0,
     damage: 0.0,
     bbox: BoundingBox::circle(64.0),
@@ -20,7 +21,7 @@ impl TankFactory for ArenaCloser {
 
     behaviors: &[&behaviors::BasicMovement(false), &behaviors::Invincible],
     cannons: &[CannonModel {
-      dist: 80.0,
+      dist: Vec2::new(80.0, 0.0),
       angle_offset: 0.0,
 
       bullet: &BulletModel {

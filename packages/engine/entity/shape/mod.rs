@@ -12,7 +12,6 @@ pub struct Shape {
   pub data: ShapeData,
   // pub behaviors: bool,
 }
-
 impl Shape {
   pub(crate) fn update(&mut self, dt: f32, bounds: &Rect) {
     use rand::Rng;
@@ -36,18 +35,5 @@ impl Shape {
     self.base.vel *= 1.0 / (1.0 + friction * dt);
 
     self.base.pos = bounds.clamp_circle(self.base.pos, self.base.bbox.radius);
-  }
-
-  pub(crate) fn hitbox_radius(&self) -> f32 {
-    self.base.bbox.radius * 1.0
-  }
-
-  pub(crate) fn take_damage(&mut self, damage: base::Increaseable<f32>) -> bool {
-    if self.base.health <= 0.0 {
-      return false;
-    }
-    self.base.health -= damage.actual();
-    self.base.health = self.base.health.max(0.0);
-    self.base.health <= 0.0
   }
 }

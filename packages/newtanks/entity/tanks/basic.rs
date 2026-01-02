@@ -11,6 +11,8 @@ use engine::{
 pub struct Basic(pub Tank);
 impl TankFactory for Basic {
   const MODEL: TankModel = TankModel {
+    model_id: 0,
+
     mass: 5.0,
     max_health: 100.0,
     damage: 10.0,
@@ -19,7 +21,7 @@ impl TankFactory for Basic {
 
     behaviors: &[&behaviors::BasicMovement(false), &behaviors::BasicDamage],
     cannons: &[CannonModel {
-      dist: 40.0,
+      dist: Vec2::new(40.0, 0.0),
       angle_offset: 0.0,
 
       bullet: &BulletModel {

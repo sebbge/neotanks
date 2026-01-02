@@ -1,6 +1,6 @@
 use super::base::{BoundingBox, Entity, Increaseable};
 use super::{Shape, ShapeData};
-use crate::types::{Id, InvMass, Vec2, Xp};
+use crate::types::{Id, Mass, Vec2, Xp};
 
 pub struct ShapeModel {
   pub id: fn() -> Id,
@@ -20,6 +20,8 @@ impl ShapeModel {
     use std::f32::consts::TAU;
     let mut rng = rand::rng();
 
+    assert!(self.min_speed < self.max_speed, "min_speed ({}) must be < max_speed ({})", self.min_speed, self.max_speed);
+
     Shape {
       data: ShapeData {
         name: self.name.to_string(),
@@ -28,7 +30,7 @@ impl ShapeModel {
           pos,
           vel: Vec2::ZERO,
           angle: rng.random_range(0.0..TAU),
-          mass: InvMass::new(self.mass),
+          mass: Mass::new(self.mass),
           color: self.color,
           health: self.max_health,
           max_health: Increaseable::new(self.max_health),
@@ -36,8 +38,6 @@ impl ShapeModel {
           bbox: self.bbox.clone(),
         },
         xp: self.xp_value,
-
-        //todo: min < max
         spin_speed: rng.random_range(self.min_speed..self.max_speed),
         drift_angle: rng.random_range(0.0..TAU),
         drift_timer: rng.random_range(3.0..8.0),

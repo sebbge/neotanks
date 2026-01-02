@@ -1,5 +1,5 @@
 use super::base::{Entity, behavior::BehaviorAction};
-use crate::types::Id;
+use crate::types::{Id, Rect, Vec2};
 
 #[non_exhaustive]
 pub struct BulletData {
@@ -10,7 +10,7 @@ pub struct BulletData {
   pub(crate) max_age: f32,
 }
 
-pub trait Behavior: Send + Sync + 'static {
+pub trait Behavior: Send + Sync {
   fn on_update(&self, _bullet: &mut BulletData, _dt: f32, _ctx: &Context) -> BehaviorAction {
     BehaviorAction::Keep
   }
@@ -20,7 +20,6 @@ pub trait Behavior: Send + Sync + 'static {
   }
 }
 
-use crate::types::{Rect, Vec2};
 pub struct Context {
   pub cursor: Vec2,
   pub world_bounds: Rect,

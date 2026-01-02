@@ -1,7 +1,11 @@
 use super::MessageType;
 use super::tools::{Quant, Varint};
 use engine::{
-  entity::{bullet::Bullet, shape::Shape, tank::Tank},
+  entity::{
+    bullet::Bullet,
+    shape::Shape,
+    tank::{Tank, TankRenDef},
+  },
   types::{Id, Rect},
 };
 
@@ -11,26 +15,6 @@ mod bitmask;
 
 mod serializer;
 use serializer::Serialize;
-
-pub struct CannonRenderDef {
-  pub dir_x: f32,
-  pub dir_y: f32,
-  pub angle_offset: f32,
-  pub dist: f32,
-  pub barrel_length_factor: f32,
-  pub barrel_width_factor: f32,
-  pub retract_factor: f32,
-}
-
-pub struct TankRenderDef {
-  pub kind: u8,
-  pub name: String,
-  pub cannons: Vec<CannonRenderDef>,
-}
-
-pub struct RenderDefs {
-  pub tanks: Vec<TankRenderDef>,
-}
 
 static WORLD_DELTA_ENCODE_COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
@@ -48,7 +32,7 @@ pub enum ServerMessage<'a> {
   Init {
     id: Id,
     bounds: Rect,
-    defs: RenderDefs,
+    defs: Vec<TankRenDef>,
     tanks: Vec<&'a Tank>,
     bullets: Vec<&'a Bullet>,
     shapes: Vec<&'a Shape>,
@@ -120,7 +104,7 @@ impl ServerMessage<'_> {
             buf.write_all(&[t.stat_points])?;
           }
           if mask & tank::TANK_F_STATIC != 0 {
-            buf.write_all(&[t.kind])?;
+            buf.write_all(&t.model.to_le_bytes())?;
             buf.write_all(&t.color.to_le_bytes())?;
             buf.write_all(&t.bbox.radius.to_le_bytes())?;
             buf.write_all(&t.bbox.sides.unwrap_or_default().to_le_bytes())?;
@@ -273,23 +257,25 @@ impl ServerMessage<'_> {
         Varint::write_i32(&mut buf, max_y);
 
         // render defs
-        buf.write_all(&[defs.tanks.len().min(255) as u8])?;
-        for def in defs.tanks.iter().take(255) {
-          buf.write_all(&[def.kind])?;
-
-          let name_bytes = def.name.as_bytes();
-          buf.write_all(&[name_bytes.len().min(255) as u8])?;
-          buf.write_all(&name_bytes[..name_bytes.len().min(255)])?;
+        buf.write_all(&[defs.len().min(255) as u8])?;
+        for def in defs.iter().take(255) {
+          // TankRenDef
+          buf.write_all(&def.id.to_le_bytes())?;
+          buf.write_all(&def.bbox.radius.to_le_bytes())?;
+          buf.write_all(&def.bbox.sides.unwrap_or_default().to_le_bytes())?;
 
           buf.write_all(&[def.cannons.len().min(255) as u8])?;
           for c in def.cannons.iter().take(255) {
-            buf.write_all(&c.dir_x.to_le_bytes())?;
-            buf.write_all(&c.dir_y.to_le_bytes())?;
+            // CannonRenDef
+            let (dist_x, dist_y) = c.dist.split();
+            buf.write_all(&dist_x.to_le_bytes())?;
+            buf.write_all(&dist_y.to_le_bytes())?;
             buf.write_all(&c.angle_offset.to_le_bytes())?;
-            buf.write_all(&c.dist.to_le_bytes())?;
-            buf.write_all(&c.barrel_length_factor.to_le_bytes())?;
-            buf.write_all(&c.barrel_width_factor.to_le_bytes())?;
-            buf.write_all(&c.retract_factor.to_le_bytes())?;
+            buf.write_all(&c.barrel_length.to_le_bytes())?;
+            buf.write_all(&c.barrel_width.to_le_bytes())?;
+            buf.write_all(&c.retract.to_le_bytes())?;
+            buf.write_all(&c.bullet_bbox.radius.to_le_bytes())?;
+            buf.write_all(&c.bullet_bbox.sides.unwrap_or_default().to_le_bytes())?;
           }
         }
 

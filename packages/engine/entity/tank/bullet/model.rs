@@ -1,6 +1,6 @@
 use super::base::{BoundingBox, Entity, Increaseable};
 use super::{Behavior, Bullet, BulletData, TankData};
-use crate::types::{Id, InvMass, Vec2};
+use crate::types::{Id, Mass, Vec2};
 
 pub struct BulletModel {
   pub id: fn() -> Id,
@@ -27,23 +27,26 @@ impl BulletModel {
     let mut damage = Increaseable::new(self.damage);
     damage.stat_increase(tank.stats.bullet_damage, self.damage_salt);
 
-    Bullet::new(BulletData {
-      base: Entity {
-        id: (self.id)(),
-        pos,
-        vel: vel * speed.actual() + tank.vel * vel_inherit_f,
-        angle: 0.0,
-        mass: InvMass::new(self.mass),
-        color: tank.color,
-        health: health.actual(),
-        max_health: health,
-        damage,
-        bbox: self.bbox.clone(),
-      },
-      owner_id: tank.id,
+    Bullet {
+      data: BulletData {
+        base: Entity {
+          id: (self.id)(),
+          pos,
+          vel: vel * speed.actual() + tank.vel * vel_inherit_f,
+          angle: 0.0,
+          mass: Mass::new(self.mass),
+          color: tank.color,
+          health: health.actual(),
+          max_health: health,
+          damage,
+          bbox: self.bbox.clone(),
+        },
+        owner_id: tank.id,
 
-      age: 0.0,
-      max_age: 3.0,
-    })
+        age: 0.0,
+        max_age: 3.0,
+      },
+      behaviors: self.behaviors.to_vec(),
+    }
   }
 }

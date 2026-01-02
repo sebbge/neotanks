@@ -6,7 +6,7 @@ use bullet::{Bullet, BulletModel};
 mod data;
 pub use data::{Barrel, Mount};
 mod model;
-pub use model::CannonModel;
+pub use model::{CannonModel, CannonRenDef};
 
 #[non_exhaustive]
 pub struct Cannon {
@@ -18,7 +18,7 @@ pub struct Cannon {
 }
 impl Cannon {
   const RECOIL_RETURN_SECS: f32 = 0.5; // (s)
-  const RECOIL_IMPULSE: f32 = 50.0;
+  const RECOIL_IMPULSE: f32 = 25.0;
 
   pub(crate) fn update(&mut self, dt: f32) {
     self.barrel.cooldown = (self.barrel.cooldown - dt).max(0.0);
@@ -44,7 +44,10 @@ impl Cannon {
     let mut bullets = Vec::with_capacity(pellet_count);
 
     let world_mount_dir = self.mount.dir.rotate(tank_data.base.angle);
-    let world_spawn = tank_data.base.pos + world_mount_dir * self.mount.dist;
+    let (dist_fwd, dist_side) = self.mount.dist.split();
+    let (dx, dy) = world_mount_dir.split();
+    let world_mount_side = Vec2::new(-dy, dx);
+    let world_spawn = tank_data.base.pos + world_mount_dir * dist_fwd + world_mount_side * dist_side;
     let base_shot_angle = tank_data.base.angle + self.mount.angle_offset;
 
     for i in 0..self.barrel.pellets {
@@ -76,21 +79,3 @@ impl Cannon {
     bullets
   }
 }
-// impl Cannon {
-//   fn new(mount: Mount, bulletf: BulletModel, reload_time: base::Increaseable<f32>, retract: f32) -> Self {
-//     Self {
-//       mount,
-//       barrel: Barrel {
-//         bullet: bulletf,
-//         pellets: 1,
-//         spread: 0.1,
-//         vel_inherit_f: Some(0.0),
-//         cadence: reload_time,
-//         cooldown: 0.0,
-//       },
-
-//       retract_f: retract,
-//       recoil: 0.0,
-//     }
-//   }
-// }

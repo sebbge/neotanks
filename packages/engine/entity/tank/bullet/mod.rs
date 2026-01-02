@@ -9,7 +9,7 @@ pub use model::BulletModel;
 #[non_exhaustive]
 pub struct Bullet {
   pub(crate) data: BulletData,
-  behaviors: Vec<Box<dyn Behavior>>,
+  behaviors: Vec<&'static dyn Behavior>,
 }
 impl Bullet {
   pub(crate) fn update(&mut self, dt: f32, ctx: &Context) -> base::behavior::StillAlive {
@@ -35,14 +35,7 @@ impl Bullet {
   }
 }
 impl Bullet {
-  fn new(data: BulletData) -> Self {
-    Self {
-      data,
-      behaviors: Vec::default(),
-    }
-  }
-
-  pub fn add_behavior(&mut self, b: impl Behavior) {
-    self.behaviors.push(Box::new(b));
+  pub fn add_behavior(&mut self, b: &'static dyn Behavior) {
+    self.behaviors.push(b);
   }
 }

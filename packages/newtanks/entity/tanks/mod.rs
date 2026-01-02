@@ -44,42 +44,11 @@ mod ac;
 pub use ac::ArenaCloser;
 mod basic;
 pub use basic::Basic;
+mod twin;
+pub use twin::Twin;
 
-use crate::protocol::{CannonRenderDef, RenderDefs, TankRenderDef};
-use engine::{entity::tank::Tank, types::Vec2};
-pub fn render_defs() -> RenderDefs {
-  use engine::entity::tank::TankFactory;
+use engine::entity::tank::{TankFactory, TankRenDef};
 
-  let protos: Vec<(u8, &'static str, Tank)> = vec![
-    (1, "basic", Basic::new((0, Vec2::ZERO, String::new())).0),
-    (2, "arenacloser", ArenaCloser::new((0, Vec2::ZERO, String::new())).0),
-  ];
-
-  let mut tanks = Vec::with_capacity(protos.len());
-  for (kind, name, t) in protos {
-    let cannons = t
-      .cannons()
-      .iter()
-      .map(|c| {
-        let (dir_x, dir_y) = c.mount.dir.split();
-        CannonRenderDef {
-          dir_x,
-          dir_y,
-          angle_offset: c.mount.angle_offset,
-          dist: c.mount.dist,
-          barrel_length_factor: c.mount.barrel_length_f,
-          barrel_width_factor: c.mount.barrel_width_f,
-          retract_factor: c.retract_f,
-        }
-      })
-      .collect();
-
-    tanks.push(TankRenderDef {
-      kind,
-      name: name.to_string(),
-      cannons,
-    });
-  }
-
-  RenderDefs { tanks }
+pub fn render_defs() -> Vec<TankRenDef> {
+  vec![ArenaCloser::render_ref(), Basic::render_ref(), Twin::render_ref()]
 }

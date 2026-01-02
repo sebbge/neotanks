@@ -5,8 +5,7 @@ use crate::types::{Radius, Vec2, Xp};
 pub struct TankData {
   pub base: Entity,
   pub name: String,
-
-  pub kind: u8,
+  pub model: u16,
 
   pub base_radius: Radius,
   pub base_fov: f32,
@@ -28,6 +27,47 @@ pub struct TankData {
   pub shoot_cooldown: f32,
   pub invulnerable_timer: f32,
   pub body_damage_cooldown: f32,
+}
+impl TankData {
+  pub(crate) fn xp(&mut self, xp: Xp) {
+    self.xp += xp;
+
+    // level up
+    while self.level < MAX_LEVEL && self.xp >= XP_PER_LEVEL[self.level as usize] {
+      self.level += 1;
+      self.stat_points += 1;
+    }
+  }
+
+  pub(crate) fn apply_damage_cooldown(&mut self) {
+    self.body_damage_cooldown = 0.1;
+  }
+
+  pub(crate) fn upgrade_stat(&mut self, stat_index: u8) -> bool {
+    if self.stat_points == 0 {
+      return false;
+    }
+
+    let stat = match stat_index {
+      0 => &mut self.stats.health_regen,
+      1 => &mut self.stats.max_health,
+      2 => &mut self.stats.body_damage,
+      3 => &mut self.stats.bullet_speed,
+      4 => &mut self.stats.bullet_penetration,
+      5 => &mut self.stats.bullet_damage,
+      6 => &mut self.stats.reload,
+      7 => &mut self.stats.movement_speed,
+      _ => return false,
+    };
+
+    if *stat >= 7 {
+      return false;
+    }
+
+    *stat += 1;
+    self.stat_points -= 1;
+    true
+  }
 }
 
 // TODO: gamerules
@@ -53,7 +93,7 @@ pub struct TankStats {
 // behaviors
 use super::base::behavior::{BehaviorAction, WasKilled};
 
-pub trait Behavior: Send + Sync + 'static {
+pub trait Behavior: Send + Sync {
   fn on_update(&self, _base: &mut TankData, _dt: f32) -> BehaviorAction {
     BehaviorAction::Keep
   }
@@ -64,15 +104,5 @@ pub trait Behavior: Send + Sync + 'static {
 
   fn can_body_damage(&self, data: &TankData) -> bool {
     data.body_damage_cooldown <= 0.0
-  }
-}
-
-pub trait CloneBehavior {
-  fn boxed(&self) -> Box<dyn Behavior>;
-}
-
-impl<T: Behavior + Clone> CloneBehavior for T {
-  fn boxed(&self) -> Box<dyn Behavior> {
-    Box::new(self.clone())
   }
 }

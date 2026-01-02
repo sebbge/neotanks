@@ -1,9 +1,9 @@
-use super::base::Increaseable;
+use super::base::{BoundingBox, Increaseable};
 use super::{Barrel, Cannon, Mount, bullet::BulletModel};
 use crate::types::{Angle, Vec2};
 
 pub struct CannonModel {
-  pub dist: f32,
+  pub dist: Vec2,
   pub angle_offset: Angle,
 
   pub bullet: &'static BulletModel,
@@ -15,7 +15,8 @@ pub struct CannonModel {
   pub retract: f32,
 }
 impl CannonModel {
-  const BARREL_LENGTH_FACTOR: f32 = 1.9;
+  //TODO: get rid of these consts
+  const BARREL_LENGTH_FACTOR: f32 = 1.8;
   const BARREL_WIDTH_FACTOR: f32 = 0.75;
 
   pub fn create(&self) -> Cannon {
@@ -37,6 +38,27 @@ impl CannonModel {
       },
       retract_f: self.retract,
       recoil: 0.0,
+    }
+  }
+}
+
+pub struct CannonRenDef {
+  pub dist: Vec2,
+  pub angle_offset: Angle,
+  pub barrel_length: f32,
+  pub barrel_width: f32,
+  pub retract: f32,
+  pub bullet_bbox: BoundingBox,
+}
+impl CannonModel {
+  pub fn render_ref(&self) -> CannonRenDef {
+    CannonRenDef {
+      dist: self.dist,
+      angle_offset: self.angle_offset,
+      barrel_length: Self::BARREL_LENGTH_FACTOR,
+      barrel_width: Self::BARREL_WIDTH_FACTOR,
+      retract: self.retract,
+      bullet_bbox: self.bullet.bbox.clone(),
     }
   }
 }

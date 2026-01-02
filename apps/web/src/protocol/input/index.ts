@@ -59,38 +59,44 @@ export class ServerMessage {
     const tanks: TankRenderDef[] = [];
 
     for (let i = 0; i < tankDefCount; i++) {
-      const kindId = view.getUint8(offset);
-      offset += 1;
+      const kindId = view.getUint16(offset, true);
+      offset += 2;
 
-      const nameLen = view.getUint8(offset);
+      const radius = view.getFloat32(offset, true);
+      offset += 4;
+      const sides = view.getUint8(offset);
       offset += 1;
-      const nameBytes = new Uint8Array(view.buffer, offset, nameLen);
-      const name = new TextDecoder().decode(nameBytes);
-      offset += nameLen;
+      const bbox = {radius, sides};
 
       const cannonCount = view.getUint8(offset);
       offset += 1;
       const cannons: CannonRenderDef[] = [];
 
       for (let c = 0; c < cannonCount; c++) {
-        const dirX = view.getFloat32(offset, true);
+        const distX = view.getFloat32(offset, true);
         offset += 4;
-        const dirY = view.getFloat32(offset, true);
+        const distY = view.getFloat32(offset, true);
         offset += 4;
         const angleOffset = view.getFloat32(offset, true);
         offset += 4;
-        const dist = view.getFloat32(offset, true);
+
+        const barrelLength = view.getFloat32(offset, true);
         offset += 4;
-        const barrelLengthFactor = view.getFloat32(offset, true);
+        const barrelWidth = view.getFloat32(offset, true);
         offset += 4;
-        const barrelWidthFactor = view.getFloat32(offset, true);
+        const retract = view.getFloat32(offset, true);
         offset += 4;
-        const retractFactor = view.getFloat32(offset, true);
+
+        const bulletRadius = view.getFloat32(offset, true);
         offset += 4;
-        cannons.push({dirX, dirY, angleOffset, dist, barrelLengthFactor, barrelWidthFactor, retractFactor});
+        const bulletSides = view.getUint8(offset);
+        offset += 1;
+        const bulletBbox = {radius: bulletRadius, sides: bulletSides};
+
+        cannons.push({dist: new Vec2(distX, distY), angleOffset, barrelLength, barrelWidth, retract, bulletBbox});
       }
 
-      tanks.push({kindId, name, cannons});
+      tanks.push({kindId, bbox, cannons});
     }
 
     const world = this.worldState(view, offset);
@@ -192,8 +198,8 @@ export class ServerMessage {
         offset += 1;
       }
       if (mask & 0x10) {
-        fields.kindId = view.getUint8(offset);
-        offset += 1;
+        fields.kindId = view.getUint16(offset, true);
+        offset += 2;
         const colorRes = Decode.colorU32(view, offset);
         fields.color = colorRes.value;
         offset = colorRes.offset;
