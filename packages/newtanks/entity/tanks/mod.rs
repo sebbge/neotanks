@@ -40,26 +40,21 @@ impl TankFov {
   }
 }
 
-mod cell;
-pub use cell::Cell;
+use engine::{
+  entity::{
+    bullet::BulletModel,
+    tank::{Tank, TankFactory, TankModel, cannon::CannonModel},
+  },
+  types::{
+    Id, ModelId,
+    geo::{Angle, IPoly, RPoly, Vec2},
+  },
+};
+//
 mod basic;
-pub use basic::Basic;
+mod cell;
 mod twin;
-pub use twin::Twin;
-
 // dev
 mod ac;
-pub use ac::ArenaCloser;
 mod square;
-pub use square::Square;
-
-use engine::entity::tank::{TankFactory, TankRenDef};
-
-pub fn render_defs() -> Vec<TankRenDef> {
-  vec![
-    ArenaCloser::render_def(),
-    Basic::render_def(),
-    Twin::render_def(),
-    Square::render_def(),
-  ]
-}
+pub(super) use {ac::ArenaCloser, basic::Basic, cell::Cell, square::Square, twin::Twin};

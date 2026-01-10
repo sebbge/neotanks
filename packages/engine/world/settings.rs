@@ -1,4 +1,8 @@
+use crate::types::geo::Rect;
+
 pub struct WorldSettings {
+  pub max_players: u32,
+  pub bounds: Rect,
   pub shapes_per_area: f32,
   pub shape_spawn_rate_per_area: f32,
 }

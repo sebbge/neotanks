@@ -7,9 +7,9 @@ export class Camera {
   private screenSize: Vec2 = Vec2.zero();
 
   private scale = 1;
-  private targetScale = 1;
+  private tScale = 1;
   private baseDPR: number;
-  private currentBrowserZoom: number = 1;
+  private currentZoom: number = 1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -23,6 +23,10 @@ export class Camera {
     this.compensateZoom();
   }
 
+  public lineWidth(px: number = 4): number {
+    return px * this.getScale();
+  }
+
   public getScale(): number {
     return this.scale;
   }
@@ -31,8 +35,8 @@ export class Camera {
     this.pos.x += (pos.x - this.pos.x) * smooth;
     this.pos.y += (pos.y - this.pos.y) * smooth;
 
-    this.targetScale = fov;
-    this.scale += (this.targetScale - this.scale) * 0.05;
+    this.tScale = fov;
+    this.scale += (this.tScale - this.scale) * 0.05;
   }
 
   public getBounds(): {left: number; right: number; top: number; bottom: number} {
@@ -77,13 +81,13 @@ export class Camera {
     media?.addEventListener('change', () => this.compensateZoom());
 
     setInterval(() => {
-      if (Math.abs(this.getAbsoluteBrowserZoom() - this.currentBrowserZoom) > 0.01) this.compensateZoom();
+      if (Math.abs(this.getAbsoluteBrowserZoom() - this.currentZoom) > 0.01) this.compensateZoom();
     }, 500);
   }
 
   private compensateZoom(): void {
     const absoluteZoom = this.getAbsoluteBrowserZoom();
-    this.currentBrowserZoom = absoluteZoom;
+    this.currentZoom = absoluteZoom;
 
     const compensationScale = 1 / absoluteZoom;
 
@@ -102,12 +106,12 @@ export class Camera {
   private detectBaseDPR(): number {
     const dpr = window.devicePixelRatio || 1;
 
-    const commonDPRValues = [1, 1.25, 1.5, 2, 2.5, 3, 4];
+    const common = [1, 1.25, 1.5, 2, 2.5, 3, 4];
     const zoomLevels = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
 
     let bestMatch = {baseDPR: 1, zoom: 1, diff: Math.abs(dpr - 1)};
 
-    for (const baseDPR of commonDPRValues) {
+    for (const baseDPR of common) {
       for (const zoom of zoomLevels) {
         const expectedDPR = baseDPR * zoom;
         const diff = Math.abs(dpr - expectedDPR);
@@ -121,7 +125,7 @@ export class Camera {
     let closestDPR = 1;
     let minDiff = Math.abs(dpr - 1);
 
-    for (const commonDPR of commonDPRValues) {
+    for (const commonDPR of common) {
       const diff = Math.abs(dpr - commonDPR);
       if (diff < minDiff) {
         minDiff = diff;

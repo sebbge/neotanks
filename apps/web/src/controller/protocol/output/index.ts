@@ -1,9 +1,15 @@
 import {Encode, Varint} from '../tools';
-import type {Join, Input, Upgrade} from './types';
-import {MessageType} from '..';
+import type {Join, Input, Upgrade, Evolve} from './types';
 
 //TODO: use varint on output
+import {MessageType} from '..';
 export class ClientMessage {
+  ping(): ArrayBuffer {
+    const buf = new ArrayBuffer(1);
+    new DataView(buf).setUint8(0, MessageType.Ping);
+    return buf;
+  }
+
   join(p: Join): ArrayBuffer {
     const nameBytes = new TextEncoder().encode(p.name);
     const buf = new ArrayBuffer(2 + nameBytes.length);
@@ -12,7 +18,6 @@ export class ClientMessage {
     view.setUint8(0, MessageType.Join);
     view.setUint8(1, nameBytes.length);
     new Uint8Array(buf, 2).set(nameBytes);
-
     return buf;
   }
 
@@ -34,7 +39,6 @@ export class ClientMessage {
     view.setUint8(0, MessageType.Input);
     view.setUint8(1, flags);
     view.setUint16(2, Encode.angleU16(p.angle), true);
-
     return buf;
   }
 
@@ -44,13 +48,14 @@ export class ClientMessage {
 
     view.setUint8(0, MessageType.Upgrade);
     view.setUint8(1, p.stat);
-
     return buf;
   }
+  evolve(p: Evolve): ArrayBuffer {
+    const buf = new ArrayBuffer(3);
+    const view = new DataView(buf);
 
-  ping(): ArrayBuffer {
-    const buf = new ArrayBuffer(1);
-    new DataView(buf).setUint8(0, MessageType.Ping);
+    view.setUint8(0, MessageType.Evolve);
+    view.setUint16(1, p.mid);
     return buf;
   }
 }

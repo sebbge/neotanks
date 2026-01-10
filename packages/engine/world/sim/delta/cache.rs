@@ -1,4 +1,7 @@
-use crate::types::{Angle, Id, Radians};
+use crate::types::{
+  Id,
+  geo::{Angle, Radians},
+};
 use std::collections::HashMap;
 
 pub type Cache = HashMap<Id, Cached>;

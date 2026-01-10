@@ -1,3 +1,5 @@
+use engine::types::ModelId;
+
 use super::{MessageType, tools::Quant};
 use std::io::{Read, Result};
 
@@ -6,6 +8,7 @@ pub enum ClientMessage {
   Join { name: String },
   Leave,
   Input { x: f32, y: f32, angle: f32, shooting: bool },
+  Evolve { mid: ModelId },
   Upgrade { stat: u8 },
 }
 impl ClientMessage {
@@ -54,6 +57,10 @@ impl ClientMessage {
       MessageType::Upgrade => {
         let stat = read_u8(&mut cursor)?;
         Ok(ClientMessage::Upgrade { stat })
+      }
+      MessageType::Evolve => {
+        let mid = read_u16(&mut cursor)?;
+        Ok(ClientMessage::Evolve { mid })
       }
 
       _ => Err(invalid_data("invalid message")),

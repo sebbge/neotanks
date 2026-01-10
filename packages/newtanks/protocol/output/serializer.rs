@@ -12,7 +12,7 @@ impl Serialize for &Tank {
     let (x, y) = self.pos.split();
     let sides = self.bbox.sides.unwrap_or_default();
     Varint::write_u32(buf, self.id);
-    buf.write_all(&self.model.to_le_bytes())?;
+    buf.write_all(&self.mid.to_le_bytes())?;
     let x = Quant::pos_i32(x);
     let y = Quant::pos_i32(y);
     let angle = Quant::angle_u16(*self.angle);

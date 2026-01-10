@@ -1,23 +1,14 @@
-use super::{TankColor, TankFov, behaviors};
-use engine::{
-  entity::{
-    base::{BoundingBox, IPoly},
-    bullet::BulletModel,
-    tank::{Tank, TankFactory, TankModel, cannon::CannonModel},
-  },
-  types::{Angle, Id, Vec2},
-};
+use super::*;
 
 pub struct Basic(pub Tank);
 impl TankFactory for Basic {
+  const ID: ModelId = 1;
   const MODEL: TankModel = TankModel {
-    mid: 1,
-    from_mid: Some(&[0]),
-
+    mid: Self::ID,
     mass: 5.0,
     max_health: 100.0,
     damage: 10.0,
-    bbox: BoundingBox::circle(24.0),
+    bbox: RPoly::circle(24.0),
     initial_fov: TankFov::Nearest.scale(),
     cadence: 0.6,
 
@@ -37,24 +28,22 @@ impl TankFactory for Basic {
         damage: 5.0, // 5.0: base bullet damage
         damage_salt: 3.0,
         mass: 1.0,
-        bbox: BoundingBox::circle(10.0), // 12.0: base bullet radius (10.0 for basic)
+        bbox: RPoly::circle(10.0), // 12.0: base bullet radius (10.0 for basic)
 
         behaviors: &[&behaviors::bullet::Projectile],
       },
       pellets: 1,
       spread: 0.1,
       vel_inheritance: 0.0,
-      retract: 0.4,
+      retract: 0.2,
     }],
   };
 
-  type Params = (Id, Vec2, String);
-  fn new((id, pos, name): Self::Params) -> Self {
+  fn spawn(id: Id, pos: Vec2, name: String) -> Tank {
     use rand::Rng;
     let mut rng = rand::rng();
 
     let color = [TankColor::Red, TankColor::Green, TankColor::Blue, TankColor::Purple][rng.random_range(0..4)] as u32;
-    let tank = Self::MODEL.create(id, pos, name, color, 0);
-    Self(tank)
+    Self::MODEL.create(id, pos, name, color, 0)
   }
 }

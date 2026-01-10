@@ -1,5 +1,8 @@
 use super::base::{Entity, behavior::BehaviorAction};
-use crate::types::{Id, Rect, Vec2};
+use crate::types::{
+  Id,
+  geo::{Rect, Vec2},
+};
 
 #[non_exhaustive]
 pub struct BulletData {

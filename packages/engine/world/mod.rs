@@ -1,6 +1,14 @@
+use crate::types::{
+  Id, ModelId,
+  geo::{Angle, Radians, Rect, Vec2},
+};
 use crate::{
-  entity::{bullet::Bullet, shape::Shape, tank::Tank},
-  types::{Angle, Id, Radians, Rect, Vec2},
+  entity::{
+    bullet::Bullet,
+    shape::Shape,
+    tank::{Tank, TankRenDef},
+  },
+  tree::EvolveTree,
 };
 
 mod settings;
@@ -12,15 +20,17 @@ pub use sim::{BulletUpdate, ShapeUpdate, TankUpdate};
 pub struct World {
   pub settings: WorldSettings,
   bounds: Rect,
+  tree: &'static EvolveTree,
 
   entities: Entities,
   sim: sim::Sim,
 }
 impl World {
-  pub fn new(settings: WorldSettings, bounds: Rect) -> Self {
+  pub fn new(settings: WorldSettings, bounds: Rect, tree: &'static EvolveTree) -> Self {
     Self {
       settings,
       bounds,
+      tree,
       entities: Entities::default(),
       sim: sim::Sim::new(128.0),
     }
@@ -97,15 +107,18 @@ impl World {
   pub async fn handle(&mut self, cmd: Command) -> Option<WorldEvent> {
     match cmd {
       Command::Input { id, pos, angle, shoot } => {
-        if let Some(tank) = self.entities.tanks.get_mut(&id) {
-          tank.input(pos, angle, shoot);
-        }
+        let tank = self.entities.tanks.get_mut(&id)?;
+        tank.input(pos, angle, shoot);
       }
       Command::AddShape { shape } => self.add_shape(shape),
       Command::Stat { id, stat } => {
-        if let Some(tank) = self.entities.tanks.get_mut(&id) {
-          tank.upgrade_stat(stat);
-        }
+        let tank = self.entities.tanks.get_mut(&id)?;
+        tank.upgrade_stat(stat);
+      }
+      Command::Evolve { id, mid } => {
+        let tank = self.entities.tanks.get(&id)?;
+        let next = self.tree.spawn_from((tank.data.mid, mid), &tank.data)?;
+        self.entities.tanks.insert(id, next);
       }
       Command::Add { tank } => {
         let (id, name, pos) = self.add_tank(tank);
@@ -114,11 +127,10 @@ impl World {
         return Some(e);
       }
       Command::Del { id } => {
-        if let Some(tank) = self.remove_tank(id) {
-          let name = tank.data.name;
-          let e = WorldEvent::Leave { id, name };
-          return Some(e);
-        }
+        let tank = self.remove_tank(id)?;
+        let name = tank.data.name;
+        let e = WorldEvent::Leave { id, name };
+        return Some(e);
       }
     }
     None
@@ -162,6 +174,9 @@ impl World {
 
   //
 
+  pub fn get_render_defs(&self) -> Vec<TankRenDef> {
+    self.tree.render_defs()
+  }
   pub fn get_bounds(&self) -> &Rect {
     &self.bounds
   }
@@ -177,6 +192,10 @@ pub enum Command {
   Stat {
     id: Id,
     stat: u8,
+  },
+  Evolve {
+    id: Id,
+    mid: ModelId,
   },
   Input {
     id: Id,

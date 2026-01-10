@@ -6,7 +6,7 @@ use engine::{
     shape::Shape,
     tank::{Tank, TankRenDef},
   },
-  types::{Id, Rect},
+  types::{Id, geo::Rect},
 };
 
 use std::io::Write;
@@ -106,7 +106,7 @@ impl ServerMessage<'_> {
             buf.write_all(&[t.stat_points])?;
           }
           if mask & tank::TANK_F_STATIC != 0 {
-            buf.write_all(&t.model.to_le_bytes())?;
+            buf.write_all(&t.mid.to_le_bytes())?;
             buf.write_all(&t.color.to_le_bytes())?;
             buf.write_all(&t.bbox.radius.to_le_bytes())?;
             buf.write_all(&t.bbox.sides.unwrap_or_default().to_le_bytes())?;
@@ -262,21 +262,14 @@ impl ServerMessage<'_> {
         buf.write_all(&[defs.len().min(255) as u8])?;
         for def in defs.iter().take(255) {
           // TankRenDef
-          buf.write_all(&def.id.to_le_bytes())?;
+          buf.write_all(&def.mid.to_le_bytes())?;
 
-          // from_mid: Option<Vec<u16>>
-          match &def.from_mid {
-            None => {
-              buf.write_all(&[0u8])?;
-            }
-            Some(from_mid) => {
-              buf.write_all(&[1u8])?;
-              let count = from_mid.len().min(255) as u8;
-              buf.write_all(&[count])?;
-              for mid in from_mid.iter().take(255) {
-                buf.write_all(&mid.to_le_bytes())?;
-              }
-            }
+          // to: Vec<Evolution> (mid: u16, level: u32)
+          let to_count = def.to.len().min(255) as u8;
+          buf.write_all(&[to_count])?;
+          for evo in def.to.iter().take(255) {
+            buf.write_all(&evo.mid.to_le_bytes())?;
+            buf.write_all(&evo.level.to_le_bytes())?;
           }
 
           buf.write_all(&def.bbox.radius.to_le_bytes())?;

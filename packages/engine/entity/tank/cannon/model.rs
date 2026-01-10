@@ -1,6 +1,5 @@
-use super::base::{BoundingBox, IPoly};
 use super::{Barrel, Cannon, Mount, bullet::BulletModel};
-use crate::types::{Angle, Degrees, Radians, Vec2};
+use crate::types::geo::{Angle, Degrees, IPoly, RPoly, Radians, Vec2};
 
 pub struct CannonModel {
   pub dist: Vec2,
@@ -41,7 +40,7 @@ pub struct CannonRenDef {
   pub angle_offset: Angle<Radians>,
   pub bbox: IPoly,
   pub retract: f32,
-  pub bullet_bbox: BoundingBox,
+  pub bullet_bbox: RPoly,
 }
 impl CannonModel {
   pub fn render_ref(&self, tank_radius: f32) -> CannonRenDef {

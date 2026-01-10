@@ -1,5 +1,5 @@
-use super::{TankData, base, bullet};
-use crate::types::Vec2;
+use super::{TankData, bullet};
+use crate::types::geo::Vec2;
 
 use bullet::{Bullet, BulletModel};
 
@@ -17,11 +17,10 @@ pub struct Cannon {
   pub recoil: f32,    // visual [0..1]
 }
 impl Cannon {
-  const RECOIL_RETURN_SECS: f32 = 0.5; // (s)
+  const RECOIL_RETURN_SECS: f32 = 0.3; // (s)
   const RECOIL_IMPULSE: f32 = 25.0;
 
   pub(crate) fn update(&mut self, dt: f32) {
-    // self.barrel.cooldown = (self.barrel.cooldown - dt).max(0.0);
     let recoil_decay_rate = 1.0 / Self::RECOIL_RETURN_SECS;
     self.recoil = (self.recoil - dt * recoil_decay_rate).max(0.0);
   }
@@ -39,11 +38,11 @@ impl Cannon {
     let pellet_count = self.barrel.pellets as usize;
     let mut bullets = Vec::with_capacity(pellet_count);
 
-    let world_mount_dir = self.mount.dir.rotate(self.mount.angle_offset).rotate(tank_data.base.angle);
+    let mount_dir = self.mount.dir.rotate(self.mount.angle_offset).rotate(tank_data.base.angle);
     let (dist_fwd, dist_side) = self.mount.dist.split();
-    let (dx, dy) = world_mount_dir.split();
+    let (dx, dy) = mount_dir.split();
     let world_mount_side = Vec2::new(-dy, dx);
-    let world_spawn = tank_data.base.pos + world_mount_dir * dist_fwd + world_mount_side * dist_side;
+    let world_spawn = tank_data.base.pos + mount_dir * dist_fwd * 1.8 + world_mount_side * dist_side;
     let base_shot_angle = tank_data.base.angle + self.mount.angle_offset;
 
     for i in 0..self.barrel.pellets {
@@ -64,7 +63,7 @@ impl Cannon {
       let shot_angle = base_shot_angle + barrel_offset + jitter;
       let dir = Vec2::from_angle(shot_angle).normalized();
 
-      let bullet = self.barrel.bullet.create(tank_data, world_spawn, dir, self.barrel.vel_inherit_f);
+      let bullet = self.barrel.bullet.create(tank_data, world_spawn, dir, shot_angle, self.barrel.vel_inherit_f);
 
       let bullet_dir = bullet.vel.normalized();
       tank_data.base.vel -= bullet_dir * Self::RECOIL_IMPULSE;

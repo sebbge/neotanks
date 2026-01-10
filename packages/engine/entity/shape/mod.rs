@@ -1,5 +1,5 @@
 use super::base;
-use crate::types::{Angle, Rect, Vec2};
+use crate::types::geo::{Angle, Rect, Vec2};
 
 mod data;
 pub use data::ShapeData;

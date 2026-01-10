@@ -1,23 +1,14 @@
-use super::{TankColor, TankFov, behaviors};
-use engine::{
-  entity::{
-    base::{BoundingBox, IPoly},
-    bullet::BulletModel,
-    tank::{Tank, TankFactory, TankModel, cannon::CannonModel},
-  },
-  types::{Angle, Id, Vec2},
-};
+use super::*;
 
 pub struct Square(pub Tank);
 impl TankFactory for Square {
+  const ID: ModelId = 1000;
   const MODEL: TankModel = TankModel {
-    mid: 10,
-    from_mid: None,
-
+    mid: Self::ID,
     mass: 5.0,
     max_health: 100.0,
     damage: 10.0,
-    bbox: BoundingBox::square(24.0),
+    bbox: RPoly::square(24.0),
     initial_fov: TankFov::Nearest.scale(),
     cadence: 0.6,
 
@@ -26,21 +17,20 @@ impl TankFactory for Square {
       CannonModel {
         dist: Vec2::new(25.0, 0.0),
         angle_offset: Angle::new(0.0),
-        // barrel_length: 1.8,
-        // barrel_width: 0.8,
+
         bbox: IPoly::rectangle(24.0),
 
         secondary: false,
         bullet: &BulletModel {
           id: crate::bullet_id,
-          speed: 300.0, // 300.0: base bullet speed
+          speed: 300.0,
           speed_salt: 1.0,
-          health: 1.0, // 1.0: base bullet health
+          health: 1.0,
           health_salt: 2.0,
-          damage: 5.0, // 5.0: base bullet damage
+          damage: 5.0,
           damage_salt: 3.0,
           mass: 1.0,
-          bbox: BoundingBox::circle(12.0), // 12.0: base bullet radius
+          bbox: RPoly::circle(12.0),
 
           behaviors: &[&behaviors::bullet::Projectile],
         },
@@ -53,21 +43,19 @@ impl TankFactory for Square {
       CannonModel {
         dist: Vec2::new(25.0, 0.0),
         angle_offset: Angle::new(-135.0),
-        // barrel_length: 1.8,
-        //barrel_width: 0.8,
         bbox: IPoly::rectangle(24.0),
 
         secondary: false,
         bullet: &BulletModel {
           id: crate::bullet_id,
-          speed: 300.0, // 300.0: base bullet speed
+          speed: 300.0,
           speed_salt: 1.0,
-          health: 1.0, // 1.0: base bullet health
+          health: 1.0,
           health_salt: 2.0,
-          damage: 5.0, // 5.0: base bullet damage
+          damage: 5.0,
           damage_salt: 3.0,
           mass: 1.0,
-          bbox: BoundingBox::circle(12.0), // 12.0: base bullet radius
+          bbox: RPoly::circle(12.0),
 
           behaviors: &[&behaviors::bullet::Projectile],
         },
@@ -79,13 +67,11 @@ impl TankFactory for Square {
     ],
   };
 
-  type Params = (Id, Vec2, String);
-  fn new((id, pos, name): Self::Params) -> Self {
+  fn spawn(id: Id, pos: Vec2, name: String) -> Tank {
     use rand::Rng;
     let mut rng = rand::rng();
 
     let color = [TankColor::Red, TankColor::Green, TankColor::Blue, TankColor::Purple][rng.random_range(0..4)] as u32;
-    let tank = Self::MODEL.create(id, pos, name, color, 45000);
-    Self(tank)
+    Self::MODEL.create(id, pos, name, color, 45000)
   }
 }

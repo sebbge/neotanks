@@ -1,11 +1,11 @@
 use super::base;
-use crate::types::{Angle, Radians, Rect, Vec2};
+use crate::types::geo::{Angle, Radians, Rect, Vec2};
 
 mod data;
 pub use data::{Behavior, TankData};
 use data::{MAX_LEVEL, TankStats, XP_PER_LEVEL};
 mod model;
-pub use model::{TankFactory, TankModel, TankRenDef};
+pub use model::{Evolution, TankFactory, TankModel, TankRenDef};
 
 pub mod bullet;
 pub mod cannon;

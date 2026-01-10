@@ -1,16 +1,19 @@
-use super::base::{BoundingBox, Entity, Increaseable};
-use super::cannon::{CannonModel, CannonRenDef};
-use super::{Behavior, MAX_LEVEL, Tank, TankData, TankStats, XP_PER_LEVEL};
-use crate::types::{Angle, Id, Mass, Vec2, Xp};
+use super::{
+  Behavior, MAX_LEVEL, Tank, TankData, TankStats, XP_PER_LEVEL,
+  base::{Entity, Increaseable},
+  cannon::{CannonModel, CannonRenDef},
+};
+use crate::types::{
+  Id, Mass, ModelId, Xp,
+  geo::{Angle, RPoly, Vec2},
+};
 
 pub struct TankModel {
-  pub mid: u16,
-  pub from_mid: Option<&'static [u16]>,
-
+  pub mid: ModelId,
   pub mass: f32,
   pub max_health: f32,
   pub damage: f32,
-  pub bbox: BoundingBox,
+  pub bbox: RPoly,
   pub initial_fov: f32,
   pub cadence: f32,
 
@@ -38,7 +41,7 @@ impl TankModel {
           bbox: self.bbox.clone(),
         },
         name,
-        model: self.mid,
+        mid: self.mid,
 
         base_radius: self.bbox.radius,
         base_fov: self.initial_fov,
@@ -68,28 +71,41 @@ impl TankModel {
 }
 
 pub trait TankFactory {
+  const ID: ModelId;
   const MODEL: TankModel;
 
-  type Params;
-  fn new(params: Self::Params) -> Self;
-  fn render_def() -> TankRenDef {
-    Self::MODEL.render_def()
+  fn spawn(id: Id, pos: Vec2, name: String) -> Tank;
+
+  fn spawn_from(prev: &TankData) -> Tank {
+    let mut next = Self::MODEL.create(prev.id, prev.pos, prev.name.clone(), prev.color, prev.xp);
+
+    next.xp = prev.xp;
+    next.level = prev.level;
+    next.stat_points = prev.stat_points;
+    next.stats = prev.stats.clone();
+    next.kills = prev.kills;
+
+    let prev_max = prev.base.max_health.actual().max(1.0);
+    let health_ratio = (prev.base.health / prev_max).clamp(0.0, 1.0);
+    next.base.health = (next.base.max_health.actual() * health_ratio).max(1.0);
+
+    next.i_dir = prev.i_dir;
+    next.i_angle = prev.i_angle;
+    next.i_shooting = prev.i_shooting;
+
+    next
   }
+}
+
+#[derive(Clone)]
+pub struct Evolution {
+  pub mid: ModelId,
+  pub level: u32,
 }
 
 pub struct TankRenDef {
-  pub id: u16,
-  pub from_mid: Option<Vec<u16>>,
-  pub bbox: BoundingBox,
+  pub mid: ModelId,
+  pub to: Vec<Evolution>,
+  pub bbox: RPoly,
   pub cannons: Vec<CannonRenDef>,
-}
-impl TankModel {
-  pub fn render_def(&self) -> TankRenDef {
-    TankRenDef {
-      id: self.mid,
-      from_mid: self.from_mid.map(|f| f.to_vec()),
-      bbox: self.bbox.clone(),
-      cannons: self.cannons.iter().map(|c| c.render_ref(self.bbox.radius)).collect(),
-    }
-  }
 }

@@ -1,7 +1,8 @@
-use engine::{
-  types::{Angle, Id, Radians, Rect, Vec2},
-  world::{Command, World, WorldEvent, WorldSettings},
+use engine::types::{
+  Id, ModelId,
+  geo::{Angle, Radians, Rect, Vec2},
 };
+use engine::world::{Command, World, WorldEvent, WorldSettings};
 
 use crate::protocol::{ClientMessage, ServerMessage};
 use rand::Rng;
@@ -25,23 +26,18 @@ pub struct Game {
 }
 impl Game {
   #[allow(clippy::new_ret_no_self)]
-  pub fn new(max_players: u32, rate: Rate) -> GameHandle {
+  pub fn new(settings: WorldSettings, rate: Rate) -> GameHandle {
     let (tx, rx) = mpsc::channel(32);
 
-    // todo: customization outside
-    let world_settings = WorldSettings {
-      shapes_per_area: 30.0,          // 20
-      shape_spawn_rate_per_area: 0.5, // 0.5
-    };
     let world_bounds = Rect::square(2000.0);
 
-    let clients = Arc::new(ClientRegistry::new(max_players));
+    let clients = Arc::new(ClientRegistry::new(settings.max_players));
 
     let client_reg = Arc::clone(&clients);
     tokio::spawn(async move {
       let mut game = Self {
         clients: client_reg,
-        world: World::new(world_settings, world_bounds),
+        world: World::new(settings, world_bounds, &crate::entity::EVOLVE_TREE),
         shape_spawn_timer: 0.0,
       };
       game.run(rx, rate).await;
@@ -58,7 +54,6 @@ impl Game {
     let network_rate = Rate(16);
     let mut network = network_rate.interval(network_rate.dt());
 
-    self.spawn_initial_shapes().await;
     loop {
       tokio::select! {
         _ = simulation.tick() => self.simulation_tick(dt).await,
@@ -78,7 +73,7 @@ impl Game {
 
   async fn handle_join(&mut self, id: Id, name: String, x: f32, y: f32) {
     let bounds = *self.world.get_bounds();
-    let defs = crate::entity::tanks::render_defs();
+    let defs = self.world.get_render_defs();
     let snap = self.world.build_full(id).await;
 
     let msg = ServerMessage::Init {
@@ -108,7 +103,7 @@ impl Game {
     self.world.remove_cache(id);
   }
 
-  async fn simulation_tick(&mut self, dt: f32) {
+  async fn spawn_shapes(&mut self, dt: f32) {
     use engine::entity::shape::ShapeFactory;
     self.shape_spawn_timer += dt;
     let spawn_interval = self.world.settings.shape_spawn_rate(self.world.get_bounds().area());
@@ -127,7 +122,10 @@ impl Game {
 
       let _ = self.world.handle(Command::AddShape { shape }).await;
     }
+  }
 
+  async fn simulation_tick(&mut self, dt: f32) {
+    self.spawn_shapes(dt).await;
     self.world.simulate(dt)
   }
 
@@ -169,25 +167,6 @@ impl Game {
       }
     }
   }
-
-  async fn spawn_initial_shapes(&mut self) {
-    use engine::entity::shape::ShapeFactory;
-    let initial_shapes = self.world.settings.max_shapes(self.world.get_bounds().area()) / 2;
-    for _ in 0..initial_shapes {
-      let rng: f32 = rand::rng().random();
-      let shape = if rng < 0.6 {
-        crate::entity::shapes::Square::new(Vec2::ZERO).0
-      } else if rng < 0.94 {
-        crate::entity::shapes::Triangle::new(Vec2::ZERO).0
-      } else if rng < 0.99 {
-        crate::entity::shapes::Pentagon::new(Vec2::ZERO).0
-      } else {
-        crate::entity::shapes::Hexagon::new(Vec2::ZERO).0
-      };
-
-      let _ = self.world.handle(Command::AddShape { shape }).await;
-    }
-  }
 }
 
 //
@@ -222,6 +201,7 @@ impl GameHandle {
         ClientMessage::Upgrade { stat: stat_index } => {
           self.upgrade_stat(player_id, stat_index).await;
         }
+        ClientMessage::Evolve { mid } => self.evolve(player_id, mid).await,
         ClientMessage::Ping => {
           let msg = ServerMessage::Pong;
           if let Ok(data) = msg.encode() {
@@ -233,9 +213,9 @@ impl GameHandle {
   }
 
   async fn add_player(&self, id: Id, name: String) {
-    use engine::entity::tank::TankFactory;
-    if self.clients.has(id).await {
-      let tank = crate::entity::tanks::Cell::new((id, Vec2::ZERO, name)).0;
+    if self.clients.has(id).await
+      && let Some(tank) = crate::entity::EVOLVE_TREE.spawn(0, id, Vec2::ZERO, name)
+    {
       self.tx.send(Command::Add { tank }).await.unwrap();
     }
   }
@@ -246,6 +226,10 @@ impl GameHandle {
 
   async fn upgrade_stat(&self, id: Id, stat: u8) {
     let _ = self.tx.send(Command::Stat { id, stat }).await;
+  }
+
+  async fn evolve(&self, id: Id, mid: ModelId) {
+    let _ = self.tx.send(Command::Evolve { id, mid }).await;
   }
 
   async fn update_player_input(&self, id: Id, pos: Vec2, angle: Angle<Radians>, shoot: bool) {

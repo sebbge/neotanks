@@ -3,7 +3,7 @@ use engine::{
     base::behavior,
     bullet::{Behavior, BulletData, Context},
   },
-  types::Vec2,
+  types::geo::Vec2,
 };
 
 const BULLET_DRAG: f32 = 0.4;

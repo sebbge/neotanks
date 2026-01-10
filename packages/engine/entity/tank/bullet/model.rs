@@ -1,11 +1,16 @@
-use super::base::{BoundingBox, Entity, Increaseable};
-use super::{Behavior, Bullet, BulletData, TankData};
-use crate::types::{Angle, Id, Mass, Vec2};
+use super::{
+  Behavior, Bullet, BulletData, TankData,
+  base::{Entity, Increaseable},
+};
+use crate::types::{
+  Id, Mass,
+  geo::{Angle, RPoly, Radians, Vec2},
+};
 
 pub struct BulletModel {
   pub id: fn() -> Id,
   pub mass: f32,
-  pub bbox: BoundingBox,
+  pub bbox: RPoly,
 
   pub speed: f32,
   pub speed_salt: f32,
@@ -17,7 +22,7 @@ pub struct BulletModel {
   pub behaviors: &'static [&'static dyn Behavior],
 }
 impl BulletModel {
-  pub fn create(&self, tank: &TankData, pos: Vec2, vel: Vec2, vel_inherit_f: f32) -> Bullet {
+  pub fn create(&self, tank: &TankData, pos: Vec2, vel: Vec2, angle: Angle<Radians>, vel_inherit_f: f32) -> Bullet {
     let mut speed = Increaseable::new(self.speed);
     speed.stat_increase(tank.stats.bullet_speed, self.speed_salt);
 
@@ -33,7 +38,7 @@ impl BulletModel {
           id: (self.id)(),
           pos,
           vel: vel * speed.actual() + tank.vel * vel_inherit_f,
-          angle: Angle::ZERO,
+          angle,
           mass: Mass::new(self.mass),
           color: tank.color,
           health: health.actual(),

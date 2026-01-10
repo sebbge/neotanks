@@ -1,38 +1,31 @@
 import {Vec2} from '@/types';
-import {Decode, Varint} from '@/protocol/tools';
+import {Decode, Varint} from '@/controller/protocol/tools';
 
-import type {Canvas} from '@/engine';
+import type {Canvas, Camera} from '@/game/world';
 
-import {HealthBar} from '.';
-
-export interface ShapeState {
+interface BulletState {
   id: number;
-  sides: number;
+  ownerId: number;
   pos: Vec2;
   angle: number;
   radius: number;
   color: string;
-  health: number;
-  maxHealth: number;
+  sides: number;
 }
-export class Shape implements ShapeState {
+export class Bullet implements BulletState {
   id: number;
-  sides: number;
+  ownerId: number;
   pos: Vec2;
   angle: number;
   radius: number;
   color: string;
-  health: number;
-  maxHealth: number;
+  sides: number;
   //
   tPos: Vec2;
   tAngle: number;
 
-  //
-  healthBar: HealthBar;
-
   readonly endOffset: number;
-  constructor(arg: DataView | ShapeState, start_offset?: number) {
+  constructor(arg: DataView | BulletState, start_offset?: number) {
     if (arg instanceof DataView) {
       const view = arg;
       let offset = start_offset ?? 0;
@@ -56,29 +49,25 @@ export class Shape implements ShapeState {
       const color = colorRes.value;
       offset = colorRes.offset;
 
-      const health = view.getFloat32(offset, true);
-      offset += 4;
-      const maxHealth = view.getFloat32(offset, true);
-      offset += 4;
       const radius = view.getFloat32(offset, true);
       offset += 4;
       const sides = view.getUint8(offset);
       offset += 1;
+      const ownerRes = Varint.readU32(view, offset);
+      const ownerId = ownerRes.value;
+      offset = ownerRes.offset;
       //
 
       this.id = id;
+      this.ownerId = ownerId;
       this.pos = new Vec2(x, y);
-      this.angle = angle;
       this.radius = radius;
       this.color = color;
-      this.health = health;
-      this.maxHealth = maxHealth;
+      this.angle = angle;
       this.sides = sides;
       //
       this.tPos = new Vec2(x, y);
       this.tAngle = angle;
-      //
-      this.healthBar = new HealthBar(health);
 
       this.endOffset = offset;
       return;
@@ -86,45 +75,39 @@ export class Shape implements ShapeState {
 
     const data = arg;
     this.id = data.id;
+    this.ownerId = data.ownerId;
     this.pos = new Vec2(data.pos.x, data.pos.y);
     this.angle = data.angle;
     this.radius = data.radius;
     this.color = data.color;
-    this.health = data.health;
-    this.maxHealth = data.maxHealth;
     this.sides = data.sides;
     //
     this.tPos = new Vec2(data.pos.x, data.pos.y);
     this.tAngle = data.angle;
-    //
-    this.healthBar = new HealthBar(data.health);
 
     this.endOffset = 0;
   }
 
-  public update(fresh: Shape) {
+  public update(fresh: Bullet) {
     this.tPos = fresh.pos;
     this.tAngle = fresh.angle;
     //
-    this.sides = fresh.sides;
     this.radius = fresh.radius;
     this.color = fresh.color;
-    this.health = fresh.health;
-    this.maxHealth = fresh.maxHealth;
+    this.sides = fresh.sides;
   }
 
-  public partialUpdate(fresh: Partial<Shape>) {
+  public partialUpdate(fresh: Partial<Bullet>) {
     if (fresh.pos) this.tPos = fresh.pos;
-    if (fresh.angle !== undefined) this.tAngle = fresh.angle;
+    if (fresh.angle) this.tAngle = fresh.angle;
     //
     if (fresh.radius !== undefined) this.radius = fresh.radius;
     if (fresh.color !== undefined) this.color = fresh.color;
     if (fresh.sides !== undefined) this.sides = fresh.sides;
-    if (fresh.health !== undefined) this.health = fresh.health;
-    if (fresh.maxHealth !== undefined) this.maxHealth = fresh.maxHealth;
+    if (fresh.ownerId !== undefined) this.ownerId = fresh.ownerId;
   }
 
-  public interpolate(dt: number) {
+  private interpolate(dt: number) {
     this.pos.x += (this.tPos.x - this.pos.x) * Math.min(1, dt * 15);
     this.pos.y += (this.tPos.y - this.pos.y) * Math.min(1, dt * 15);
 
@@ -132,5 +115,22 @@ export class Shape implements ShapeState {
     while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
     this.angle += angleDiff * Math.min(1, dt * 15);
+  }
+
+  public render(canvas: Canvas, camera: Camera, dt: number) {
+    const ctx = canvas.getCtx();
+
+    const screen = camera.worldToScreen(this.pos);
+    const screenRadius = this.radius * camera.getScale();
+
+    this.interpolate(dt);
+
+    ctx.beginPath();
+    ctx.arc(screen.x, screen.y, screenRadius, 0, Math.PI * 2);
+    ctx.fillStyle = this.color;
+    ctx.fill();
+    ctx.strokeStyle = canvas.darkenColor(this.color);
+    ctx.lineWidth = camera.lineWidth();
+    ctx.stroke();
   }
 }

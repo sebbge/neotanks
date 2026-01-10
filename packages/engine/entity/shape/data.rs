@@ -1,5 +1,8 @@
 use super::base::{Entity, Increaseable};
-use crate::types::{Angle, AngularVelocity, Radians, Xp};
+use crate::types::{
+  Xp,
+  geo::{Angle, AngularVelocity, Radians},
+};
 
 #[non_exhaustive]
 pub struct ShapeData {

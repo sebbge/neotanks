@@ -14,6 +14,7 @@ enum MessageType {
   Leave = 0x02,
   Input = 0x03,
   Upgrade = 0x04,
+  Evolve = 0x05,
 
   // output
   Pong = 0x07,
@@ -32,6 +33,7 @@ impl MessageType {
       0x02 => Some(Self::Leave),
       0x03 => Some(Self::Input),
       0x04 => Some(Self::Upgrade),
+      0x05 => Some(Self::Evolve),
       //
       0x07 => Some(Self::Pong),
       0x08 => Some(Self::PlayerJoined),

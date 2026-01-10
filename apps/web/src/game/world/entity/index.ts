@@ -1,5 +1,5 @@
 import type {Vec2} from '@/types';
-import type {Canvas} from '@/engine';
+import type {Canvas} from '@/game/world';
 
 export interface DeathEffect {
   pos: Vec2;
@@ -124,7 +124,10 @@ const XP_PER_LEVEL = [
   11418, 11866, 12322, 12783, 13251, 13726, 14206, 14693, 15186,
 ];
 
-import type {Tank} from './Tank';
+import {Tank} from './Tank';
+import {Bullet} from './Bullet';
+import {Shape} from './Shape';
+
 type XPBarPhase = 'normal' | 'fill' | 'reset' | 'progress';
 export class XPBar {
   public phase: XPBarPhase;
@@ -213,6 +216,14 @@ export class XPBar {
   }
 }
 
-export {Tank} from './Tank';
-export {Bullet} from './Bullet';
-export {Shape} from './Shape';
+import type {MapN} from '@/types';
+export class Entities {
+  public tanks: MapN<Tank> = new Map();
+  public tankHealTimers: MapN<number> = new Map();
+  public bullets: MapN<Bullet> = new Map();
+  public shapes: MapN<Shape> = new Map();
+  public shapeHitTimers: MapN<number> = new Map();
+  public deathFX: DeathEffect[] = [];
+}
+
+export {Tank, Bullet, Shape};

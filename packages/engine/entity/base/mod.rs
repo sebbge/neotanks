@@ -1,4 +1,7 @@
-use crate::types::{Angle, Id, Mass, Radians, Radius, Vec2};
+use crate::types::{
+  Id, Mass,
+  geo::{Angle, RPoly, Radians, Vec2},
+};
 
 pub mod behavior;
 
@@ -13,85 +16,7 @@ pub struct Entity {
   pub health: f32,
   pub max_health: Increaseable<f32>,
   pub damage: Increaseable<f32>,
-  pub bbox: BoundingBox,
-}
-
-#[derive(Clone)]
-#[non_exhaustive]
-pub struct BoundingBox {
-  pub radius: Radius,
-  pub sides: Option<u8>,
-}
-impl BoundingBox {
-  pub const fn circle(radius: Radius) -> Self {
-    Self { radius, sides: None }
-  }
-
-  const fn rpoly(radius: Radius, sides: u8) -> Self {
-    assert!(sides >= 3, "a polygon must have at least three sides");
-    Self {
-      radius,
-      sides: Some(sides),
-    }
-  }
-
-  pub const fn triangle(radius: Radius) -> Self {
-    Self::rpoly(radius, 3)
-  }
-
-  pub const fn square(radius: Radius) -> Self {
-    Self::rpoly(radius, 4)
-  }
-
-  pub const fn pentagon(radius: Radius) -> Self {
-    Self::rpoly(radius, 5)
-  }
-
-  pub const fn hexagon(radius: Radius) -> Self {
-    Self::rpoly(radius, 6)
-  }
-}
-
-#[derive(Clone)]
-#[non_exhaustive]
-pub struct IPoly {
-  pub radius: Radius,
-  pub vertices: &'static [Vec2], // [-1, 1]
-}
-impl IPoly {
-  const RECT_VERTS: &[Vec2] = &[
-    Vec2::new(-1.0, -0.4),
-    Vec2::new(1.0, -0.4),
-    Vec2::new(1.0, 0.4),
-    Vec2::new(-1.0, 0.4),
-  ];
-
-  const STAR_VERTS: &[Vec2] = &{
-    const INNER: f32 = 0.45;
-    [
-      Vec2::new(0.0, -1.0),
-      Vec2::new(INNER, -INNER),
-      Vec2::new(1.0, 0.0),
-      Vec2::new(INNER, INNER),
-      Vec2::new(0.0, 1.0),
-      Vec2::new(-INNER, INNER),
-      Vec2::new(-1.0, 0.0),
-      Vec2::new(-INNER, -INNER),
-    ]
-  };
-
-  pub const fn new(radius: Radius, vertices: &'static [Vec2]) -> Self {
-    assert!(vertices.len() >= 3, "a polygon must have at least three vertices");
-    Self { radius, vertices }
-  }
-
-  pub const fn rectangle(radius: Radius) -> Self {
-    Self::new(radius, Self::RECT_VERTS)
-  }
-
-  pub const fn star(radius: Radius) -> Self {
-    Self::new(radius, Self::STAR_VERTS)
-  }
+  pub bbox: RPoly,
 }
 
 #[derive(Clone, Copy)]

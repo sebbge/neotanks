@@ -1,11 +1,14 @@
 use super::base::{Entity, Increaseable};
-use crate::types::{Angle, Radians, Radius, Vec2, Xp};
+use crate::types::{
+  ModelId, Radius, Xp,
+  geo::{Angle, Radians, Vec2},
+};
 
 #[non_exhaustive]
 pub struct TankData {
   pub base: Entity,
   pub name: String,
-  pub model: u16,
+  pub mid: ModelId,
 
   pub base_radius: Radius,
   pub base_fov: f32,
@@ -83,7 +86,7 @@ pub const XP_PER_LEVEL: [u32; MAX_LEVEL as usize] = [
   10975, 11418, 11866, 12322, 12783, 13251, 13726, 14206, 14693, 15186,
 ];
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct TankStats {
   pub health_regen: u8,
   pub max_health: u8,

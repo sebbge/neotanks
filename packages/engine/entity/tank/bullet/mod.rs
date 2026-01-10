@@ -1,5 +1,5 @@
 use super::{TankData, base};
-use crate::types::{Radius, Vec2};
+use crate::types::{Radius, geo::Vec2};
 
 mod data;
 pub use data::{Behavior, BulletData, Context};

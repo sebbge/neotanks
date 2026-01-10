@@ -1,23 +1,14 @@
-use super::{TankColor, TankFov, behaviors};
-use engine::{
-  entity::{
-    base::{BoundingBox, IPoly},
-    bullet::BulletModel,
-    tank::{Tank, TankFactory, TankModel, cannon::CannonModel},
-  },
-  types::{Angle, Id, Vec2},
-};
+use super::*;
 
 pub struct ArenaCloser(pub Tank);
 impl TankFactory for ArenaCloser {
+  const ID: ModelId = 777;
   const MODEL: TankModel = TankModel {
-    mid: 777,
-    from_mid: None,
-
+    mid: Self::ID,
     mass: 0.0,
     max_health: 9999.0,
     damage: 0.0,
-    bbox: BoundingBox::circle(64.0),
+    bbox: RPoly::circle(64.0),
     initial_fov: TankFov::Furthest.scale(),
     cadence: 0.4,
 
@@ -37,7 +28,7 @@ impl TankFactory for ArenaCloser {
         damage: 300.0,
         damage_salt: 0.0,
         mass: 1.0,
-        bbox: BoundingBox::circle(32.0),
+        bbox: RPoly::circle(32.0),
 
         behaviors: &[&behaviors::bullet::Projectile],
       },
@@ -48,10 +39,8 @@ impl TankFactory for ArenaCloser {
     }],
   };
 
-  type Params = (Id, Vec2, String);
-  fn new((id, pos, name): Self::Params) -> Self {
+  fn spawn(id: Id, pos: Vec2, name: String) -> Tank {
     let color = TankColor::Yellow as u32;
-    let tank = Self::MODEL.create(id, pos, name, color, 20000);
-    Self(tank)
+    Self::MODEL.create(id, pos, name, color, 20000)
   }
 }

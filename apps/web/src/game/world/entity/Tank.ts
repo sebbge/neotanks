@@ -1,9 +1,10 @@
 import {Vec2} from '@/types';
-import {Decode, Varint} from '@/protocol/tools';
+import {Decode, Varint} from '@/controller/protocol/tools';
 
-import type {Canvas} from '@/engine';
+import type {Canvas, Camera} from '@/game/world';
 
 import {HealthBar} from '.';
+import type {TankDef} from '@/controller/protocol';
 
 export interface TankState {
   id: number;
@@ -185,7 +186,7 @@ export class Tank implements TankState {
     if (fresh.sides !== undefined) this.sides = fresh.sides;
   }
 
-  public interpolate(dt: number) {
+  private interpolate(dt: number) {
     this.pos.x += (this.tPos.x - this.pos.x) * Math.min(1, dt * 15);
     this.pos.y += (this.tPos.y - this.pos.y) * Math.min(1, dt * 15);
 
@@ -197,5 +198,100 @@ export class Tank implements TankState {
     while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
     this.angle += angleDiff * Math.min(1, dt * 15);
+  }
+
+  public render(canvas: Canvas, camera: Camera, def: TankDef, dt: number) {
+    const ctx = canvas.getCtx();
+    ctx.fillStyle = '#999999';
+    ctx.strokeStyle = '#777777';
+    ctx.lineWidth = camera.lineWidth();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    this.healthBar.update(dt, this.health, this.maxHealth);
+
+    const screen = camera.worldToScreen(this.pos);
+    const screenRadius = this.radius * camera.getScale();
+
+    // interpolate
+    this.interpolate(dt);
+    ctx.save();
+    ctx.translate(screen.x, screen.y);
+
+    const cannons = def.cannons.length ? def.cannons : null;
+    if (cannons) {
+      for (let i = 0; i < cannons.length; i++) {
+        const c = cannons[i];
+        if (!c) continue;
+        const recoilOffset = (this.recoils[i] ?? 0) * screenRadius * c.retract;
+
+        const polyRadius = c.bbox.radius * camera.getScale();
+        const verts = c.bbox.vertices;
+
+        ctx.save();
+        ctx.rotate(this.angle + c.angleOffset);
+        ctx.translate(c.dist.x * screenRadius, c.dist.y * screenRadius);
+        ctx.translate(-recoilOffset, 0);
+
+        if (verts.length >= 3) {
+          ctx.beginPath();
+          for (let vi = 0; vi < verts.length; vi++) {
+            const v = verts[vi]!;
+            const x = v.x * polyRadius;
+            const y = v.y * polyRadius;
+            if (vi === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    // tank body
+
+    ctx.save();
+    ctx.rotate(this.angle);
+    ctx.beginPath();
+
+    if (def.bbox.sides === 0) ctx.arc(0, 0, screenRadius, 0, Math.PI * 2);
+    else if (def.bbox.sides === 4) {
+      const half = screenRadius * 0.8;
+      ctx.rect(-half, -half, half * 2, half * 2);
+    } else {
+      for (let i = 0; i < def.bbox.sides; i++) {
+        const angle = (i * Math.PI * 2) / def.bbox.sides - Math.PI / 2;
+        const x = Math.cos(angle) * screenRadius;
+        const y = Math.sin(angle) * screenRadius;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
+
+    ctx.fillStyle = this.color;
+    ctx.fill();
+    ctx.strokeStyle = canvas.darkenColor(this.color);
+    ctx.lineWidth = camera.lineWidth();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+
+    if (this.health < this.maxHealth) {
+      this.healthBar.render(
+        canvas,
+        this.health,
+        this.maxHealth,
+        screen.x,
+        screen.y + screenRadius + 8,
+        screenRadius * 2.4,
+        6
+      );
+    }
+
+    canvas.drawText(ctx, this.name, screen.x, screen.y + screenRadius + 15, 12, 2, {fontWeight: 'normal'});
   }
 }

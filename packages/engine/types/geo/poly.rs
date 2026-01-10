@@ -1,0 +1,160 @@
+use super::{Radius, Vec2};
+
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct RPoly {
+  pub radius: Radius,
+  pub sides: Option<u8>,
+}
+impl RPoly {
+  const fn new(radius: Radius, sides: u8) -> Self {
+    assert!(sides >= 3, "a polygon must have at least three sides");
+    Self {
+      radius,
+      sides: Some(sides),
+    }
+  }
+
+  pub const fn circle(radius: Radius) -> Self {
+    Self { radius, sides: None }
+  }
+
+  pub const fn triangle(radius: Radius) -> Self {
+    Self::new(radius, 3)
+  }
+
+  pub const fn square(radius: Radius) -> Self {
+    Self::new(radius, 4)
+  }
+
+  pub const fn pentagon(radius: Radius) -> Self {
+    Self::new(radius, 5)
+  }
+
+  pub const fn hexagon(radius: Radius) -> Self {
+    Self::new(radius, 6)
+  }
+}
+
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct IPoly {
+  pub radius: Radius,
+  pub vertices: &'static [Vec2], // [-1, 1]
+}
+impl IPoly {
+  const RECT_VERTS: &[Vec2] = &[
+    Vec2::new(-1.0, -0.43),
+    Vec2::new(1.0, -0.43),
+    Vec2::new(1.0, 0.43),
+    Vec2::new(-1.0, 0.43),
+  ];
+
+  const STAR_VERTS: &[Vec2] = &{
+    const INNER: f32 = 0.45;
+    [
+      Vec2::new(0.0, -1.0),
+      Vec2::new(INNER, -INNER),
+      Vec2::new(1.0, 0.0),
+      Vec2::new(INNER, INNER),
+      Vec2::new(0.0, 1.0),
+      Vec2::new(-INNER, INNER),
+      Vec2::new(-1.0, 0.0),
+      Vec2::new(-INNER, -INNER),
+    ]
+  };
+
+  pub const fn new(radius: Radius, vertices: &'static [Vec2]) -> Self {
+    assert!(vertices.len() >= 3, "a polygon must have at least three vertices");
+    Self { radius, vertices }
+  }
+
+  pub const fn rectangle(radius: Radius) -> Self {
+    Self::new(radius, Self::RECT_VERTS)
+  }
+
+  pub const fn star(radius: Radius) -> Self {
+    Self::new(radius, Self::STAR_VERTS)
+  }
+}
+
+#[derive(Clone, Copy)]
+pub struct Rect {
+  min: Vec2,
+  max: Vec2,
+}
+impl Rect {
+  #[inline]
+  pub fn new(min: Vec2, max: Vec2) -> Self {
+    Self { min, max }
+  }
+
+  #[inline]
+  pub fn square(size: f32) -> Self {
+    let h = size / 2.0;
+    Self {
+      min: Vec2::new(-h, -h),
+      max: Vec2::new(h, h),
+    }
+  }
+
+  #[inline]
+  pub fn squarec(center: Vec2, size: f32) -> Self {
+    let half = Vec2::splat(size * 0.5);
+    Self {
+      min: center - half,
+      max: center + half,
+    }
+  }
+
+  #[inline]
+  pub fn center(&self) -> Vec2 {
+    (self.min + self.max) * 0.5
+  }
+
+  #[inline]
+  pub fn width(&self) -> f32 {
+    self.max.x - self.min.x
+  }
+
+  #[inline]
+  pub fn height(&self) -> f32 {
+    self.max.y - self.min.y
+  }
+
+  #[inline]
+  pub fn area(&self) -> f32 {
+    self.width() * self.height()
+  }
+
+  #[inline]
+  pub fn contains(&self, p: Vec2) -> bool {
+    p.x > self.min.x && p.x < self.max.x && p.y > self.min.y && p.y < self.max.y
+  }
+
+  #[inline]
+  pub fn clamp_circle(&self, center: Vec2, radius: f32) -> Vec2 {
+    Vec2 {
+      x: center.x.clamp(self.min.x + radius, self.max.x - radius),
+      y: center.y.clamp(self.min.y + radius, self.max.y - radius),
+    }
+  }
+
+  pub fn random_point<R: rand::Rng>(&self, rng: &mut R, margin: f32) -> Vec2 {
+    let min_x = self.min.x + margin;
+    let max_x = self.max.x - margin;
+    let min_y = self.min.y + margin;
+    let max_y = self.max.y - margin;
+
+    if min_x >= max_x || min_y >= max_y {
+      return self.center();
+    }
+
+    Vec2::new(rng.random_range(min_x..max_x), rng.random_range(min_y..max_y))
+  }
+
+  #[inline]
+  pub fn split(self) -> (Vec2, Vec2) {
+    (self.min, self.max)
+  }
+}

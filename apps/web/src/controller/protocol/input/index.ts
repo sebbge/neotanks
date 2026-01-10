@@ -1,12 +1,12 @@
 import {Decode, Varint} from '../tools';
-import type {Payload, Death, Delta, Init, Error, PlayerJoined, PlayerLeft, WorldState} from './types';
-import {MessageType, type TankRenDef, type CannonRenDef} from '..';
+import type {Death, Delta, Init, Error, PlayerJoined, PlayerLeft, WorldState, Decoded} from './types';
+import {MessageType, type TankDef, type CannonDef} from '..';
 
-import {Vec2} from '@/types';
-import {Tank, Bullet, Shape} from '@/game/entity';
+import {Vec2, Rect} from '@/types';
+import {Tank, Bullet, Shape} from '@/game/world/entity';
 
 export class ServerMessage {
-  decode(data: ArrayBuffer): {type: number; payload: Payload} | null {
+  decode(data: ArrayBuffer): Decoded | null {
     if (data.byteLength === 0) return null;
     const view = new DataView(data);
     const type = view.getUint8(0);
@@ -51,27 +51,26 @@ export class ServerMessage {
     const maxY = maxYDec.value;
     offset = maxYDec.offset;
 
-    const worldBounds = {min: {x: minX, y: minY}, max: {x: maxX, y: maxY}};
+    const worldBounds = new Rect(new Vec2(minX, minY), new Vec2(maxX, maxY));
 
     // defs
     const tankDefCount = view.getUint8(offset);
     offset += 1;
-    const tanks: TankRenDef[] = [];
+    const tanks: TankDef[] = [];
 
     for (let i = 0; i < tankDefCount; i++) {
       const kindId = view.getUint16(offset, true);
       offset += 2;
 
-      const hasFromMId = view.getUint8(offset);
+      const toCount = view.getUint8(offset);
       offset += 1;
-      const fromMId: number[] = [];
-      if (hasFromMId) {
-        const fromCount = view.getUint8(offset);
-        offset += 1;
-        for (let f = 0; f < fromCount; f++) {
-          fromMId.push(view.getUint16(offset, true));
-          offset += 2;
-        }
+      const to: {mId: number; level: number}[] = [];
+      for (let f = 0; f < toCount; f++) {
+        const mId = view.getUint16(offset, true);
+        offset += 2;
+        const level = view.getUint32(offset, true);
+        offset += 4;
+        to.push({mId, level});
       }
 
       const radius = view.getFloat32(offset, true);
@@ -82,7 +81,7 @@ export class ServerMessage {
 
       const cannonCount = view.getUint8(offset);
       offset += 1;
-      const cannons: CannonRenDef[] = [];
+      const cannons: CannonDef[] = [];
 
       for (let c = 0; c < cannonCount; c++) {
         const distX = view.getFloat32(offset, true);
@@ -117,7 +116,7 @@ export class ServerMessage {
         cannons.push({dist: new Vec2(distX, distY), angleOffset, bbox, retract, bulletBbox});
       }
 
-      tanks.push({mId: kindId, fromMId, bbox, cannons});
+      tanks.push({mId: kindId, to, bbox, cannons});
     }
 
     const world = this.worldState(view, offset);
@@ -474,3 +473,4 @@ export class ServerMessage {
 }
 
 export type {Death};
+export * from './types';

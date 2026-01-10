@@ -1,15 +1,12 @@
-import {Camera} from './Camera';
-
 export class Canvas {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
 
-  public camera: Camera;
-
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
-    this.camera = new Camera(canvas);
+    this.ctx.lineJoin = 'round';
+    this.ctx.lineCap = 'round';
   }
 
   public getElement() {
@@ -24,7 +21,7 @@ export class Canvas {
     return {width: this.canvas.width, height: this.canvas.height};
   }
 
-  public darkenColor(hex: string, amount: number = 0.2): string {
+  public darkenColor(hex: string, amount: number = 0.125): string {
     const num = parseInt(hex.replace('#', ''), 16);
     const r = Math.max(0, (num >> 16) - Math.floor(255 * amount));
     const g = Math.max(0, ((num >> 8) & 0xff) - Math.floor(255 * amount));

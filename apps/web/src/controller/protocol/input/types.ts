@@ -1,7 +1,7 @@
 import type {Vec2, Rect} from '@/types';
 
-import type {Tank, Bullet, Shape} from '../../game/entity';
-import type {TankRenDef} from '..';
+import type {Tank, Bullet, Shape} from '@/game/world/entity';
+import type {TankDef} from '..';
 
 export interface WorldState {
   tanks: Tank[];
@@ -11,7 +11,7 @@ export interface WorldState {
 export interface Init {
   playerId: number;
   worldBounds: Rect;
-  defs: {tanks: TankRenDef[]};
+  defs: {tanks: TankDef[]};
   world: WorldState;
 }
 type UpdatedEntity<T> = {id: number; mask: number; fields: (Partial<T> | T) & {pos?: Vec2; angle?: number}};
@@ -45,3 +45,7 @@ export interface Error {
   message: string;
 }
 export type Payload = Init | Delta | PlayerLeft | PlayerJoined | Death | Error | null;
+export type Decoded = {
+  type: number;
+  payload: Payload;
+};

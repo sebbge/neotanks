@@ -1,8 +1,6 @@
 use super::ShapeColor;
-use engine::entity::{
-  base::BoundingBox,
-  shape::{Shape, ShapeFactory, ShapeModel},
-};
+use engine::entity::shape::{Shape, ShapeFactory, ShapeModel};
+use engine::types::geo::{RPoly, Vec2};
 
 pub struct Triangle(pub Shape);
 impl ShapeFactory for Triangle {
@@ -13,13 +11,13 @@ impl ShapeFactory for Triangle {
     color: ShapeColor::Red as u32,
     max_health: 24.0,
     damage: 12.0,
-    bbox: BoundingBox::triangle(24.0),
+    bbox: RPoly::triangle(26.0),
     xp_value: 25,
     min_speed: -0.3,
     max_speed: 0.3,
   };
 
-  type Params = engine::types::Vec2;
+  type Params = Vec2;
   fn new(pos: Self::Params) -> Self {
     Self(Self::MODEL.create(pos))
   }

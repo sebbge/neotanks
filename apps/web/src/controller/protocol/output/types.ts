@@ -10,3 +10,6 @@ export interface Input {
 export interface Upgrade {
   stat: number;
 }
+export interface Evolve {
+  mid: number;
+}

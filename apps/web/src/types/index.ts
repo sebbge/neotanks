@@ -22,9 +22,14 @@ export class Vec2 {
     return new Vec2(0, 0);
   }
 }
-export interface Rect {
+export class Rect {
   min: Vec2;
   max: Vec2;
+
+  constructor(min: Vec2, max: Vec2) {
+    this.min = min;
+    this.max = max;
+  }
 }
 
 export type MapN<T> = Map<number, T>;

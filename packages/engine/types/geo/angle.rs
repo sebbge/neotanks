@@ -42,8 +42,6 @@ impl Angle<Degrees> {
   }
 }
 
-// ops
-
 impl Add for Angle<Radians> {
   type Output = Self;
   fn add(self, rhs: Self) -> Self {

@@ -1,10 +1,16 @@
 use super::Entities;
-use crate::entity::{
-  bullet::{Bullet, Context},
-  shape::Shape,
-  tank::Tank,
+use crate::{
+  entity::{
+    bullet::{Bullet, Context},
+    shape::Shape,
+    tank::Tank,
+  },
+  types::{
+    Id,
+    geo::{Rect, Vec2},
+  },
 };
-use crate::types::{Id, Rect, Vec2};
+
 use std::collections::{HashMap, HashSet};
 
 mod grid;
@@ -147,7 +153,7 @@ impl Delta {
         level: t.level,
         xp: t.xp,
         stat_points: t.stat_points,
-        model: t.model,
+        model: t.mid,
         color: t.color,
         radius: t.bbox.radius,
         sides,

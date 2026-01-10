@@ -1,6 +1,11 @@
-use super::base::{BoundingBox, Entity, Increaseable};
-use super::{Shape, ShapeData};
-use crate::types::{Angle, Id, Mass, Vec2, Xp};
+use super::{
+  Shape, ShapeData,
+  base::{Entity, Increaseable},
+};
+use crate::types::{
+  Id, Mass, Xp,
+  geo::{Angle, RPoly, Vec2},
+};
 
 pub struct ShapeModel {
   pub id: fn() -> Id,
@@ -9,7 +14,7 @@ pub struct ShapeModel {
   pub color: u32,
   pub max_health: f32,
   pub damage: f32,
-  pub bbox: BoundingBox,
+  pub bbox: RPoly,
   pub xp_value: Xp,
   pub min_speed: f32,
   pub max_speed: f32,

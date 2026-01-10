@@ -1,5 +1,5 @@
 use super::Entities;
-use crate::types::Rect;
+use crate::types::geo::Rect;
 
 use std::collections::HashSet;
 

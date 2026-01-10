@@ -1,33 +1,27 @@
 import {Vec2} from '@/types';
 
-import {MessageType} from '@/protocol';
-import type {Death} from '@/protocol/input';
+import type {Death} from '@/controller/protocol/input';
 
-import {Connection} from './Connection';
-import {World} from './world';
-
-import type {Payload} from '@/protocol/input/types';
-import type {Init, Delta} from '@/protocol/input/types';
+import {Controller} from '@/controller';
 
 type GameState = 'join' | 'playing';
 
+import {World} from './world';
+import {Inputs} from './inputs';
 export class Game {
-  private connection: Connection;
-  private world: World;
+  private controller: Controller;
+  public world: World;
+  private inputs: Inputs;
 
   private lastTime = 0;
   private running = false;
 
-  // inputs state
-  private iKeys: Set<string> = new Set();
-  private iMousePos: Vec2 = Vec2.zero();
-  private iMouseDown = false;
-
   // ui state
-  private state: GameState = 'join';
+  public playerId: number = 0;
+  public state: GameState = 'join';
   private playerName = '';
   private latency = '';
-  private death: Death | null = null;
+  public death: Death | null = null;
 
   constructor(app: HTMLElement) {
     const canvas = document.createElement('canvas');
@@ -38,115 +32,35 @@ export class Game {
       tanks: [], //TODO: render defs cache
     });
 
-    this.connection = new Connection('ws://localhost:3001/', this.onPacket.bind(this));
+    this.controller = new Controller(this, 'ws://localhost:3001/');
 
-    this.setupInputs();
-  }
-
-  private onPacket(type: number, payload: Payload): void {
-    switch (type) {
-      case MessageType.Init: {
-        const {playerId, worldBounds, defs, world} = payload as Init;
-
-        this.world.localPlayerId = playerId;
-        this.world.bounds = worldBounds;
-        this.world.setDefs(defs);
-        this.world.applySnapshot(world);
-        this.state = 'playing';
-        this.death = null;
-        break;
-      }
-
-      case MessageType.Delta: {
-        if (this.state !== 'playing') break;
-        this.world.applyDelta(payload as Delta);
-        break;
-      }
-
-      case MessageType.PlayerLeft: {
-        const {id} = payload as {id: number};
-        this.world.tanks.delete(id);
-        break;
-      }
-
-      case MessageType.Pong: {
-        this.latency = this.connection.latency.toFixed(0);
-        break;
-      }
-
-      case MessageType.Death: {
-        const death = payload as Death;
-
-        if (death.victimId === this.world.localPlayerId) {
-          this.death = death;
-          this.world.localPlayerId = null;
-        }
-        break;
-      }
-    }
-  }
-
-  private setupInputs(): void {
-    this.world.engine.canvas.getElement().addEventListener('mousemove', (e) => {
-      this.iMousePos = this.world.engine.canvas.camera.screenToCanvas(e.clientX, e.clientY);
-    });
-
-    // shoot
-    this.world.engine.canvas.getElement().addEventListener('mousedown', (e) => {
-      if (e.button === 0) this.iMouseDown = true;
-    });
-    this.world.engine.canvas.getElement().addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.iMouseDown = false;
-    });
-
-    // keyboard
-    window.addEventListener('keydown', (e) => {
-      this.iKeys.add(e.code);
-
+    this.inputs = new Inputs();
+    this.inputs.setup(this.world.render.canvas, this.world.render.camera, (e) => {
       // enter: join
-      if (e.code === 'Enter' && this.state === 'join' && this.connection.connected) {
+      if (e.code === 'Enter' && this.state === 'join' && this.controller.isConnected()) {
         //TODO: name selection
         this.playerName = 'Tank' + Math.floor(Math.random() * 1000);
-        this.connection.send(this.connection.protocol.client.join({name: this.playerName}));
+        this.controller.joinGame(this.playerName);
       }
 
       // enter: respawn
-      if (e.code === 'Enter' && this.death && this.connection.connected) {
+      if (e.code === 'Enter' && this.death && this.controller.isConnected()) {
         this.death = null;
         this.playerName = 'Tank' + Math.floor(Math.random() * 1000);
-        this.connection.send(this.connection.protocol.client.join({name: this.playerName}));
+        this.controller.joinGame(this.playerName);
       }
 
       // stats
       if (e.key >= '1' && e.key <= '8') {
         const stat = parseInt(e.key) - 1;
-        this.connection.send(this.connection.protocol.client.upgrade({stat}));
+        this.controller.upgradeStat(stat);
       }
     });
-
-    window.addEventListener('keyup', (e) => {
-      this.iKeys.delete(e.code);
-    });
-
-    // touch
-    this.world.engine.canvas.getElement().addEventListener('touchmove', (e) => {
-      e.preventDefault();
-      const touch = e.touches[0];
-      if (touch) this.iMousePos = this.world.engine.canvas.camera.screenToCanvas(touch.clientX, touch.clientY);
-      if (this.state === 'join' && this.connection.connected) {
-        //TODO: name selection
-        this.playerName = 'Tank' + Math.floor(Math.random() * 1000);
-        this.connection.send(this.connection.protocol.client.join({name: this.playerName}));
-      }
-    });
-
-    this.world.engine.canvas.getElement().addEventListener('touchstart', () => (this.iMouseDown = true));
-    this.world.engine.canvas.getElement().addEventListener('touchend', () => (this.iMouseDown = false));
   }
 
   public async start(): Promise<void> {
     try {
-      await this.connection.connect();
+      await this.controller.connect();
     } catch (e) {
       console.warn('could not connect to server');
     }
@@ -158,7 +72,7 @@ export class Game {
 
   public stop(): void {
     this.running = false;
-    this.connection.disconnect();
+    this.controller.disconnect();
   }
 
   private gameLoop = (): void => {
@@ -168,28 +82,28 @@ export class Game {
     const dt = (now - this.lastTime) / 1000;
     this.lastTime = now;
 
-    const input = this.world.updateLocals(dt, this.iKeys, this.iMousePos, this.iMouseDown, this.death);
-    if (input) this.connection.input(input);
+    const input = this.world.update.updateLocals(
+      this.world.entities,
+      this.world.render.camera,
+      this.inputs,
+      this.death,
+      this.playerId,
+      dt
+    );
+    if (input) this.controller.sendInput(input);
 
-    this.world.engine.canvas
+    this.world.render.canvas
       .getCtx()
-      .clearRect(0, 0, this.world.engine.canvas.getDimensions().width, this.world.engine.canvas.getDimensions().height);
+      .clearRect(0, 0, this.world.render.canvas.getDimensions().width, this.world.render.canvas.getDimensions().height);
     if (this.state === 'join') this.renderJoinScreen();
-    else
-      this.world.render(
-        dt,
-        this.world.engine.canvas.getElement(),
-        this.world.engine.canvas.getCtx(),
-        this.latency,
-        this.death
-      );
+    else this.world.render.render(this.world.entities, this.playerId, this.latency, this.death, dt);
 
     requestAnimationFrame(this.gameLoop);
   };
 
   public renderJoinScreen(): void {
-    const ctx = this.world.engine.canvas.getCtx();
-    const canvasD = this.world.engine.canvas.getDimensions();
+    const ctx = this.world.render.canvas.getCtx();
+    const canvasD = this.world.render.canvas.getDimensions();
     const centerX = canvasD.width / 2;
     const centerY = canvasD.height / 2;
 
@@ -206,7 +120,7 @@ export class Game {
     ctx.fillText('WASD to move, Mouse to aim, Click to shoot', centerX, centerY + 40);
     ctx.fillText('Press 1-8 to upgrade stats', centerX, centerY + 65);
 
-    ctx.fillStyle = this.connection.connected ? '#2ecc71' : '#e74c3c';
-    ctx.fillText(this.connection.connected ? '● Connected' : '○ Connecting...', centerX, centerY + 120);
+    ctx.fillStyle = this.controller.isConnected() ? '#2ecc71' : '#e74c3c';
+    ctx.fillText(this.controller.isConnected() ? '● Connected' : '○ Connecting...', centerX, centerY + 120);
   }
 }

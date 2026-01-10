@@ -1,4 +1,7 @@
-use crate::types::{Id, Radius, Rect, Vec2};
+use crate::types::{
+  Id, Radius,
+  geo::{Rect, Vec2},
+};
 use std::collections::{HashMap, HashSet};
 
 #[derive(PartialEq, Eq, Hash)]
