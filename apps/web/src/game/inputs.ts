@@ -1,17 +1,15 @@
-import type {Canvas, Camera} from '@/game/world';
 import {Vec2} from '@/types';
 
+import type {Canvas} from '@/game/world';
 export class Inputs {
   public keys: Set<string> = new Set();
   public mousePos: Vec2 = Vec2.zero();
   public leftClick = false;
   public rightClick = false;
 
-  constructor() {}
-
-  public setup(canvas: Canvas, camera: Camera, onKey: (e: KeyboardEvent) => void): void {
+  public setup(canvas: Canvas, onKey: (e: KeyboardEvent) => void): void {
     canvas.getElement().addEventListener('mousemove', (e) => {
-      this.mousePos = camera.screenToCanvas(e.clientX, e.clientY);
+      this.mousePos = canvas.camera.screenToCanvas(e.clientX, e.clientY);
     });
     canvas.getElement().addEventListener('mousedown', (e) => {
       if (e.button === 0) this.leftClick = true;

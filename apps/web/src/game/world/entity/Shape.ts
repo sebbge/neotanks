@@ -134,15 +134,15 @@ export class Shape implements ShapeState {
     this.angle += angleDiff * Math.min(1, dt * 15);
   }
 
-  public render(canvas: Canvas, camera: Camera, hitTimer: number | undefined, dt: number) {
+  public render(canvas: Canvas, hitTimer: number | undefined, dt: number) {
     const ctx = canvas.getCtx();
 
     this.healthBar.update(dt, this.health, this.maxHealth);
 
-    const screen = camera.worldToScreen(this.pos);
-    const screenRadius = this.radius * camera.getScale();
-
     this.interpolate(dt);
+
+    const screen = canvas.camera.worldToScreen(this.pos);
+    const screenRadius = this.radius * canvas.camera.getScale();
     ctx.save();
     ctx.translate(screen.x, screen.y);
     ctx.rotate(this.angle);
@@ -171,7 +171,7 @@ export class Shape implements ShapeState {
     }
     ctx.fill();
     ctx.strokeStyle = canvas.darkenColor(this.color);
-    ctx.lineWidth = camera.lineWidth();
+    ctx.lineWidth = canvas.camera.lineWidth();
     ctx.stroke();
 
     ctx.restore();

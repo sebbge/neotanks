@@ -1,9 +1,12 @@
+import {Camera} from './camera';
 export class Canvas {
   private canvas: HTMLCanvasElement;
+  public camera: Camera;
   private ctx: CanvasRenderingContext2D;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
+    this.camera = new Camera(this.canvas);
     this.ctx = canvas.getContext('2d')!;
     this.ctx.lineJoin = 'round';
     this.ctx.lineCap = 'round';
@@ -19,6 +22,13 @@ export class Canvas {
 
   public getDimensions(): {width: number; height: number} {
     return {width: this.canvas.width, height: this.canvas.height};
+  }
+
+  public clear() {
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.globalAlpha = 1;
+    this.ctx.globalCompositeOperation = 'source-over';
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
   public darkenColor(hex: string, amount: number = 0.125): string {
@@ -88,3 +98,4 @@ export class Canvas {
     ctx.fillText(text, x, y);
   }
 }
+export {Camera};

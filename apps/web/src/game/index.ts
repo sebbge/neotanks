@@ -1,53 +1,41 @@
-import {Vec2} from '@/types';
-
-import type {Death} from '@/controller/protocol/input';
+import {LocalPlayer} from '@/game/world/entity';
 
 import {Controller} from '@/controller';
-
-type GameState = 'join' | 'playing';
-
 import {World} from './world';
 import {Inputs} from './inputs';
+export enum GameState {
+  Idle,
+  Playing,
+}
 export class Game {
   private controller: Controller;
   public world: World;
   private inputs: Inputs;
+  public state: GameState = GameState.Idle;
 
-  private lastTime = 0;
-  private running = false;
+  public player: LocalPlayer;
 
-  // ui state
-  public playerId: number = 0;
-  public state: GameState = 'join';
-  private playerName = '';
-  private latency = '';
-  public death: Death | null = null;
+  private lastTick = 0;
 
   constructor(app: HTMLElement) {
     const canvas = document.createElement('canvas');
     canvas.id = 'game';
     app.appendChild(canvas);
 
-    this.world = new World(canvas, {
-      tanks: [], //TODO: render defs cache
-    });
-
     this.controller = new Controller(this, 'ws://localhost:3001/');
-
+    this.world = new World(canvas, {tanks: []}); //TODO: render defs cache
     this.inputs = new Inputs();
-    this.inputs.setup(this.world.render.canvas, this.world.render.camera, (e) => {
+    this.inputs.setup(this.world.render.canvas, (e) => {
       // enter: join
-      if (e.code === 'Enter' && this.state === 'join' && this.controller.isConnected()) {
+      if (e.code === 'Enter' && this.state === GameState.Idle && this.controller.isConnected()) {
         //TODO: name selection
-        this.playerName = 'Tank' + Math.floor(Math.random() * 1000);
-        this.controller.joinGame(this.playerName);
+        this.controller.joinGame('Tank' + Math.floor(Math.random() * 1000));
       }
 
       // enter: respawn
-      if (e.code === 'Enter' && this.death && this.controller.isConnected()) {
-        this.death = null;
-        this.playerName = 'Tank' + Math.floor(Math.random() * 1000);
-        this.controller.joinGame(this.playerName);
+      if (e.code === 'Enter' && this.player.death && this.controller.isConnected()) {
+        this.player.death = null;
+        this.controller.joinGame('Tank' + Math.floor(Math.random() * 1000));
       }
 
       // stats
@@ -56,47 +44,46 @@ export class Game {
         this.controller.upgradeStat(stat);
       }
     });
+    this.player = new LocalPlayer(this.inputs);
   }
 
   public async start(): Promise<void> {
     try {
       await this.controller.connect();
+      this.lastTick = performance.now();
+      this.gameLoop();
     } catch (e) {
       console.warn('could not connect to server');
     }
-
-    this.running = true;
-    this.lastTime = performance.now();
-    this.gameLoop();
   }
 
   public stop(): void {
-    this.running = false;
     this.controller.disconnect();
   }
 
   private gameLoop = (): void => {
-    if (!this.running) return;
+    if (!this.controller.isConnected()) return;
 
     const now = performance.now();
-    const dt = (now - this.lastTime) / 1000;
-    this.lastTime = now;
+    const dt = (now - this.lastTick) / 1000;
+    this.lastTick = now;
 
-    const input = this.world.update.updateLocals(
-      this.world.entities,
-      this.world.render.camera,
-      this.inputs,
-      this.death,
-      this.playerId,
-      dt
-    );
-    if (input) this.controller.sendInput(input);
+    if (this.state === GameState.Playing) {
+      this.world.update.locals(dt);
 
-    this.world.render.canvas
-      .getCtx()
-      .clearRect(0, 0, this.world.render.canvas.getDimensions().width, this.world.render.canvas.getDimensions().height);
-    if (this.state === 'join') this.renderJoinScreen();
-    else this.world.render.render(this.world.entities, this.playerId, this.latency, this.death, dt);
+      this.player.retrieve(this.world.getTank);
+      if (this.player.tank) {
+        const input = this.player.buildInput(this.world.render.canvas);
+        if (input) this.controller.sendInput(input);
+        this.world.spectate(this.player.tank.pos, this.player.tank.fov);
+      } else if (this.player.death) this.world.spectateDeath(this.player.death);
+      else console.error('Invalid state. No player & no death');
+
+      this.world.render.clear();
+      this.world.render.render(this.player, this.controller.latency, dt);
+    } else if (this.state === GameState.Idle) {
+      this.renderJoinScreen();
+    }
 
     requestAnimationFrame(this.gameLoop);
   };

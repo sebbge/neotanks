@@ -1,10 +1,12 @@
 import {Vec2} from '@/types';
 import {Decode, Varint} from '@/controller/protocol/tools';
+import type {Input} from '@/controller/protocol/output';
 
-import type {Canvas, Camera} from '@/game/world';
+import type {Canvas} from '@/game/world';
 
 import {HealthBar} from '.';
 import type {TankDef} from '@/controller/protocol';
+import type {Inputs} from '@/game/inputs';
 
 export interface TankState {
   id: number;
@@ -120,7 +122,7 @@ export class Tank implements TankState {
       this.tAngle = angle;
       this.tRecoils = [...recoils];
       //
-      this.healthBar = new HealthBar(health);
+      this.healthBar = new HealthBar(this.health);
 
       this.endOffset = offset;
       return;
@@ -200,21 +202,20 @@ export class Tank implements TankState {
     this.angle += angleDiff * Math.min(1, dt * 15);
   }
 
-  public render(canvas: Canvas, camera: Camera, def: TankDef, dt: number) {
+  public render(canvas: Canvas, def: TankDef, dt: number) {
     const ctx = canvas.getCtx();
     ctx.fillStyle = '#999999';
     ctx.strokeStyle = '#777777';
-    ctx.lineWidth = camera.lineWidth();
+    ctx.lineWidth = canvas.camera.lineWidth();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
     this.healthBar.update(dt, this.health, this.maxHealth);
 
-    const screen = camera.worldToScreen(this.pos);
-    const screenRadius = this.radius * camera.getScale();
-
-    // interpolate
     this.interpolate(dt);
+
+    const screen = canvas.camera.worldToScreen(this.pos);
+    const screenRadius = this.radius * canvas.camera.getScale();
     ctx.save();
     ctx.translate(screen.x, screen.y);
 
@@ -225,7 +226,7 @@ export class Tank implements TankState {
         if (!c) continue;
         const recoilOffset = (this.recoils[i] ?? 0) * screenRadius * c.retract;
 
-        const polyRadius = c.bbox.radius * camera.getScale();
+        const polyRadius = c.bbox.radius * canvas.camera.getScale();
         const verts = c.bbox.vertices;
 
         ctx.save();
@@ -274,7 +275,7 @@ export class Tank implements TankState {
     ctx.fillStyle = this.color;
     ctx.fill();
     ctx.strokeStyle = canvas.darkenColor(this.color);
-    ctx.lineWidth = camera.lineWidth();
+    ctx.lineWidth = canvas.camera.lineWidth();
     ctx.stroke();
     ctx.restore();
 
@@ -293,5 +294,55 @@ export class Tank implements TankState {
     }
 
     canvas.drawText(ctx, this.name, screen.x, screen.y + screenRadius + 15, 12, 2, {fontWeight: 'normal'});
+  }
+}
+
+import type {Death} from '@/controller/protocol/input';
+export class LocalPlayer {
+  private playerId: number | null = null;
+  public tank: Tank | null | undefined;
+  public death: Death | null = null;
+  constructor(private inputs: Inputs) {}
+
+  public set(playerId: number) {
+    this.playerId = playerId;
+  }
+
+  public setDeath(death: Death) {
+    if (!this.tank) return;
+    if (death.victimId === this.tank.id) {
+      this.death = death;
+      this.playerId = null;
+      this.tank = null;
+    }
+  }
+
+  public retrieve(getTank: (id: number) => Tank | undefined) {
+    if (!this.playerId) return;
+    if (this.tank && this.tank.id === this.playerId) return;
+    this.tank = getTank(this.playerId);
+  }
+
+  public buildInput(canvas: Canvas): Input | null {
+    if (!this.tank) return null;
+
+    let moveX = 0;
+    let moveY = 0;
+    if (this.inputs.keys.has('KeyW') || this.inputs.keys.has('ArrowUp')) moveY -= 1;
+    if (this.inputs.keys.has('KeyS') || this.inputs.keys.has('ArrowDown')) moveY += 1;
+    if (this.inputs.keys.has('KeyA') || this.inputs.keys.has('ArrowLeft')) moveX -= 1;
+    if (this.inputs.keys.has('KeyD') || this.inputs.keys.has('ArrowRight')) moveX += 1;
+
+    const worldPos = canvas.camera.screenToWorld(this.inputs.mousePos.x, this.inputs.mousePos.y);
+    const targetAngle = Math.atan2(worldPos.y - this.tank.pos.y, worldPos.x - this.tank.pos.x);
+
+    this.tank.tAngle = targetAngle;
+
+    return {
+      x: moveX,
+      y: moveY,
+      angle: targetAngle,
+      shooting: this.inputs.leftClick,
+    };
   }
 }

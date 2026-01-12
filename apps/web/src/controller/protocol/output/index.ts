@@ -50,6 +50,7 @@ export class ClientMessage {
     view.setUint8(1, p.stat);
     return buf;
   }
+
   evolve(p: Evolve): ArrayBuffer {
     const buf = new ArrayBuffer(3);
     const view = new DataView(buf);

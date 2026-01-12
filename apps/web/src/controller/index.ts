@@ -1,4 +1,4 @@
-import {Game} from '@/game';
+import {Game, GameState} from '@/game';
 import {MessageType} from './protocol';
 import type {Init, Delta, Death} from './protocol/input';
 import type {Input} from './protocol/output';
@@ -42,34 +42,35 @@ export class Controller {
       case MessageType.Init: {
         const {playerId, worldBounds, defs, world} = payload as Init;
 
-        game.playerId = playerId;
+        game.player.set(playerId);
+        game.player.death = null;
         game.world.setBounds(worldBounds);
         game.world.setDefs(defs);
-        game.world.update.applySnapshot(game.world.entities, world);
-        game.state = 'playing';
-        game.death = null;
+        game.world.update.applySnapshot(world);
+        game.state = GameState.Playing;
         break;
       }
 
       case MessageType.Delta: {
-        if (game.state !== 'playing') break;
-        game.world.update.applyDelta(game.world.entities, payload as Delta);
+        game.world.update.applyDelta(payload as Delta);
+        break;
+      }
+
+      case MessageType.PlayerJoined: {
+        const {id} = payload as {id: number};
+        console.log('Player ' + id + ' joined');
         break;
       }
 
       case MessageType.PlayerLeft: {
         const {id} = payload as {id: number};
-        game.world.entities.tanks.delete(id);
+        console.log('Player ' + id + ' left');
         break;
       }
 
       case MessageType.Death: {
         const death = payload as Death;
-
-        if (death.victimId === game.playerId) {
-          game.death = death;
-          game.playerId = -1;
-        }
+        game.player.setDeath(death);
         break;
       }
     }
@@ -77,33 +78,24 @@ export class Controller {
 
   public async connect() {
     const hasConnected = await this.connection.connect();
-    if (hasConnected) this.startPing();
+    if (hasConnected) {
+      const sendPing = () => {
+        const now = performance.now();
+        const sent = this.connection.send(this.protocol.client.ping());
+        if (sent) this.lastPing = now;
+      };
+
+      sendPing();
+      this.pingInterval = window.setInterval(sendPing, 1000);
+    }
   }
 
   public isConnected(): boolean {
     return this.connection.isConnected();
   }
 
-  private startPing(): void {
-    const sendPing = () => {
-      const now = performance.now();
-      const sent = this.connection.send(this.protocol.client.ping());
-      if (sent) this.lastPing = now;
-    };
-
-    sendPing();
-    this.pingInterval = window.setInterval(sendPing, 1000);
-  }
-
   public disconnect() {
     return this.connection.disconnect();
-  }
-
-  private stopPing(): void {
-    if (this.pingInterval) {
-      clearInterval(this.pingInterval);
-      this.pingInterval = null;
-    }
   }
 
   public joinGame(name: string) {

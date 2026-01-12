@@ -124,7 +124,7 @@ const XP_PER_LEVEL = [
   11418, 11866, 12322, 12783, 13251, 13726, 14206, 14693, 15186,
 ];
 
-import {Tank} from './Tank';
+import {Tank, LocalPlayer} from './Tank';
 import {Bullet} from './Bullet';
 import {Shape} from './Shape';
 
@@ -140,7 +140,7 @@ export class XPBar {
     this.percent = percent;
   }
 
-  public render(dt: number, canvas: Canvas, tank: Tank): void {
+  public render(canvas: Canvas, tank: Tank, dt: number): void {
     const ctx = canvas.getCtx();
     const canvasD = canvas.getDimensions();
     const barWidth = 300;
@@ -226,4 +226,4 @@ export class Entities {
   public deathFX: DeathEffect[] = [];
 }
 
-export {Tank, Bullet, Shape};
+export {Tank, LocalPlayer, Bullet, Shape};

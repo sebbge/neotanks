@@ -117,20 +117,20 @@ export class Bullet implements BulletState {
     this.angle += angleDiff * Math.min(1, dt * 15);
   }
 
-  public render(canvas: Canvas, camera: Camera, dt: number) {
+  public render(canvas: Canvas, dt: number) {
     const ctx = canvas.getCtx();
 
-    const screen = camera.worldToScreen(this.pos);
-    const screenRadius = this.radius * camera.getScale();
-
     this.interpolate(dt);
+
+    const screen = canvas.camera.worldToScreen(this.pos);
+    const screenRadius = this.radius * canvas.camera.getScale();
 
     ctx.beginPath();
     ctx.arc(screen.x, screen.y, screenRadius, 0, Math.PI * 2);
     ctx.fillStyle = this.color;
     ctx.fill();
     ctx.strokeStyle = canvas.darkenColor(this.color);
-    ctx.lineWidth = camera.lineWidth();
+    ctx.lineWidth = canvas.camera.lineWidth();
     ctx.stroke();
   }
 }

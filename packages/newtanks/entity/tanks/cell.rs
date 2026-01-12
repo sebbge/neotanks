@@ -8,7 +8,7 @@ impl TankFactory for Cell {
     mass: 5.0,
     max_health: 100.0,
     damage: 10.0,
-    bbox: RPoly::circle(24.0),
+    bbox: RPoly::circle(16.0),
     initial_fov: TankFov::Nearest.scale(),
     cadence: 0.6,
 
