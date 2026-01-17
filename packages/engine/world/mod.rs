@@ -126,6 +126,9 @@ impl World {
         let e = WorldEvent::Join { id, name, x, y };
         return Some(e);
       }
+      Command::Connect { id } => {
+        return Some(WorldEvent::Connect { id });
+      }
       Command::Del { id } => {
         let tank = self.remove_tank(id)?;
         let name = tank.data.name;
@@ -206,9 +209,13 @@ pub enum Command {
   AddShape {
     shape: Shape,
   },
+  Connect {
+    id: Id,
+  },
 }
 
 pub enum WorldEvent {
+  Connect { id: u32 },
   Join { id: u32, name: String, x: f32, y: f32 },
   Leave { id: u32, name: String },
 }

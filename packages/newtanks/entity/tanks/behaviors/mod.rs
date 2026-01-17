@@ -35,22 +35,20 @@ impl Behavior for BasicDamage {
 pub struct BasicMovement(pub bool);
 impl Behavior for BasicMovement {
   fn on_update(&self, data: &mut TankData, dt: f32) -> behavior::BehaviorAction {
-    let mut speed = Increaseable::new(224.0); // 224.0: base tank speed
-    speed.stat_increase(data.stats.movement_speed, 1.0);
-
-    let mut acc = Increaseable::new(600.0); // 600.0: base tank acceleration
-    acc.stat_increase(data.stats.movement_speed, 1.0);
+    data.max_speed.stat_increase(data.stats.movement_speed, 1.0);
+    // TODO: acceleration upgradable
+    // data.acceleration.stat_increase(data.stats.movement_speed, 1.0);
 
     let friction = 2.0; // 2.0: base tank friction
 
-    data.base.vel += data.i_dir * acc.actual() * dt;
+    data.base.vel += data.i_dir * data.acceleration.actual() * dt;
 
     data.base.vel *= 1.0 / (1.0 + friction * dt);
 
     // max speed
     let vel_len = data.base.vel.length_squared().sqrt();
-    if vel_len > speed.actual() {
-      data.base.vel = data.base.vel / vel_len * speed.actual();
+    if vel_len > data.max_speed.actual() {
+      data.base.vel = data.base.vel / vel_len * data.max_speed.actual();
     }
 
     data.base.pos += data.base.vel * dt;
@@ -62,9 +60,8 @@ impl Behavior for BasicMovement {
 
       let target_reduction = TankFov::Far.multiplier();
 
-      let target_fov = data.base_fov * target_reduction * 1.5;
-
-      data.fov = data.base_fov + ((target_fov - data.base_fov) * progress);
+      let target_fov = data.fov.base() * target_reduction * 1.5;
+      data.fov.set(data.fov.base() + ((target_fov - data.fov.base()) * progress));
     }
     behavior::BehaviorAction::Keep
   }
@@ -85,5 +82,18 @@ impl Behavior for Invincible {
 
   fn can_body_damage(&self, _data: &TankData) -> bool {
     false
+  }
+}
+
+#[derive(Clone)]
+pub struct Upgradable;
+impl Behavior for Upgradable {
+  fn on_gain_xp(&self, data: &mut TankData, _xp: engine::types::Xp) {
+    while data.level < engine::entity::tank::MAX_LEVEL
+      && data.xp >= engine::entity::tank::XP_PER_LEVEL[data.level as usize]
+    {
+      data.level += 1;
+      data.stat_points += 1;
+    }
   }
 }

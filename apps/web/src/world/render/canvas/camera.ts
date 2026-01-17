@@ -32,6 +32,7 @@ export class Camera {
   }
 
   public follow(pos: Vec2, fov: number, smooth: number = 0.1): void {
+    if (smooth <= 0 || smooth > 1) smooth = 1;
     this.pos.x += (pos.x - this.pos.x) * smooth;
     this.pos.y += (pos.y - this.pos.y) * smooth;
 

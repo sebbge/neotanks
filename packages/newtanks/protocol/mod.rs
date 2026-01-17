@@ -20,10 +20,10 @@ enum MessageType {
   Pong = 0x07,
   PlayerJoined = 0x08,
   PlayerLeft = 0x09,
-  Init = 0xA,
   Delta = 0xB,
   Death = 0xC,
   Error = 0xD,
+  Welcome = 0xE,
 }
 impl MessageType {
   fn from_u8(value: u8) -> Option<Self> {
@@ -38,10 +38,10 @@ impl MessageType {
       0x07 => Some(Self::Pong),
       0x08 => Some(Self::PlayerJoined),
       0x09 => Some(Self::PlayerLeft),
-      0xA => Some(Self::Init),
       0xB => Some(Self::Delta),
       0xC => Some(Self::Death),
       0xD => Some(Self::Error),
+      0xE => Some(Self::Welcome),
       _ => None,
     }
   }

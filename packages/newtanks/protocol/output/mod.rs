@@ -13,9 +13,6 @@ use std::io::Write;
 
 mod bitmask;
 
-mod serializer;
-use serializer::Serialize;
-
 static WORLD_DELTA_ENCODE_COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 pub enum ServerMessage<'a> {
@@ -28,14 +25,6 @@ pub enum ServerMessage<'a> {
   },
   PlayerLeft {
     id: Id,
-  },
-  Init {
-    id: Id,
-    bounds: Rect,
-    defs: Vec<TankRenDef>,
-    tanks: Vec<&'a Tank>,
-    bullets: Vec<&'a Bullet>,
-    shapes: Vec<&'a Shape>,
   },
   Delta {
     tanks_updated: Vec<(u8, &'a Tank)>,
@@ -57,12 +46,68 @@ pub enum ServerMessage<'a> {
   Error {
     message: String,
   },
+  Welcome {
+    id: Id,
+    bounds: Rect,
+    defs: Vec<TankRenDef>,
+  },
 }
 impl ServerMessage<'_> {
   pub fn encode(self) -> std::io::Result<Vec<u8>> {
     let mut buf = Vec::new();
 
     match self {
+      ServerMessage::Welcome { id, bounds, defs } => {
+        buf.write_all(&[MessageType::Welcome as u8])?;
+        Varint::write_u32(&mut buf, id);
+
+        let (min, max) = bounds.split();
+        let (min_x, min_y) = min.split();
+        let (max_x, max_y) = max.split();
+        let min_x = Quant::pos_i32(min_x);
+        let min_y = Quant::pos_i32(min_y);
+        let max_x = Quant::pos_i32(max_x);
+        let max_y = Quant::pos_i32(max_y);
+        Varint::write_i32(&mut buf, min_x);
+        Varint::write_i32(&mut buf, min_y);
+        Varint::write_i32(&mut buf, max_x);
+        Varint::write_i32(&mut buf, max_y);
+
+        buf.write_all(&[defs.len().min(255) as u8])?;
+        for def in defs.iter().take(255) {
+          buf.write_all(&def.mid.to_le_bytes())?;
+
+          let to_count = def.to.len().min(255) as u8;
+          buf.write_all(&[to_count])?;
+          for evo in def.to.iter().take(255) {
+            buf.write_all(&evo.mid.to_le_bytes())?;
+            buf.write_all(&(evo.level as u8).to_le_bytes())?;
+          }
+
+          buf.write_all(&def.bbox.radius.to_le_bytes())?;
+          buf.write_all(&def.bbox.sides.unwrap_or_default().to_le_bytes())?;
+
+          buf.write_all(&[def.cannons.len().min(255) as u8])?;
+          for c in def.cannons.iter().take(255) {
+            let (dist_x, dist_y) = c.dist.split();
+            buf.write_all(&dist_x.to_le_bytes())?;
+            buf.write_all(&dist_y.to_le_bytes())?;
+            buf.write_all(&c.angle_offset.to_le_bytes())?;
+            buf.write_all(&c.bbox.radius.to_le_bytes())?;
+            let vert_count: u8 = c.bbox.vertices.len().min(255) as u8;
+            buf.write_all(&[vert_count])?;
+            for v in c.bbox.vertices.iter().take(255) {
+              let (vx, vy) = v.split();
+              buf.write_all(&vx.to_le_bytes())?;
+              buf.write_all(&vy.to_le_bytes())?;
+            }
+
+            buf.write_all(&c.retract.to_le_bytes())?;
+            buf.write_all(&c.bullet_bbox.radius.to_le_bytes())?;
+            buf.write_all(&c.bullet_bbox.sides.unwrap_or_default().to_le_bytes())?;
+          }
+        }
+      }
       ServerMessage::Delta {
         tanks_updated,
         tanks_removed,
@@ -91,19 +136,23 @@ impl ServerMessage<'_> {
             let a = Quant::angle_u16(*t.angle);
             buf.write_all(&a.to_le_bytes())?;
           }
-          if mask & tank::TANK_F_HEALTH != 0 {
-            buf.write_all(&t.health.to_le_bytes())?;
-            buf.write_all(&t.max_health.actual().to_le_bytes())?;
-          }
-          if mask & tank::TANK_F_STATS != 0 {
-            buf.write_all(&t.fov.to_le_bytes())?;
+          if mask & tank::TANK_F_RECOILS != 0 {
             buf.write_all(&[t.cannons().len().min(255) as u8])?;
             for cannon in t.cannons().iter().take(255) {
               buf.write_all(&cannon.recoil.to_le_bytes())?;
             }
+          }
+          if mask & tank::TANK_F_HEALTH != 0 {
+            buf.write_all(&t.health.to_le_bytes())?;
+          }
+          if mask & tank::TANK_F_PROGRESS != 0 {
             buf.write_all(&t.level.to_le_bytes())?;
             Varint::write_u32(&mut buf, t.xp);
             buf.write_all(&[t.stat_points])?;
+          }
+          if mask & tank::TANK_F_PROPS != 0 {
+            buf.write_all(&t.max_health.actual().to_le_bytes())?;
+            buf.write_all(&t.fov.actual().to_le_bytes())?;
           }
           if mask & tank::TANK_F_STATIC != 0 {
             buf.write_all(&t.mid.to_le_bytes())?;
@@ -232,85 +281,6 @@ impl ServerMessage<'_> {
         Varint::write_u32(&mut buf, shapes_removed.len() as u32);
         for id in shapes_removed {
           Varint::write_u32(&mut buf, id);
-        }
-      }
-
-      ServerMessage::Init {
-        id,
-        bounds,
-        defs,
-        tanks,
-        bullets,
-        shapes,
-      } => {
-        buf.write_all(&[MessageType::Init as u8])?;
-        Varint::write_u32(&mut buf, id);
-
-        let (min, max) = bounds.split();
-        let (min_x, min_y) = min.split();
-        let (max_x, max_y) = max.split();
-        let min_x = Quant::pos_i32(min_x);
-        let min_y = Quant::pos_i32(min_y);
-        let max_x = Quant::pos_i32(max_x);
-        let max_y = Quant::pos_i32(max_y);
-        Varint::write_i32(&mut buf, min_x);
-        Varint::write_i32(&mut buf, min_y);
-        Varint::write_i32(&mut buf, max_x);
-        Varint::write_i32(&mut buf, max_y);
-
-        // render defs
-        buf.write_all(&[defs.len().min(255) as u8])?;
-        for def in defs.iter().take(255) {
-          // TankRenDef
-          buf.write_all(&def.mid.to_le_bytes())?;
-
-          // to: Vec<Evolution> (mid: u16, level: u32)
-          let to_count = def.to.len().min(255) as u8;
-          buf.write_all(&[to_count])?;
-          for evo in def.to.iter().take(255) {
-            buf.write_all(&evo.mid.to_le_bytes())?;
-            buf.write_all(&evo.level.to_le_bytes())?;
-          }
-
-          buf.write_all(&def.bbox.radius.to_le_bytes())?;
-          buf.write_all(&def.bbox.sides.unwrap_or_default().to_le_bytes())?;
-
-          buf.write_all(&[def.cannons.len().min(255) as u8])?;
-          for c in def.cannons.iter().take(255) {
-            // CannonRenDef
-            let (dist_x, dist_y) = c.dist.split();
-            buf.write_all(&dist_x.to_le_bytes())?;
-            buf.write_all(&dist_y.to_le_bytes())?;
-            buf.write_all(&c.angle_offset.to_le_bytes())?;
-            buf.write_all(&c.bbox.radius.to_le_bytes())?;
-            let vert_count: u8 = c.bbox.vertices.len().min(255) as u8;
-            buf.write_all(&[vert_count])?;
-            for v in c.bbox.vertices.iter().take(255) {
-              let (vx, vy) = v.split();
-              buf.write_all(&vx.to_le_bytes())?;
-              buf.write_all(&vy.to_le_bytes())?;
-            }
-
-            buf.write_all(&c.retract.to_le_bytes())?;
-            buf.write_all(&c.bullet_bbox.radius.to_le_bytes())?;
-            buf.write_all(&c.bullet_bbox.sides.unwrap_or_default().to_le_bytes())?;
-          }
-        }
-
-        // full snapshot in current fov
-        Varint::write_u32(&mut buf, tanks.len() as u32);
-        for tank in tanks {
-          tank.serialize(&mut buf)?;
-        }
-
-        Varint::write_u32(&mut buf, bullets.len() as u32);
-        for bullet in bullets {
-          bullet.serialize(&mut buf)?;
-        }
-
-        Varint::write_u32(&mut buf, shapes.len() as u32);
-        for shape in shapes {
-          shape.serialize(&mut buf)?;
         }
       }
 

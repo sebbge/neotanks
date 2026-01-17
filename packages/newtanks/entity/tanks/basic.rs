@@ -6,13 +6,21 @@ impl TankFactory for Basic {
   const MODEL: TankModel = TankModel {
     mid: Self::ID,
     mass: 5.0,
-    max_health: 100.0,
-    damage: 10.0,
     bbox: RPoly::circle(24.0),
-    initial_fov: TankFov::Nearest.scale(),
-    cadence: 0.6,
+    fov: TankFov::Nearest.scale(),
 
-    behaviors: &[&behaviors::BasicMovement(false), &behaviors::BasicDamage],
+    max_health: 100.0,
+    regen_speed: 2.0,
+    damage: 10.0,
+    cadence: 0.6,
+    acceleration: 600.0,
+    max_speed: 224.0,
+
+    behaviors: &[
+      &behaviors::BasicMovement(false),
+      &behaviors::BasicDamage,
+      &behaviors::Upgradable,
+    ],
     cannons: &[CannonModel {
       dist: Vec2::new(20.0, 0.0),
       angle_offset: Angle::new(0.0),
@@ -21,13 +29,13 @@ impl TankFactory for Basic {
       secondary: false,
       bullet: &BulletModel {
         id: crate::bullet_id,
-        speed: 325.0, // 325.0: base bullet speed
+        speed: 400.0, // 325.0: base bullet speed
         speed_salt: 1.0,
         health: 1.0, // 1.0: base bullet health
         health_salt: 2.0,
         damage: 5.0, // 5.0: base bullet damage
         damage_salt: 3.0,
-        mass: 1.0,
+        mass: 24.0,
         bbox: RPoly::circle(10.0), // 12.0: base bullet radius (10.0 for basic)
 
         behaviors: &[&behaviors::bullet::Projectile],

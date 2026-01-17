@@ -2,9 +2,11 @@
 pub enum TankUpdate {
   Pos = 0,
   Angle = 1,
-  Health = 2,
-  Stats = 3,
-  Static = 4,
+  Recoils = 2,
+  Health = 3,
+  Progress = 4,
+  Props = 5,
+  Static = 6,
 }
 
 #[repr(u8)]

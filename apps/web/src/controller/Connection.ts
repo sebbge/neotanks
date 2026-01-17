@@ -1,17 +1,15 @@
 type Handler = (data: ArrayBuffer) => void;
 export class Connection {
   private ws: WebSocket | null = null;
-  private url: string;
-  private handle: Handler;
 
   private connected = false;
   private readonly maxAttempts = 5;
   private attempts = 0;
 
-  constructor(url: string, handler: Handler) {
-    this.url = url;
-    this.handle = handler;
-  }
+  constructor(
+    private url: string,
+    private handle: Handler
+  ) {}
 
   public isConnected(): boolean {
     return this.connected;
@@ -57,12 +55,11 @@ export class Connection {
   private reconnect(): void {
     if (this.attempts < this.maxAttempts) {
       this.attempts++;
-      const delay = Math.min(1000 * Math.pow(2, this.attempts), 10000);
-      setTimeout(() => this.connect(), delay);
+      setTimeout(() => this.connect(), 3000);
     }
   }
 
-  public send(data: ArrayBuffer): boolean {
+  public send(data: ArrayBufferLike): boolean {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(data);
       return true;

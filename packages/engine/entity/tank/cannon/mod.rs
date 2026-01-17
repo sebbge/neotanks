@@ -18,7 +18,6 @@ pub struct Cannon {
 }
 impl Cannon {
   const RECOIL_RETURN_SECS: f32 = 0.3; // (s)
-  const RECOIL_IMPULSE: f32 = 25.0;
 
   pub(crate) fn update(&mut self, dt: f32) {
     let recoil_decay_rate = 1.0 / Self::RECOIL_RETURN_SECS;
@@ -65,8 +64,10 @@ impl Cannon {
 
       let bullet = self.barrel.bullet.create(tank_data, world_spawn, dir, shot_angle, self.barrel.vel_inherit_f);
 
-      let bullet_dir = bullet.vel.normalized();
-      tank_data.base.vel -= bullet_dir * Self::RECOIL_IMPULSE;
+      if *tank_data.mass > 0.0 {
+        let ratio = *bullet.mass / *tank_data.mass;
+        tank_data.vel -= bullet.vel * ratio;
+      }
 
       bullets.push(bullet);
     }

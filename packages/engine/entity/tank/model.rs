@@ -14,8 +14,12 @@ pub struct TankModel {
   pub max_health: f32,
   pub damage: f32,
   pub bbox: RPoly,
-  pub initial_fov: f32,
+  pub fov: f32,
   pub cadence: f32,
+
+  pub max_speed: f32,
+  pub acceleration: f32,
+  pub regen_speed: f32,
 
   pub behaviors: &'static [&'static dyn Behavior],
   pub cannons: &'static [CannonModel],
@@ -44,8 +48,10 @@ impl TankModel {
         mid: self.mid,
 
         base_radius: self.bbox.radius,
-        base_fov: self.initial_fov,
-        fov: self.initial_fov,
+        fov: Increaseable::new(self.fov),
+        max_speed: Increaseable::new(self.max_speed),
+        acceleration: Increaseable::new(self.acceleration),
+        regen_speed: Increaseable::new(self.regen_speed),
         xp,
         level,
         stat_points,

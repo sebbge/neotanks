@@ -1,0 +1,199 @@
+import type {Protocol} from '@/controller/Protocol';
+
+import {Deferred, Err} from '@/types/result';
+import {Rect} from '@/types';
+
+import type {Entities} from '@/world/entity';
+
+import {XPBar, StatPanel, Leaderboard, DeathScreen, GameStats} from '@/ui';
+
+import {Canvas} from './canvas';
+import {Player} from '@/player';
+
+export class Renderer {
+  private entities: Entities;
+  public canvas: Canvas;
+
+  private bounds = new Deferred<Rect>(null, Err.Render.NoWorldBounds);
+  public defs = new Deferred<Protocol.Defs>(null, Err.Render.NoRenderRefs);
+  private gridSize: number = 36;
+
+  private xpBar: XPBar;
+  private statPanel: StatPanel;
+  private leaderboard: Leaderboard;
+  private deathScreen: DeathScreen;
+  private gameStats: GameStats;
+
+  public updateDefs(defs: Protocol.Defs) {
+    this.defs.set(defs);
+  }
+  public updateBounds(bounds: Rect) {
+    this.bounds.set(bounds);
+  }
+  constructor(entities: Entities, canvas: HTMLCanvasElement, defs: Protocol.Defs) {
+    this.entities = entities;
+    this.canvas = new Canvas(canvas);
+    this.defs.set(defs);
+    this.xpBar = new XPBar(0);
+    this.statPanel = new StatPanel();
+    this.leaderboard = new Leaderboard();
+    this.deathScreen = new DeathScreen();
+    this.gameStats = new GameStats();
+  }
+
+  public clear() {
+    this.canvas.clear();
+  }
+
+  public grid(): void {
+    const ctx = this.canvas.getCtx();
+    const bounds = this.canvas.camera.getBounds();
+
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.1)';
+    ctx.lineWidth = 1;
+
+    const startX = Math.floor(bounds.left / this.gridSize) * this.gridSize;
+    const startY = Math.floor(bounds.top / this.gridSize) * this.gridSize;
+
+    let canvasD = this.canvas.getDimensions();
+
+    for (let x = startX; x <= bounds.right; x += this.gridSize) {
+      const screen = this.canvas.camera.worldToScreen({x, y: 0});
+      ctx.beginPath();
+      ctx.moveTo(screen.x, 0);
+      ctx.lineTo(screen.x, canvasD.height);
+      ctx.stroke();
+    }
+
+    for (let y = startY; y <= bounds.bottom; y += this.gridSize) {
+      const screen = this.canvas.camera.worldToScreen({x: 0, y});
+      ctx.beginPath();
+      ctx.moveTo(0, screen.y);
+      ctx.lineTo(canvasD.width, screen.y);
+      ctx.stroke();
+    }
+  }
+
+  public worldBounds() {
+    const bounds = this.bounds.get();
+
+    const ctx = this.canvas.getCtx();
+    const topLeft = this.canvas.camera.worldToScreen(bounds.min);
+    const bottomRight = this.canvas.camera.worldToScreen(bounds.max);
+
+    const canvasD = this.canvas.getDimensions();
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.fillRect(0, 0, canvasD.width, Math.max(0, topLeft.y));
+    ctx.fillRect(0, bottomRight.y, canvasD.width, canvasD.height - bottomRight.y);
+    ctx.fillRect(0, topLeft.y, Math.max(0, topLeft.x), bottomRight.y - topLeft.y);
+    ctx.fillRect(bottomRight.x, topLeft.y, canvasD.width - bottomRight.x, bottomRight.y - topLeft.y);
+  }
+
+  // entities
+  public entity(dt: number): void {
+    for (const shape of this.entities.shapes.values()) {
+      const hitTimer = this.entities.shapeHitTimers.get(shape.id);
+      shape.render(this.canvas, hitTimer, dt);
+    }
+    for (const bullet of this.entities.bullets.values()) {
+      bullet.render(this.canvas, dt);
+    }
+    for (const tank of this.entities.tanks.values()) {
+      const tankDef = this.defs.get().tanks.find((d) => d.mId === tank.kindId);
+      if (tankDef) tank.render(this.canvas, tankDef, dt);
+      else console.warn('No tank def');
+    }
+  }
+
+  public deathEffects(): void {
+    const ctx = this.canvas.getCtx();
+
+    for (const effect of this.entities.deathFX) {
+      const screen = this.canvas.camera.worldToScreen(effect.pos);
+      const screenRadius = effect.radius * this.canvas.camera.getScale() * effect.scale;
+      const progress = effect.maxLifetime > 0 ? Math.max(0, Math.min(1, effect.lifetime / effect.maxLifetime)) : 1;
+
+      ctx.save();
+      ctx.globalAlpha = effect.alpha;
+      ctx.translate(screen.x, screen.y);
+
+      if (effect.type === 'bullet') {
+        const drift = screenRadius * 3 * progress;
+        ctx.translate(Math.cos(effect.angle) * drift, Math.sin(effect.angle) * drift);
+        ctx.beginPath();
+        ctx.arc(0, 0, screenRadius, 0, Math.PI * 2);
+        ctx.fillStyle = effect.color;
+        ctx.fill();
+      } else if (effect.type === 'shape') {
+        ctx.rotate(effect.angle);
+        ctx.beginPath();
+
+        const sides = effect.sides || 3;
+        if (sides === 4) {
+          const half = screenRadius * 0.8;
+          ctx.rect(-half, -half, half * 2, half * 2);
+        } else {
+          for (let i = 0; i < sides; i++) {
+            const angle = (i * 2 * Math.PI) / sides - Math.PI / 2;
+            const x = Math.cos(angle) * screenRadius;
+            const y = Math.sin(angle) * screenRadius;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+        }
+
+        ctx.fillStyle = effect.color;
+        ctx.fill();
+        ctx.strokeStyle = this.canvas.darkenColor(effect.color);
+        ctx.lineWidth = this.canvas.camera.lineWidth();
+        ctx.stroke();
+      } else if (effect.type === 'tank') {
+        ctx.beginPath();
+        ctx.arc(0, 0, screenRadius, 0, Math.PI * 2);
+        ctx.fillStyle = effect.color;
+        ctx.fill();
+        ctx.strokeStyle = this.canvas.darkenColor(effect.color);
+        ctx.lineWidth = this.canvas.camera.lineWidth();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  public render(player: Player, latency: number, avgPacketSize: number, dt: number): void {
+    this.clear();
+    const ctx = this.canvas.getCtx();
+    const canvasD = this.canvas.getDimensions();
+    ctx.fillStyle = '#CDCDCD';
+    ctx.fillRect(0, 0, canvasD.width, canvasD.height);
+
+    this.grid();
+    this.worldBounds();
+    this.entity(dt);
+    this.deathEffects();
+
+    if (player.tank) {
+      this.xpBar.render(this.canvas, player.tank, dt);
+      if (player.tank.statPoints > 0) this.statPanel.render(this.canvas, player.tank);
+    } else if (player.death) {
+      let killer = this.entities.tanks.get(player.death.killerId);
+      this.deathScreen.render(this.canvas, player.death);
+      return;
+    } else return;
+
+    const counts = {
+      tanks: this.entities.tanks.size,
+      bullets: this.entities.bullets.size,
+      shapes: this.entities.shapes.size,
+    };
+    const fps = dt > 0 ? 1 / dt : 0;
+    this.gameStats.render(this.canvas, latency, counts, avgPacketSize, fps, player);
+    this.leaderboard.render(this.canvas, Array.from(this.entities.tanks.values()), player.tank?.id || -1);
+  }
+}
+
+export type {Canvas};
+export type {Camera} from './canvas';

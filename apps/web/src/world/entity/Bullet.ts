@@ -1,7 +1,6 @@
-import {Vec2} from '@/types';
-import {Decode, Varint} from '@/controller/protocol/tools';
+import type {Canvas} from '@/world';
 
-import type {Canvas, Camera} from '@/game/world';
+import {Vec2} from '@/types';
 
 interface BulletState {
   id: number;
@@ -24,56 +23,7 @@ export class Bullet implements BulletState {
   tPos: Vec2;
   tAngle: number;
 
-  readonly endOffset: number;
-  constructor(arg: DataView | BulletState, start_offset?: number) {
-    if (arg instanceof DataView) {
-      const view = arg;
-      let offset = start_offset ?? 0;
-
-      const idRes = Varint.readU32(view, offset);
-      const id = idRes.value;
-      offset = idRes.offset;
-
-      const xRes = Decode.posVi(view, offset);
-      const x = xRes.value;
-      offset = xRes.offset;
-      const yRes = Decode.posVi(view, offset);
-      const y = yRes.value;
-      offset = yRes.offset;
-
-      const angleRes = Decode.angleU16(view, offset);
-      const angle = angleRes.value;
-      offset = angleRes.offset;
-
-      const colorRes = Decode.colorU32(view, offset);
-      const color = colorRes.value;
-      offset = colorRes.offset;
-
-      const radius = view.getFloat32(offset, true);
-      offset += 4;
-      const sides = view.getUint8(offset);
-      offset += 1;
-      const ownerRes = Varint.readU32(view, offset);
-      const ownerId = ownerRes.value;
-      offset = ownerRes.offset;
-      //
-
-      this.id = id;
-      this.ownerId = ownerId;
-      this.pos = new Vec2(x, y);
-      this.radius = radius;
-      this.color = color;
-      this.angle = angle;
-      this.sides = sides;
-      //
-      this.tPos = new Vec2(x, y);
-      this.tAngle = angle;
-
-      this.endOffset = offset;
-      return;
-    }
-
-    const data = arg;
+  constructor(data: BulletState) {
     this.id = data.id;
     this.ownerId = data.ownerId;
     this.pos = new Vec2(data.pos.x, data.pos.y);
@@ -84,8 +34,6 @@ export class Bullet implements BulletState {
     //
     this.tPos = new Vec2(data.pos.x, data.pos.y);
     this.tAngle = data.angle;
-
-    this.endOffset = 0;
   }
 
   public update(fresh: Bullet) {
@@ -107,20 +55,23 @@ export class Bullet implements BulletState {
     if (fresh.ownerId !== undefined) this.ownerId = fresh.ownerId;
   }
 
-  private interpolate(dt: number) {
-    this.pos.x += (this.tPos.x - this.pos.x) * Math.min(1, dt * 15);
-    this.pos.y += (this.tPos.y - this.pos.y) * Math.min(1, dt * 15);
+  private interpolate(dt: number, strength: number, angleStrength: number) {
+    const factor = Math.min(1, dt * strength);
+    const angleFactor = Math.min(1, dt * angleStrength);
+
+    this.pos.x += (this.tPos.x - this.pos.x) * factor;
+    this.pos.y += (this.tPos.y - this.pos.y) * factor;
 
     let angleDiff = this.tAngle - this.angle;
     while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-    this.angle += angleDiff * Math.min(1, dt * 15);
+    this.angle += angleDiff * angleFactor;
   }
 
   public render(canvas: Canvas, dt: number) {
     const ctx = canvas.getCtx();
 
-    this.interpolate(dt);
+    this.interpolate(dt, 9, 5);
 
     const screen = canvas.camera.worldToScreen(this.pos);
     const screenRadius = this.radius * canvas.camera.getScale();

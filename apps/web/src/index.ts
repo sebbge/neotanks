@@ -1,0 +1,139 @@
+import type {Protocol} from '@/controller/Protocol';
+
+import {Controller} from '@/controller';
+import {World} from './world';
+import {Player} from './player';
+import {UI} from './ui';
+
+export class Game {
+  private state: Game.State = Game.State.Ready;
+
+  private controller: Controller;
+  private world: World;
+  private player: Player;
+  private ui: UI;
+
+  constructor(app: HTMLElement) {
+    const canvas = document.createElement('canvas');
+    app.appendChild(canvas);
+
+    this.controller = new Controller(this, 'ws://localhost:3001/');
+    this.world = new World(canvas, {tanks: []}); //TODO: render defs cache
+    this.player = new Player();
+    this.player.inputs.setup(this.world.render.canvas, (e) => {
+      if (
+        e.code === 'Enter' &&
+        this.state === Game.State.Playing &&
+        this.player.death &&
+        this.controller.isConnected()
+      ) {
+        this.player.death = null;
+        this.controller.joinGame(this.ui.getName());
+      }
+
+      // stats
+      if (e.key >= '1' && e.key <= '8') {
+        const stat = parseInt(e.key) - 1;
+        this.controller.upgradeStat(stat);
+      }
+    });
+
+    this.ui = new UI(this.controller, this.player.inputs, this.controller.joinGame.bind(this.controller));
+  }
+
+  private lastTick = 0;
+  public async start(): Promise<void> {
+    try {
+      await this.controller.connect();
+    } catch (e) {
+      console.warn('could not connect to server');
+    }
+    this.lastTick = performance.now();
+    try {
+      this.gameLoop();
+    } catch (e) {
+      console.error(e);
+    }
+
+    window.addEventListener('beforeunload', () => this.controller.disconnect());
+  }
+
+  // onPacket
+  public p_welcome(payload: Protocol.Packet.Input.Welcome) {
+    this.player.set(payload.playerId);
+    this.world.setBounds(payload.worldBounds);
+    this.world.setDefs(payload.defs);
+  }
+
+  public p_delta(payload: Protocol.Packet.Input.Delta) {
+    this.world.update.applyDelta(payload);
+  }
+
+  public p_playerJoined(payload: Protocol.Packet.Input.PlayerJoined) {
+    console.log('Player ' + payload.id + ' joined');
+    if (payload.id === this.player.id) {
+      this.player.death = null;
+      this.state = Game.State.Playing;
+    }
+  }
+
+  public p_playerLeft(payload: Protocol.Packet.Input.PlayerLeft) {
+    console.log('Player ' + payload.id + ' left');
+  }
+
+  public p_death(payload: Protocol.Packet.Input.Death) {
+    this.player.setDeath(payload);
+  }
+
+  //
+
+  private gameLoop = (): void => {
+    requestAnimationFrame(this.gameLoop);
+
+    const now = performance.now();
+    const dt = (now - this.lastTick) / 1000;
+    this.lastTick = now;
+
+    this.ui.updateStatus(this.controller.isConnected());
+    if (!this.controller.isConnected()) {
+      if (this.state === Game.State.Playing) {
+        this.world.clear();
+        console.error('connection lost');
+        this.state = Game.State.Ready;
+        this.ui.setVisible(true);
+      }
+      return;
+    }
+
+    if (this.state === Game.State.Playing) {
+      this.ui.setVisible(false);
+
+      this.world.update.locals(dt);
+
+      this.player.retrieve(this.world.getTank);
+      if (this.player.tank) {
+        const input = this.player.buildInput(this.world.render.canvas);
+        if (input) this.controller.input(input);
+        this.world.spectate(this.player.tank.pos, this.player.tank.fov);
+      } else if (this.player.death) this.world.spectateDeath(this.player.death);
+      else console.error(' No player & no death');
+
+      this.world.render.render(this.player, this.controller.latency, this.controller.avgPacketSize, dt);
+
+      if (this.player.tank)
+        this.ui.renderEvolution(this.world.render.canvas, this.player.tank, this.world.render.defs.get(), dt);
+    } else if (this.state === Game.State.Ready) {
+      this.ui.setVisible(true);
+
+      this.world.spectate({x: 0, y: 0}, 1.0, 1);
+      this.world.render.render(this.player, 0, 0, dt);
+    }
+  };
+}
+export namespace Game {
+  export enum State {
+    NotReady,
+    Ready,
+    Playing,
+  }
+}

@@ -18,9 +18,9 @@ impl EvolveTree {
       .evolves_to
       .iter()
       .filter_map(|&mid| {
-        self.node(mid).map(|target| Evolution {
+        self.node(mid).map(|_target| Evolution {
           mid,
-          level: target.required_level,
+          level: node.required_level,
         })
       })
       .collect();
@@ -57,12 +57,13 @@ impl EvolveTree {
       return None;
     }
 
-    let node = self.node(to)?;
-    if (prev.level as u32) < node.required_level {
+    let source = self.node(from)?;
+    if (prev.level as u32) < source.required_level {
       return None;
     }
 
-    Some((node.spawn_from)(prev))
+    let target = self.node(to)?;
+    Some((target.spawn_from)(prev))
   }
 }
 

@@ -1,5 +1,5 @@
 import type {Vec2} from '@/types';
-import type {Canvas} from '@/game/world';
+import type {Canvas} from '@/world';
 
 export interface DeathEffect {
   pos: Vec2;
@@ -36,7 +36,6 @@ export class HealthBar {
 
     if (healthPercent < displayedPercent && this.phase === 'normal') this.phase = 'damage';
 
-    // health bar animation
     const smooth = 1 - Math.exp(-dt * 8);
 
     if (this.phase === 'damage') {
@@ -68,7 +67,6 @@ export class HealthBar {
     canvas.roundRect(ctx, left - 1, y - 1, width + 2, height + 2, radius + 1);
     ctx.clip();
 
-    // bg
     ctx.fillStyle = '#555';
     ctx.fillRect(left - 2, y - 2, width + 4, height + 4);
 
@@ -77,11 +75,9 @@ export class HealthBar {
       ctx.fillRect(left + width * clampedActual, y, width * (clampedDisplayed - clampedActual), height);
     }
 
-    // fill
     ctx.fillStyle = this.color;
     ctx.fillRect(left, y, width * clampedActual, height);
 
-    // flash
     const flash = this.healTimer > 0 ? Math.max(0, 1 - this.healTimer / 0.4) : 0;
     if (flash > 0) {
       const progress = Math.max(0, Math.min(1, flash));
@@ -107,7 +103,6 @@ export class HealthBar {
 
     ctx.restore();
 
-    // border
     ctx.strokeStyle = '#333';
     ctx.lineWidth = 1;
     canvas.roundRect(ctx, left, y, width, height, radius);
@@ -115,106 +110,9 @@ export class HealthBar {
   }
 }
 
-//- XP
-
-// must be aligned with server XP_PER_LEVEL
-const XP_PER_LEVEL = [
-  0, 30, 91, 174, 276, 394, 527, 675, 836, 1009, 1194, 1391, 1599, 1817, 2046, 2285, 2533, 2792, 3059, 3335, 3621, 3914,
-  4217, 4528, 4847, 5174, 5509, 5852, 6203, 6561, 6927, 7300, 7680, 8068, 8462, 8864, 9273, 9688, 10111, 10540, 10975,
-  11418, 11866, 12322, 12783, 13251, 13726, 14206, 14693, 15186,
-];
-
-import {Tank, LocalPlayer} from './Tank';
+import {Tank} from './Tank';
 import {Bullet} from './Bullet';
 import {Shape} from './Shape';
-
-type XPBarPhase = 'normal' | 'fill' | 'reset' | 'progress';
-export class XPBar {
-  public phase: XPBarPhase;
-  public level: number;
-  public percent: number;
-
-  constructor(percent: number) {
-    this.phase = 'normal';
-    this.level = 1;
-    this.percent = percent;
-  }
-
-  public render(canvas: Canvas, tank: Tank, dt: number): void {
-    const ctx = canvas.getCtx();
-    const canvasD = canvas.getDimensions();
-    const barWidth = 300;
-    const barHeight = 20;
-    const radius = 10;
-
-    const x = (canvasD.width - barWidth) / 2;
-    const y = canvasD.height - 50;
-
-    const xpCurrentLevel = XP_PER_LEVEL[tank.level - 1] ?? 0;
-    const xpNextLevel = XP_PER_LEVEL[tank.level] ?? xpCurrentLevel;
-
-    const rawProgress = (tank.xp - xpCurrentLevel) / (xpNextLevel - xpCurrentLevel);
-
-    const targetPercent = Math.max(0, Math.min(1, rawProgress));
-
-    if (tank.level !== this.level && this.phase === 'normal') {
-      this.phase = 'fill';
-    }
-
-    const speed = 3 * dt;
-    const smooth = 1 - Math.exp(-dt * 4);
-
-    switch (this.phase) {
-      case 'normal':
-        this.percent += (targetPercent - this.percent) * smooth;
-        break;
-
-      case 'fill':
-        this.percent += speed;
-        if (this.percent >= 1) {
-          this.percent = 1;
-          this.level = tank.level;
-          this.phase = 'reset';
-        }
-        break;
-
-      case 'reset':
-        this.percent -= speed;
-        if (this.percent <= 0) {
-          this.percent = 0;
-          this.phase = 'progress';
-        }
-        break;
-
-      case 'progress':
-        this.percent += (targetPercent - this.percent) * smooth;
-        if (Math.abs(this.percent - targetPercent) < 0.01) {
-          this.phase = 'normal';
-        }
-        break;
-    }
-
-    // render
-
-    // bg
-    ctx.fillStyle = '#444';
-    canvas.roundRect(ctx, x, y, barWidth, barHeight, radius);
-    ctx.fill();
-
-    // xp bar
-    if (this.percent > 0) {
-      ctx.fillStyle = '#FFD700';
-      canvas.roundRect(ctx, x, y, barWidth * this.percent, barHeight, radius);
-      ctx.fill();
-    }
-    ctx.strokeStyle = '#222';
-    ctx.lineWidth = 2;
-    canvas.roundRect(ctx, x, y, barWidth, barHeight, radius);
-    ctx.stroke();
-
-    canvas.drawText(ctx, `Level ${this.level}`, canvasD.width / 2, y + barHeight / 2, 14, 3);
-  }
-}
 
 import type {MapN} from '@/types';
 export class Entities {
@@ -224,6 +122,14 @@ export class Entities {
   public shapes: MapN<Shape> = new Map();
   public shapeHitTimers: MapN<number> = new Map();
   public deathFX: DeathEffect[] = [];
+
+  public clear() {
+    this.tanks.clear();
+    this.tankHealTimers.clear();
+    this.bullets.clear();
+    this.shapes.clear;
+    this.shapeHitTimers.clear();
+  }
 }
 
-export {Tank, LocalPlayer, Bullet, Shape};
+export {Tank, Bullet, Shape};

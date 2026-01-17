@@ -8,8 +8,9 @@ use engine::{
 
 use tanks::*;
 pub static EVOLVE_TREE: EvolveTree = EvolveTree(tanks! {
-  Cell  => { level: 0,  to: [Basic] },
+  Cell  => { level: 2,  to: [Basic, Square, ArenaCloser] },
   Basic => { level: 16, to: [Twin] },
-  Twin => { level: 22, to: [ArenaCloser] },
-  ArenaCloser => { level: 23, to: [] },
+  Twin => { level: 24, to: [ArenaCloser] },
+  ArenaCloser => { level: 50, to: [] },
+  Square => { level: 50, to: [] },
 });

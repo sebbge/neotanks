@@ -88,7 +88,7 @@ impl Delta {
     let base_width = 2500.0;
     let base_height = 1500.0;
     let scale = if let Some(tank) = entities.tanks.get(&player_id) {
-      tank.fov
+      tank.fov.actual()
     } else {
       1.0
     };
@@ -148,7 +148,7 @@ impl Delta {
         angle: t.angle,
         health: t.health,
         max_health: t.max_health.actual(),
-        fov: t.fov,
+        fov: t.fov.actual(),
         recoils,
         level: t.level,
         xp: t.xp,
@@ -165,8 +165,10 @@ impl Delta {
         None => {
           set_bit(&mut set, TankUpdate::Pos as u8);
           set_bit(&mut set, TankUpdate::Angle as u8);
+          set_bit(&mut set, TankUpdate::Recoils as u8);
           set_bit(&mut set, TankUpdate::Health as u8);
-          set_bit(&mut set, TankUpdate::Stats as u8);
+          set_bit(&mut set, TankUpdate::Progress as u8);
+          set_bit(&mut set, TankUpdate::Props as u8);
           set_bit(&mut set, TankUpdate::Static as u8);
         }
         Some(prev) => {
@@ -178,20 +180,23 @@ impl Delta {
             set_bit(&mut set, TankUpdate::Angle as u8);
           }
 
-          if approx_changed(cur.health, prev.health) || approx_changed(cur.max_health, prev.max_health) {
-            set_bit(&mut set, TankUpdate::Health as u8);
-          }
-
           let recoils_changed = cur.recoils.len() != prev.recoils.len()
             || cur.recoils.iter().zip(&prev.recoils).any(|(a, b)| approx_changed(*a, *b));
 
-          if approx_changed(cur.fov, prev.fov)
-            || recoils_changed
-            || cur.level != prev.level
-            || cur.xp != prev.xp
-            || cur.stat_points != prev.stat_points
-          {
-            set_bit(&mut set, TankUpdate::Stats as u8);
+          if recoils_changed {
+            set_bit(&mut set, TankUpdate::Recoils as u8);
+          }
+
+          if approx_changed(cur.health, prev.health) {
+            set_bit(&mut set, TankUpdate::Health as u8);
+          }
+
+          if cur.level != prev.level || cur.xp != prev.xp || cur.stat_points != prev.stat_points {
+            set_bit(&mut set, TankUpdate::Progress as u8);
+          }
+
+          if approx_changed(cur.max_health, prev.max_health) || approx_changed(cur.fov, prev.fov) {
+            set_bit(&mut set, TankUpdate::Props as u8);
           }
 
           if cur.model != prev.model
@@ -321,7 +326,8 @@ impl Delta {
           if approx_changed(cur.x, prev.x) || approx_changed(cur.y, prev.y) {
             set_bit(&mut set, ShapeUpdate::Pos as u8);
           }
-          if approx_changed(*cur.angle, *prev.angle) {
+          // slow shape rotation -> detect smaller changes
+          if (*cur.angle - *prev.angle).abs() > 0.0001 {
             set_bit(&mut set, ShapeUpdate::Angle as u8);
           }
           if approx_changed(cur.health, prev.health) || approx_changed(cur.max_health, prev.max_health) {

@@ -11,8 +11,11 @@ pub struct TankData {
   pub mid: ModelId,
 
   pub base_radius: Radius,
-  pub base_fov: f32,
-  pub fov: f32,
+  pub fov: Increaseable<f32>,
+
+  pub max_speed: Increaseable<f32>,
+  pub acceleration: Increaseable<f32>,
+  pub regen_speed: Increaseable<f32>,
 
   pub xp: Xp,
   pub level: u8,
@@ -37,14 +40,8 @@ pub struct TankData {
   pub t_damage: f32,
 }
 impl TankData {
-  pub(crate) fn xp(&mut self, xp: Xp) {
+  pub(crate) fn add_xp(&mut self, xp: Xp) {
     self.xp += xp;
-
-    // level up
-    while self.level < MAX_LEVEL && self.xp >= XP_PER_LEVEL[self.level as usize] {
-      self.level += 1;
-      self.stat_points += 1;
-    }
   }
 
   pub(crate) fn apply_damage_cooldown(&mut self) {
@@ -107,6 +104,8 @@ pub trait Behavior: Send + Sync {
   fn on_damage(&self, _base: &mut TankData, _damage: f32) -> WasKilled {
     false
   }
+
+  fn on_gain_xp(&self, _base: &mut TankData, _xp: Xp) {}
 
   fn can_body_damage(&self, data: &TankData) -> bool {
     data.t_damage <= 0.0

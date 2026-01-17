@@ -41,14 +41,6 @@ impl ClientRegistry {
     }
   }
 
-  pub(super) async fn broadcast_except(&self, except_id: Id, msg: Vec<u8>) {
-    for (id, tx) in self.conns.read().await.iter() {
-      if *id != except_id {
-        let _ = tx.send(msg.to_vec());
-      }
-    }
-  }
-
   pub(super) async fn send_to(&self, id: Id, msg: Vec<u8>) {
     if let Some(tx) = self.conns.read().await.get(&id) {
       let _ = tx.send(msg.to_vec());

@@ -2,8 +2,8 @@ use super::base;
 use crate::types::geo::{Angle, Radians, Rect, Vec2};
 
 mod data;
-pub use data::{Behavior, TankData};
-use data::{MAX_LEVEL, TankStats, XP_PER_LEVEL};
+use data::TankStats;
+pub use data::{Behavior, MAX_LEVEL, TankData, XP_PER_LEVEL};
 mod model;
 pub use model::{Evolution, TankFactory, TankModel, TankRenDef};
 
@@ -27,17 +27,16 @@ impl Tank {
     self.data.base.damage.stat_increase(self.stats.body_damage, 1.5);
     self.data.base.max_health.stat_increase(self.stats.max_health, 2.0);
 
-    //todo: customizable
-    let mut health_regen = base::Increaseable::new(2.0); // 2.0: base health regen factor
-    health_regen.stat_increase(self.data.stats.health_regen, 2.0);
+    self.data.regen_speed.stat_increase(self.data.stats.health_regen, 2.0);
+
     if self.data.base.health < self.data.base.max_health.actual() && self.data.t_regen <= 0.0 {
       self.data.base.health =
-        (self.data.base.health + health_regen.actual() * dt).min(self.data.base.max_health.actual());
+        (self.data.base.health + self.data.regen_speed.actual() * dt).min(self.data.base.max_health.actual());
     }
 
     self.behaviors.retain(|b| b.on_update(&mut self.data, dt).keep());
 
-    self.data.base.pos = bounds.clamp_circle(self.data.base.pos, self.data.base.bbox.radius);
+    self.data.base.pos = bounds.clamp_circle(self.data.base.pos, self.data.base.bbox.radius + 1.0);
     self.data.base.angle = self.data.i_angle;
 
     for c in &mut self.cannons {
@@ -99,6 +98,13 @@ impl Tank {
   pub(crate) fn can_damage(&self) -> bool {
     let data = &self.data;
     self.behaviors.iter().any(|b| b.can_body_damage(data))
+  }
+
+  pub fn xp(&mut self, amount: crate::types::Xp) {
+    self.data.add_xp(amount);
+    for b in &self.behaviors {
+      b.on_gain_xp(&mut self.data, amount);
+    }
   }
 
   #[inline]

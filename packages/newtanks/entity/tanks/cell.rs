@@ -6,13 +6,21 @@ impl TankFactory for Cell {
   const MODEL: TankModel = TankModel {
     mid: Self::ID,
     mass: 5.0,
-    max_health: 100.0,
-    damage: 10.0,
     bbox: RPoly::circle(16.0),
-    initial_fov: TankFov::Nearest.scale(),
-    cadence: 0.6,
+    fov: TankFov::Nearest.scale(),
 
-    behaviors: &[&behaviors::BasicMovement(false), &behaviors::BasicDamage],
+    max_health: 100.0,
+    regen_speed: 2.0,
+    damage: 10.0,
+    cadence: 0.6,
+    acceleration: 600.0,
+    max_speed: 224.0,
+
+    behaviors: &[
+      &behaviors::BasicMovement(false),
+      &behaviors::BasicDamage,
+      &behaviors::Upgradable,
+    ],
     cannons: &[],
   };
 

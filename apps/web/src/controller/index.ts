@@ -1,14 +1,12 @@
-import {Game, GameState} from '@/game';
-import {MessageType} from './protocol';
-import type {Init, Delta, Death} from './protocol/input';
-import type {Input} from './protocol/output';
+import type {Game} from '@/index';
 
-import {Connection} from './connection';
-import {Protocol} from './protocol';
+import {Protocol} from './Protocol';
+import {Connection} from './Connection';
 export class Controller {
   private connection: Connection;
   private protocol: Protocol;
   public latency = 0;
+  public avgPacketSize = 0;
 
   private pingInterval: number | null = null;
   private lastPing: number | null = null;
@@ -26,62 +24,42 @@ export class Controller {
   }
 
   private onPacket(game: Game, data: ArrayBuffer): void {
-    const decoded = this.protocol.server.decode(data);
+    if (this.avgPacketSize === 0) this.avgPacketSize = data.byteLength;
+    else this.avgPacketSize = this.avgPacketSize * 0.9 + data.byteLength * 0.1;
+
+    const decoded = this.protocol.in.decode(data);
     if (!decoded) return;
     const {type, payload} = decoded;
 
     switch (type) {
-      case MessageType.Pong: {
+      case Protocol.Packet.Input.Opcode.Pong: {
         if (this.lastPing != null) {
           this.latency = performance.now() - this.lastPing;
           this.lastPing = null;
         }
         break;
       }
-
-      case MessageType.Init: {
-        const {playerId, worldBounds, defs, world} = payload as Init;
-
-        game.player.set(playerId);
-        game.player.death = null;
-        game.world.setBounds(worldBounds);
-        game.world.setDefs(defs);
-        game.world.update.applySnapshot(world);
-        game.state = GameState.Playing;
-        break;
-      }
-
-      case MessageType.Delta: {
-        game.world.update.applyDelta(payload as Delta);
-        break;
-      }
-
-      case MessageType.PlayerJoined: {
-        const {id} = payload as {id: number};
-        console.log('Player ' + id + ' joined');
-        break;
-      }
-
-      case MessageType.PlayerLeft: {
-        const {id} = payload as {id: number};
-        console.log('Player ' + id + ' left');
-        break;
-      }
-
-      case MessageType.Death: {
-        const death = payload as Death;
-        game.player.setDeath(death);
-        break;
-      }
+      case Protocol.Packet.Input.Opcode.Welcome:
+        return game.p_welcome(payload as Protocol.Packet.Input.Welcome);
+      case Protocol.Packet.Input.Opcode.Delta:
+        return game.p_delta(payload as Protocol.Packet.Input.Delta);
+      case Protocol.Packet.Input.Opcode.PlayerJoined:
+        return game.p_playerJoined(payload as Protocol.Packet.Input.PlayerJoined);
+      case Protocol.Packet.Input.Opcode.PlayerLeft:
+        return game.p_playerLeft(payload as Protocol.Packet.Input.PlayerLeft);
+      case Protocol.Packet.Input.Opcode.Death:
+        return game.p_death(payload as Protocol.Packet.Input.Death);
     }
   }
 
   public async connect() {
+    if (this.pingInterval) clearInterval(this.pingInterval);
+
     const hasConnected = await this.connection.connect();
     if (hasConnected) {
       const sendPing = () => {
         const now = performance.now();
-        const sent = this.connection.send(this.protocol.client.ping());
+        const sent = this.connection.send(this.protocol.out.ping());
         if (sent) this.lastPing = now;
       };
 
@@ -95,20 +73,27 @@ export class Controller {
   }
 
   public disconnect() {
+    if (this.pingInterval) {
+      clearInterval(this.pingInterval);
+      this.pingInterval = null;
+    }
     return this.connection.disconnect();
   }
 
   public joinGame(name: string) {
-    this.connection.send(this.protocol.client.join({name}));
+    this.connection.send(this.protocol.out.join({name}));
   }
 
   public upgradeStat(stat: number) {
-    this.connection.send(this.protocol.client.upgrade({stat}));
+    this.connection.send(this.protocol.out.upgrade({stat}));
   }
 
-  // input
-  public sendInput(input: Input) {
-    const buf = this.protocol.client.input(input);
+  public evolve(mid: number) {
+    this.connection.send(this.protocol.out.evolve({mid: mid}));
+  }
+
+  public input(input: Protocol.Packet.Output.Input) {
+    const buf = this.protocol.out.input(input);
     const bytes = new Uint8Array(buf);
 
     if (this.bytesEqual(bytes, this.pendingInput ?? this.lastInput)) return;

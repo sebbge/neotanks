@@ -3,9 +3,11 @@ pub mod tank {
 
   pub const TANK_F_POS: u8 = 1 << 0;
   pub const TANK_F_ANGLE: u8 = 1 << 1;
-  pub const TANK_F_HEALTH: u8 = 1 << 2;
-  pub const TANK_F_STATS: u8 = 1 << 3;
-  pub const TANK_F_STATIC: u8 = 1 << 4;
+  pub const TANK_F_RECOILS: u8 = 1 << 2;
+  pub const TANK_F_HEALTH: u8 = 1 << 3;
+  pub const TANK_F_PROGRESS: u8 = 1 << 4;
+  pub const TANK_F_PROPS: u8 = 1 << 5;
+  pub const TANK_F_STATIC: u8 = 1 << 6;
 
   #[inline]
   pub fn set_to_mask(set: u8) -> u8 {
@@ -17,11 +19,17 @@ pub mod tank {
     if set & (1 << TankUpdate::Angle as u8) != 0 {
       mask |= TANK_F_ANGLE;
     }
+    if set & (1 << TankUpdate::Recoils as u8) != 0 {
+      mask |= TANK_F_RECOILS;
+    }
     if set & (1 << TankUpdate::Health as u8) != 0 {
       mask |= TANK_F_HEALTH;
     }
-    if set & (1 << TankUpdate::Stats as u8) != 0 {
-      mask |= TANK_F_STATS;
+    if set & (1 << TankUpdate::Progress as u8) != 0 {
+      mask |= TANK_F_PROGRESS;
+    }
+    if set & (1 << TankUpdate::Props as u8) != 0 {
+      mask |= TANK_F_PROPS;
     }
     if set & (1 << TankUpdate::Static as u8) != 0 {
       mask |= TANK_F_STATIC;

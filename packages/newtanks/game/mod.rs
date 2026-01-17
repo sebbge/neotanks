@@ -62,6 +62,7 @@ impl Game {
           if let Some(event) = self.world.handle(cmd).await {
             self.simulation_tick(dt).await; //TODO: not here
             match event {
+              WorldEvent::Connect { id } => self.handle_connect(id).await,
               WorldEvent::Join { id, name, x, y } => self.handle_join(id, name, x, y).await,
               WorldEvent::Leave { id, name } => self.handle_leave(id, name).await,
             }
@@ -71,26 +72,20 @@ impl Game {
     }
   }
 
-  async fn handle_join(&mut self, id: Id, name: String, x: f32, y: f32) {
+  async fn handle_connect(&mut self, id: Id) {
     let bounds = *self.world.get_bounds();
     let defs = self.world.get_render_defs();
-    let snap = self.world.build_full(id).await;
 
-    let msg = ServerMessage::Init {
-      id,
-      bounds,
-      defs,
-      tanks: snap.tanks,
-      bullets: snap.bullets,
-      shapes: snap.shapes,
-    };
+    let msg = ServerMessage::Welcome { id, bounds, defs };
     if let Ok(data) = msg.encode() {
       self.clients.send_to(id, data).await;
     }
+  }
 
+  async fn handle_join(&mut self, id: Id, name: String, x: f32, y: f32) {
     let msg = ServerMessage::PlayerJoined { id, name, x, y };
     if let Ok(data) = msg.encode() {
-      self.clients.broadcast_except(id, data).await;
+      self.clients.broadcast(data).await;
     }
   }
 
@@ -172,7 +167,9 @@ impl Game {
 //
 impl GameHandle {
   pub async fn connect(&self, tx: Tx) -> Option<Id> {
-    self.clients.add(tx).await
+    let id = self.clients.add(tx).await?;
+    self.tx.send(Command::Connect { id }).await.ok()?;
+    Some(id)
   }
 
   pub async fn disconnect(&self, id: Id) {
@@ -214,7 +211,7 @@ impl GameHandle {
 
   async fn add_player(&self, id: Id, name: String) {
     if self.clients.has(id).await
-      && let Some(tank) = crate::entity::EVOLVE_TREE.spawn(0, id, Vec2::ZERO, name)
+      && let Some(tank) = crate::entity::EVOLVE_TREE.spawn(1, id, Vec2::ZERO, name)
     {
       self.tx.send(Command::Add { tank }).await.unwrap();
     }
