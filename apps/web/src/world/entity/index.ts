@@ -3,6 +3,7 @@ import type {Canvas} from '@/world';
 
 export interface DeathEffect {
   pos: Vec2;
+  vel: Vec2;
   radius: number;
   color: string;
   type: 'tank' | 'bullet' | 'shape';
@@ -26,17 +27,22 @@ export class HealthBar {
     this.phase = 'normal';
   }
 
-  setPhase(newPhase: HealtBarPhase) {
+  public getValue(): number {
+    return this.display;
+  }
+
+  public setPhase(newPhase: HealtBarPhase) {
     this.phase = newPhase;
   }
 
-  update(dt: number, health: number, maxHealth: number) {
+  public update(dt: number, health: number, maxHealth: number) {
     const healthPercent = health / maxHealth;
     const displayedPercent = this.display / maxHealth;
 
     if (healthPercent < displayedPercent && this.phase === 'normal') this.phase = 'damage';
 
-    const smooth = 1 - Math.exp(-dt * 8);
+    const factor = health <= 0 ? 12 : 5;
+    const smooth = 1 - Math.exp(-dt * factor);
 
     if (this.phase === 'damage') {
       this.display += (health - this.display) * smooth;
@@ -51,7 +57,15 @@ export class HealthBar {
     } else this.display = health;
   }
 
-  render(canvas: Canvas, health: number, maxHealth: number, x: number, y: number, width: number, height: number) {
+  public render(
+    canvas: Canvas,
+    health: number,
+    maxHealth: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number
+  ) {
     const displayedPercent = this.display / maxHealth;
     const actualPercent = health / maxHealth;
 
@@ -118,16 +132,18 @@ import type {MapN} from '@/types';
 export class Entities {
   public tanks: MapN<Tank> = new Map();
   public tankHealTimers: MapN<number> = new Map();
+  public tankHitTimers: MapN<number> = new Map();
   public bullets: MapN<Bullet> = new Map();
   public shapes: MapN<Shape> = new Map();
   public shapeHitTimers: MapN<number> = new Map();
-  public deathFX: DeathEffect[] = [];
+  public deathFX: MapN<DeathEffect> = new Map();
 
   public clear() {
     this.tanks.clear();
     this.tankHealTimers.clear();
+    this.tankHitTimers.clear();
     this.bullets.clear();
-    this.shapes.clear;
+    this.shapes.clear();
     this.shapeHitTimers.clear();
   }
 }

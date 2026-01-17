@@ -200,7 +200,7 @@ impl GameHandle {
         }
         ClientMessage::Evolve { mid } => self.evolve(player_id, mid).await,
         ClientMessage::Ping => {
-          let msg = ServerMessage::Pong;
+          let msg = ServerMessage::Pong { id: player_id };
           if let Ok(data) = msg.encode() {
             self.clients.send_to(player_id, data).await;
           }

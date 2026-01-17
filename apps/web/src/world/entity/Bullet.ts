@@ -22,6 +22,10 @@ export class Bullet implements BulletState {
   //
   tPos: Vec2;
   tAngle: number;
+  public getVel(): Vec2 {
+    const strength = 8;
+    return new Vec2((this.tPos.x - this.pos.x) * strength, (this.tPos.y - this.pos.y) * strength);
+  }
 
   constructor(data: BulletState) {
     this.id = data.id;

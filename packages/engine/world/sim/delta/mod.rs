@@ -24,8 +24,8 @@ mod update;
 pub use update::{BulletUpdate, ShapeUpdate, TankUpdate};
 use update::{approx_changed, set_bit};
 
-pub type Death = (Id, Entity);
-type Deaths = HashMap<Id, Entity>;
+pub type Death = (Tank, Entity);
+type Deaths = HashMap<Id, Death>;
 
 pub struct Delta {
   pub grid: SpatialGrid,
@@ -74,7 +74,7 @@ impl Delta {
   pub async fn build_full<'a>(&self, player_id: Id, entities: &'a Entities) -> FullSnapshot<'a> {
     let camera_pos = if let Some(tank) = entities.tanks.get(&player_id) {
       tank.data.pos
-    } else if let Some(entity) = self.deaths.get(&player_id) {
+    } else if let Some((_, entity)) = self.deaths.get(&player_id) {
       match entity {
         Entity::Tank(id) => entities.tanks.get(id).map(|t| t.pos),
         Entity::Shape(id) => entities.shapes.get(id).map(|s| s.pos),
@@ -105,7 +105,11 @@ impl Delta {
     }
   }
 
-  pub async fn build_delta<'a>(&mut self, player_id: Id, entities: &'a Entities) -> (DeltaSnapshot<'a>, Option<Death>) {
+  pub async fn build_delta<'a>(
+    &mut self,
+    player_id: Id,
+    entities: &'a Entities,
+  ) -> (DeltaSnapshot<'a>, Option<(u32, Death)>) {
     // if !self.views.contains_key(&player_id) {
     //   continue;
     // }

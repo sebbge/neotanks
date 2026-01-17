@@ -25,7 +25,7 @@ export class Controller {
 
   private onPacket(game: Game, data: ArrayBuffer): void {
     if (this.avgPacketSize === 0) this.avgPacketSize = data.byteLength;
-    else this.avgPacketSize = this.avgPacketSize * 0.9 + data.byteLength * 0.1;
+    else if (data.byteLength > 20) this.avgPacketSize = this.avgPacketSize * 0.9 + data.byteLength * 0.1;
 
     const decoded = this.protocol.in.decode(data);
     if (!decoded) return;
@@ -37,6 +37,7 @@ export class Controller {
           this.latency = performance.now() - this.lastPing;
           this.lastPing = null;
         }
+        game.p_pong(payload as Protocol.Packet.Input.Pong);
         break;
       }
       case Protocol.Packet.Input.Opcode.Welcome:

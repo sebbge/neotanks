@@ -20,6 +20,9 @@ impl Sim {
   }
 
   pub fn simulate(&mut self, dt: f32, entities: &mut Entities, bounds: &Rect) {
+    entities.shapes.retain(|_, s| s.base.health > 0.0 || s.data.death_timer > 0.0);
+    entities.bullets.retain(|_, b| b.health > 0.0 || b.data.death_timer > 0.0);
+
     self.delta.update_and_refill(dt, entities, bounds);
     self.collide_shape_shape(entities);
     self.collide_bullet_tank(entities);
@@ -168,7 +171,12 @@ impl Sim {
 
             if let Some(killer) = entities.tanks.get_mut(&bullet.owner_id) {
               killer.xp(xp_reward);
-              self.delta.deaths.insert(*tank_id, Entity::Tank(killer.id));
+            }
+
+            if entities.tanks.contains_key(&bullet.owner_id)
+              && let Some(victim) = entities.tanks.remove(tank_id)
+            {
+              self.delta.deaths.insert(*tank_id, (victim, Entity::Tank(bullet.owner_id)));
             }
           }
 
@@ -230,8 +238,6 @@ impl Sim {
         }
       }
     }
-    entities.bullets.retain(|_, b| b.health > 0.0);
-    entities.shapes.retain(|_, s| s.health > 0.0);
   }
 
   fn colllide_tank_shape(&mut self, entities: &mut Entities) {
@@ -243,12 +249,12 @@ impl Sim {
           _ => continue,
         };
 
-        let (t_pos, t_rad, t_imass, body_damage, can_body_damage) = {
+        let (mut t_pos, mut t_vel, t_rad, t_imass, body_damage, can_body_damage) = {
           let t = match entities.tanks.get(tank_id) {
             Some(t) => t,
             None => continue,
           };
-          (t.pos, t.bbox.radius, *t.mass, t.damage, t.can_damage())
+          (t.pos, t.vel, t.bbox.radius, *t.mass, t.damage, t.can_damage())
         };
 
         for entity in cell.iter() {
@@ -281,36 +287,54 @@ impl Sim {
           }
 
           let inv_sum = t_imass + s_imass;
-          let push_force = 200.0;
 
-          if let Some(tank) = entities.tanks.get_mut(tank_id) {
-            tank.vel += normal * push_force * (t_imass / inv_sum);
-            tank.pos += normal * overlap * (t_imass / inv_sum) * 0.5;
+          let rel_vel = t_vel - shape.vel;
+          let vel_along_normal = rel_vel.dot(normal);
+
+          if vel_along_normal < 0.0 {
+            let restitution = 0.5;
+            let j = -(1.0 + restitution) * vel_along_normal;
+            let base_impulse = j / inv_sum;
+            let impulse_mag = base_impulse.max(125.0);
+            let impulse = normal * impulse_mag;
+
+            if let Some(tank) = entities.tanks.get_mut(tank_id) {
+              let factor = if t_imass > s_imass { 2.0 } else { 1.0 };
+              tank.vel += impulse * t_imass * factor;
+              t_vel = tank.vel;
+            }
+            let factor = if s_imass > t_imass { 1.2 } else { 1.0 };
+            shape.vel -= impulse * s_imass * factor;
           }
 
-          shape.vel -= normal * push_force * (s_imass / inv_sum);
-          shape.pos -= normal * overlap * (s_imass / inv_sum) * 0.5;
+          let percent = 0.8;
+          let correction = normal * (overlap * percent / inv_sum);
+          if let Some(tank) = entities.tanks.get_mut(tank_id) {
+            tank.pos += correction * t_imass;
+            t_pos = tank.pos;
+          }
+          shape.pos -= correction * s_imass;
 
           if can_body_damage {
+            let mut was_killed = false;
             if let Some(tank) = entities.tanks.get_mut(tank_id) {
               tank.apply_damage_cooldown();
-
-              let was_killed = tank.take_damage(shape.damage);
-              if was_killed {
-                self.delta.deaths.insert(*tank_id, Entity::Shape(*shape_id));
-              }
+              was_killed = tank.take_damage(shape.damage);
             }
 
-            if shape.take_damage(body_damage)
-              && let Some(tank) = entities.tanks.get_mut(tank_id)
-            {
-              tank.xp(shape.xp);
+            if was_killed && let Some(victim) = entities.tanks.remove(tank_id) {
+              self.delta.deaths.insert(*tank_id, (victim, Entity::Shape(*shape_id)));
             }
+          }
+
+          if shape.take_damage(body_damage)
+            && let Some(tank) = entities.tanks.get_mut(tank_id)
+          {
+            tank.xp(shape.xp);
           }
         }
       }
     }
-    entities.shapes.retain(|_, s| s.health > 0.0);
   }
 
   fn collide_tank_tank(&mut self, entities: &mut Entities) {
@@ -391,12 +415,12 @@ impl Sim {
             }
           }
 
-          if tank1_died {
-            self.delta.deaths.insert(id1, Entity::Tank(id2));
+          if tank1_died && let Some(victim) = entities.tanks.remove(&id1) {
+            self.delta.deaths.insert(id1, (victim, Entity::Tank(id2)));
           }
 
-          if tank2_died {
-            self.delta.deaths.insert(id2, Entity::Tank(id1));
+          if tank2_died && let Some(victim) = entities.tanks.remove(&id2) {
+            self.delta.deaths.insert(id2, (victim, Entity::Tank(id1)));
           }
         }
       }

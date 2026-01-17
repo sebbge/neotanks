@@ -7,9 +7,9 @@ impl ShapeFactory for Triangle {
   const MODEL: ShapeModel = ShapeModel {
     id: crate::shape_id,
     name: "Triangle",
-    mass: 4.0,
+    mass: 6.0,
     color: ShapeColor::Red as u32,
-    max_health: 24.0,
+    max_health: 20.0,
     damage: 12.0,
     bbox: RPoly::triangle(26.0),
     xp_value: 25,

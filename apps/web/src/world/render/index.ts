@@ -24,6 +24,8 @@ export class Renderer {
   private deathScreen: DeathScreen;
   private gameStats: GameStats;
 
+  private readonly DEBUG_MODE: boolean = true;
+
   public updateDefs(defs: Protocol.Defs) {
     this.defs.set(defs);
   }
@@ -90,26 +92,52 @@ export class Renderer {
     ctx.fillRect(bottomRight.x, topLeft.y, canvasD.width - bottomRight.x, bottomRight.y - topLeft.y);
   }
 
-  // entities
   public entity(dt: number): void {
+    const ctx = this.canvas.getCtx();
+
     for (const shape of this.entities.shapes.values()) {
+      if (this.DEBUG_MODE) {
+        this.renderHitbox(ctx, shape);
+      }
+
       const hitTimer = this.entities.shapeHitTimers.get(shape.id);
       shape.render(this.canvas, hitTimer, dt);
     }
     for (const bullet of this.entities.bullets.values()) {
+      if (this.DEBUG_MODE) {
+        this.renderHitbox(ctx, bullet);
+      }
+
       bullet.render(this.canvas, dt);
     }
     for (const tank of this.entities.tanks.values()) {
+      if (this.DEBUG_MODE) {
+        this.renderHitbox(ctx, tank);
+      }
+
       const tankDef = this.defs.get().tanks.find((d) => d.mId === tank.kindId);
-      if (tankDef) tank.render(this.canvas, tankDef, dt);
+      const hitTimer = this.entities.tankHitTimers.get(tank.id);
+      if (tankDef) tank.render(this.canvas, tankDef, dt, hitTimer);
       else console.warn('No tank def');
     }
+  }
+
+  private renderHitbox(ctx: CanvasRenderingContext2D, entity: {pos: {x: number; y: number}; radius: number}) {
+    const screen = this.canvas.camera.worldToScreen(entity.pos);
+    const screenRadius = entity.radius * this.canvas.camera.getScale();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(screen.x, screen.y, screenRadius, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 255, 0, 0.3)';
+    ctx.fill();
+    ctx.restore();
   }
 
   public deathEffects(): void {
     const ctx = this.canvas.getCtx();
 
-    for (const effect of this.entities.deathFX) {
+    for (const [_id, effect] of this.entities.deathFX) {
       const screen = this.canvas.camera.worldToScreen(effect.pos);
       const screenRadius = effect.radius * this.canvas.camera.getScale() * effect.scale;
       const progress = effect.maxLifetime > 0 ? Math.max(0, Math.min(1, effect.lifetime / effect.maxLifetime)) : 1;
@@ -119,7 +147,7 @@ export class Renderer {
       ctx.translate(screen.x, screen.y);
 
       if (effect.type === 'bullet') {
-        const drift = screenRadius * 3 * progress;
+        const drift = screenRadius * progress;
         ctx.translate(Math.cos(effect.angle) * drift, Math.sin(effect.angle) * drift);
         ctx.beginPath();
         ctx.arc(0, 0, screenRadius, 0, Math.PI * 2);

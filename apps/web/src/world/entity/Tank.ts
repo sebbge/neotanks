@@ -42,8 +42,13 @@ export class Tank implements TankState {
   tPos: Vec2;
   tAngle: number;
   tRecoils: number[];
+  public getVel(): Vec2 {
+    const strength = 8;
+    return new Vec2((this.tPos.x - this.pos.x) * strength, (this.tPos.y - this.pos.y) * strength);
+  }
 
   //
+  public dying: boolean = false;
   healthBar: HealthBar;
 
   constructor(data: TankState) {
@@ -174,7 +179,6 @@ export class Tank implements TankState {
     }
 
     // tank body
-
     ctx.save();
     ctx.rotate(angle);
     ctx.beginPath();
@@ -203,7 +207,7 @@ export class Tank implements TankState {
     ctx.restore();
   }
 
-  public render(canvas: Canvas, def: Protocol.TankDef, dt: number) {
+  public render(canvas: Canvas, def: Protocol.TankDef, dt: number, hitTimer?: number) {
     const ctx = canvas.getCtx();
     ctx.lineWidth = canvas.camera.lineWidth();
     ctx.lineJoin = 'round';
@@ -216,7 +220,13 @@ export class Tank implements TankState {
     const screen = canvas.camera.worldToScreen(this.pos);
     const screenRadius = this.radius * canvas.camera.getScale();
 
-    Tank.draw(ctx, def, screen.x, screen.y, screenRadius, this.angle, this.color, this.recoils, (c) =>
+    let color = this.color;
+    if (hitTimer !== undefined) {
+      const flashIntensity = hitTimer / 0.2;
+      color = canvas.blendTo(this.color, '#FF0000', flashIntensity * 0.7);
+    }
+
+    Tank.draw(ctx, def, screen.x, screen.y, screenRadius, this.angle, color, this.recoils, (c) =>
       canvas.darkenColor(c)
     );
 

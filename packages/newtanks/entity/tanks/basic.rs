@@ -29,14 +29,14 @@ impl TankFactory for Basic {
       secondary: false,
       bullet: &BulletModel {
         id: crate::bullet_id,
-        speed: 400.0, // 325.0: base bullet speed
+        speed: 400.0,
         speed_salt: 1.0,
-        health: 1.0, // 1.0: base bullet health
-        health_salt: 2.0,
-        damage: 5.0, // 5.0: base bullet damage
-        damage_salt: 3.0,
+        health: 2.0,
+        health_salt: 1.0,
+        damage: 2.0,
+        damage_salt: 1.0,
         mass: 24.0,
-        bbox: RPoly::circle(10.0), // 12.0: base bullet radius (10.0 for basic)
+        bbox: RPoly::circle(10.0),
 
         behaviors: &[&behaviors::bullet::Projectile],
       },

@@ -15,7 +15,7 @@ export class InputPacket {
 
     switch (type) {
       case InputPacket.Opcode.Pong:
-        return {type, payload: null};
+        return {type, payload: this.pong(r)};
       case InputPacket.Opcode.PlayerJoined:
         return {type, payload: this.playerJoined(r)};
       case InputPacket.Opcode.PlayerLeft:
@@ -31,6 +31,10 @@ export class InputPacket {
     }
 
     throw Err.Protocol.UnknownPacket;
+  }
+
+  private pong(r: Reader): InputPacket.Pong {
+    return {playerId: r.vu32()};
   }
 
   private welcome(r: Reader): InputPacket.Welcome {
@@ -261,6 +265,9 @@ export namespace InputPacket {
   export interface PlayerLeft {
     id: number;
   }
+  export interface Pong {
+    playerId: number;
+  }
   type UpdatedEntity<T> = {id: number; mask: number; fields: Partial<T> | T};
   export interface Delta {
     tanksUpdated: Array<UpdatedEntity<Tank>>;
@@ -294,7 +301,7 @@ type PacketMap = {
   [InputPacket.Opcode.Delta]: InputPacket.Delta;
   [InputPacket.Opcode.PlayerJoined]: InputPacket.PlayerJoined;
   [InputPacket.Opcode.PlayerLeft]: InputPacket.PlayerLeft;
-  [InputPacket.Opcode.Pong]: null;
+  [InputPacket.Opcode.Pong]: InputPacket.Pong;
   [InputPacket.Opcode.Death]: InputPacket.Death;
   [InputPacket.Opcode.Error]: InputPacket.Error;
 };

@@ -13,6 +13,7 @@ pub struct Shape {
   // pub behaviors: bool,
 }
 impl Shape {
+  pub const DEATH_TIMER: f32 = 0.25;
   pub(crate) fn update(&mut self, dt: f32, bounds: &Rect) {
     use rand::Rng;
 
@@ -35,5 +36,9 @@ impl Shape {
     self.base.vel *= 1.0 / (1.0 + friction * dt);
 
     self.base.pos = bounds.clamp_circle(self.base.pos, self.base.bbox.radius);
+
+    if self.base.health <= 0.0 {
+      self.death_timer -= dt;
+    }
   }
 }

@@ -7,10 +7,10 @@ impl ShapeFactory for Pentagon {
   const MODEL: ShapeModel = ShapeModel {
     id: crate::shape_id,
     name: "Pentagon",
-    mass: 8.0,
+    mass: 12.0,
     color: ShapeColor::Blue as u32,
     max_health: 116.0,
-    damage: 20.0,
+    damage: 18.0,
     bbox: RPoly::pentagon(40.0),
     xp_value: 130,
     min_speed: -0.2,

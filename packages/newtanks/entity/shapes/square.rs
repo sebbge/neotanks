@@ -7,7 +7,7 @@ impl ShapeFactory for Square {
   const MODEL: ShapeModel = ShapeModel {
     id: crate::shape_id,
     name: "Square",
-    mass: 1.0,
+    mass: 2.0,
     color: ShapeColor::Yellow as u32,
     max_health: 8.0,
     damage: 8.0,

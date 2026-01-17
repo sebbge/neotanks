@@ -15,8 +15,8 @@ export class Player {
   }
 
   public setDeath(death: Protocol.Packet.Input.Death) {
-    if (!this.tank) return;
-    if (death.victimId === this.tank.id) {
+    console.log(death);
+    if (death.victimId === this.id) {
       this.death = death;
       this.id = null;
       this.tank = null;

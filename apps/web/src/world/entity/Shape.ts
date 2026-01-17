@@ -26,8 +26,13 @@ export class Shape implements ShapeState {
   //
   tPos: Vec2;
   tAngle: number;
+  public getVel(): Vec2 {
+    const strength = 8;
+    return new Vec2((this.tPos.x - this.pos.x) * strength, (this.tPos.y - this.pos.y) * strength);
+  }
 
   //
+  public dying: boolean = false;
   healthBar: HealthBar;
 
   constructor(data: ShapeState) {
@@ -110,14 +115,15 @@ export class Shape implements ShapeState {
       ctx.closePath();
     }
 
+    let color = this.color;
     if (hitTimer !== undefined) {
       const flashIntensity = hitTimer / 0.2;
-      ctx.fillStyle = canvas.blendTo(this.color, '#FF0000', flashIntensity * 0.7);
-    } else {
-      ctx.fillStyle = this.color;
+      color = canvas.blendTo(this.color, '#FF0000', flashIntensity * 0.7);
     }
+
+    ctx.fillStyle = color;
     ctx.fill();
-    ctx.strokeStyle = canvas.darkenColor(this.color);
+    ctx.strokeStyle = canvas.darkenColor(color);
     ctx.lineWidth = canvas.camera.lineWidth();
     ctx.stroke();
 

@@ -13,6 +13,7 @@ pub struct ShapeData {
   pub spin_speed: AngularVelocity,
   pub drift_angle: Angle<Radians>,
   pub drift_timer: f32,
+  pub death_timer: f32,
 }
 impl ShapeData {
   pub(crate) fn hitbox_radius(&self) -> f32 {

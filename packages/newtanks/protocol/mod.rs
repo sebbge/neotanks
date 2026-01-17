@@ -6,6 +6,7 @@ pub use output::ServerMessage;
 
 mod tools;
 
+//TODO: input / output
 #[repr(u8)]
 enum MessageType {
   // input

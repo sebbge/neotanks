@@ -6,7 +6,7 @@ use engine::{
   types::geo::Vec2,
 };
 
-const BULLET_DRAG: f32 = 0.4;
+const BULLET_DRAG: f32 = 0.3;
 
 pub struct Projectile;
 impl Behavior for Projectile {

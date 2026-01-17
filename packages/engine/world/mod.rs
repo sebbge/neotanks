@@ -147,7 +147,7 @@ impl World {
     self.sim.delta.build_full(player_id, &self.entities).await
   }
 
-  pub async fn build_delta(&mut self, player_id: Id) -> (sim::DeltaSnapshot<'_>, Option<sim::Death>) {
+  pub async fn build_delta(&mut self, player_id: Id) -> (sim::DeltaSnapshot<'_>, Option<(Id, sim::Death)>) {
     self.sim.delta.build_delta(player_id, &self.entities).await
   }
 
@@ -155,10 +155,8 @@ impl World {
     self.sim.delta.cache.remove(&player_id);
   }
 
-  pub fn resolve_death(&self, death: sim::Death) -> Option<(Id, String, Id, String, u8, u32, u32)> {
-    let (victim_id, killer) = death;
-
-    let victim = self.entities.tanks.get(&victim_id)?;
+  pub fn resolve_death(&self, death: (Id, sim::Death)) -> Option<(Id, String, Id, String, u8, u32, u32)> {
+    let (victim_id, (victim, killer)) = death;
 
     let (killer_id, killer_name) = match killer {
       sim::Entity::Tank(id) => {

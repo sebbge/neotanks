@@ -49,7 +49,9 @@ impl BulletModel {
         owner_id: tank.id,
 
         age: 0.0,
-        max_age: 3.0,
+        max_age: Bullet::MAX_AGE,
+        hit_lock: Bullet::HIT_TIMER,
+        death_timer: Bullet::DEATH_TIMER,
       },
       behaviors: self.behaviors.to_vec(),
     }

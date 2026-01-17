@@ -11,6 +11,8 @@ pub struct BulletData {
 
   pub(crate) age: f32,
   pub(crate) max_age: f32,
+  pub(crate) hit_lock: f32,
+  pub(crate) death_timer: f32,
 }
 
 pub trait Behavior: Send + Sync {

@@ -16,7 +16,9 @@ mod bitmask;
 static WORLD_DELTA_ENCODE_COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 pub enum ServerMessage<'a> {
-  Pong,
+  Pong {
+    id: Id,
+  },
   PlayerJoined {
     id: Id,
     name: String,
@@ -302,8 +304,9 @@ impl ServerMessage<'_> {
         Varint::write_u32(&mut buf, id);
       }
 
-      ServerMessage::Pong {} => {
+      ServerMessage::Pong { id } => {
         buf.write_all(&[MessageType::Pong as u8])?;
+        Varint::write_u32(&mut buf, id);
       }
 
       ServerMessage::Death {

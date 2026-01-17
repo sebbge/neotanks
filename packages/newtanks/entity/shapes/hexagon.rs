@@ -7,7 +7,7 @@ impl ShapeFactory for Hexagon {
   const MODEL: ShapeModel = ShapeModel {
     id: crate::shape_id,
     name: "Hexagon",
-    mass: 12.0,
+    mass: 16.0,
     color: ShapeColor::Purple as u32,
     max_health: 2200.0,
     damage: 22.0,

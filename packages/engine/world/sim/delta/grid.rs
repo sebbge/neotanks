@@ -21,7 +21,7 @@ pub struct Visible {
 }
 
 #[repr(u8)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Entity {
   Tank(Id),
   Bullet(Id),

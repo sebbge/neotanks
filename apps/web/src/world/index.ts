@@ -38,6 +38,7 @@ export class World {
   }
 
   public spectateDeath(death: Protocol.Packet.Input.Death) {
+    console.log(death);
     const killerTank = this.entities.tanks.get(death.killerId);
     if (killerTank) this.spectate(killerTank.pos, killerTank.fov);
     else {

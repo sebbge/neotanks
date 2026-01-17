@@ -74,19 +74,16 @@ export class XPBar {
         break;
     }
 
-    // render
-
-    // bg
     ctx.fillStyle = '#444';
     canvas.roundRect(ctx, x, y, barWidth, barHeight, radius);
     ctx.fill();
 
-    // xp bar
     if (this.percent > 0) {
       ctx.fillStyle = '#FFD700';
       canvas.roundRect(ctx, x, y, barWidth * this.percent, barHeight, radius);
       ctx.fill();
     }
+
     ctx.strokeStyle = '#222';
     ctx.lineWidth = 2;
     canvas.roundRect(ctx, x, y, barWidth, barHeight, radius);

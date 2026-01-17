@@ -45,6 +45,7 @@ impl ShapeModel {
         spin_speed: rng.random_range(self.min_speed..self.max_speed),
         drift_angle: Angle::random(&mut rng),
         drift_timer: rng.random_range(3.0..8.0),
+        death_timer: Shape::DEATH_TIMER,
       },
     }
   }

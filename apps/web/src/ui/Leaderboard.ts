@@ -9,7 +9,6 @@ export class Leaderboard {
     const x = canvas.getDimensions().width - 180;
     const y = 20;
 
-    // bg
     ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
     ctx.fillRect(x - 10, y - 10, 180, 30 + sortedTanks.length * 22);
 

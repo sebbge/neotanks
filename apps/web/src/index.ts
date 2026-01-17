@@ -59,6 +59,10 @@ export class Game {
   }
 
   // onPacket
+  public p_pong(payload: Protocol.Packet.Input.Pong) {
+    this.player.set(payload.playerId);
+  }
+
   public p_welcome(payload: Protocol.Packet.Input.Welcome) {
     this.player.set(payload.playerId);
     this.world.setBounds(payload.worldBounds);
@@ -110,7 +114,7 @@ export class Game {
 
       this.world.update.locals(dt);
 
-      this.player.retrieve(this.world.getTank);
+      this.player.retrieve(this.world.getTank.bind(this.world));
       if (this.player.tank) {
         const input = this.player.buildInput(this.world.render.canvas);
         if (input) this.controller.input(input);

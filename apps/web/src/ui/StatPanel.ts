@@ -6,7 +6,7 @@ export class StatPanel {
   public render(canvas: Canvas, tank: Tank): void {
     const ctx = canvas.getCtx();
     const panelX = 10;
-    const panelY = 80;
+    const panelY = 200;
     const lineHeight = 22;
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';

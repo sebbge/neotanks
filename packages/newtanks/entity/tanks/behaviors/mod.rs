@@ -42,10 +42,8 @@ impl Behavior for BasicMovement {
     let friction = 2.0; // 2.0: base tank friction
 
     data.base.vel += data.i_dir * data.acceleration.actual() * dt;
-
     data.base.vel *= 1.0 / (1.0 + friction * dt);
 
-    // max speed
     let vel_len = data.base.vel.length_squared().sqrt();
     if vel_len > data.max_speed.actual() {
       data.base.vel = data.base.vel / vel_len * data.max_speed.actual();
