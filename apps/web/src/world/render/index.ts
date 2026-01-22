@@ -202,13 +202,16 @@ export class Renderer {
     this.worldBounds();
     this.entity(dt);
     this.deathEffects();
+    //
 
-    if (player.tank) {
-      this.xpBar.render(this.canvas, player.tank, dt);
-      if (player.tank.statPoints > 0) this.statPanel.render(this.canvas, player.tank);
-    } else if (player.death) {
-      let killer = this.entities.tanks.get(player.death.killerId);
-      this.deathScreen.render(this.canvas, player.death);
+    const localTank = player.getTank();
+    const localDeath = player.getDeath();
+    if (localTank) {
+      this.xpBar.render(this.canvas, localTank, dt);
+      if (localTank.statPoints > 0) this.statPanel.render(this.canvas, localTank);
+    } else if (localDeath) {
+      let killer = this.entities.tanks.get(localDeath.killerId);
+      this.deathScreen.render(this.canvas, localDeath);
       return;
     } else return;
 
@@ -219,7 +222,7 @@ export class Renderer {
     };
     const fps = dt > 0 ? 1 / dt : 0;
     this.gameStats.render(this.canvas, latency, counts, avgPacketSize, fps, player);
-    this.leaderboard.render(this.canvas, Array.from(this.entities.tanks.values()), player.tank?.id || -1);
+    this.leaderboard.render(this.canvas, Array.from(this.entities.tanks.values()), localTank?.id || -1);
   }
 }
 

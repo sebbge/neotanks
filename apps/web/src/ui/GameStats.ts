@@ -39,7 +39,7 @@ export class GameStats {
       fontFamily: 'monospace',
     });
 
-    canvas.drawText(ctx, `Score: ${player.tank?.xp || 0}`, 10, 165, 14, 1, {
+    canvas.drawText(ctx, `Score: ${player.getTank()?.xp || 0}`, 10, 165, 14, 1, {
       textAlign: 'left',
       fontFamily: 'monospace',
     });

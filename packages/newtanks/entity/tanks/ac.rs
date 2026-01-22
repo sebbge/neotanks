@@ -25,6 +25,7 @@ impl TankFactory for ArenaCloser {
       secondary: false,
       bullet: &BulletModel {
         id: crate::bullet_id,
+        weak: false,
         speed: 800.0,
         speed_salt: 0.0,
         health: 10.0,

@@ -1,7 +1,7 @@
 use engine::{
   entity::{
     base::behavior,
-    bullet::{Behavior, BulletData, Context},
+    bullet::{Behavior, BulletContext, BulletData},
   },
   types::geo::Vec2,
 };
@@ -10,9 +10,8 @@ const BULLET_DRAG: f32 = 0.3;
 
 pub struct Projectile;
 impl Behavior for Projectile {
-  fn on_update(&self, bullet: &mut BulletData, dt: f32, _: &Context) -> behavior::BehaviorAction {
-    let base = &mut bullet.base;
-    base.pos += base.vel * dt;
+  fn on_update(&self, bullet: &mut BulletData, dt: f32, _: &BulletContext) -> behavior::BehaviorAction {
+    bullet.base.pos += bullet.vel * dt;
 
     let drag = (1.0 - BULLET_DRAG * dt).max(0.0);
     bullet.vel *= drag;
@@ -22,9 +21,8 @@ impl Behavior for Projectile {
 
 pub struct ProjectileNoDecay;
 impl Behavior for ProjectileNoDecay {
-  fn on_update(&self, bullet: &mut BulletData, dt: f32, _: &Context) -> behavior::BehaviorAction {
-    let base = &mut bullet.base;
-    base.pos += base.vel * dt;
+  fn on_update(&self, bullet: &mut BulletData, dt: f32, _: &BulletContext) -> behavior::BehaviorAction {
+    bullet.base.pos += bullet.vel * dt;
 
     behavior::BehaviorAction::Keep
   }
@@ -32,7 +30,7 @@ impl Behavior for ProjectileNoDecay {
 
 pub struct Anchor;
 impl Behavior for Anchor {
-  fn on_update(&self, bullet: &mut BulletData, _dt: f32, _ctx: &Context) -> behavior::BehaviorAction {
+  fn on_update(&self, bullet: &mut BulletData, _dt: f32, _ctx: &BulletContext) -> behavior::BehaviorAction {
     bullet.vel = Vec2::ZERO;
     behavior::BehaviorAction::Keep
   }
@@ -40,14 +38,20 @@ impl Behavior for Anchor {
 
 pub struct Drone;
 impl Behavior for Drone {
-  fn on_update(&self, bullet: &mut BulletData, dt: f32, ctx: &Context) -> behavior::BehaviorAction {
-    let to_target = ctx.cursor - bullet.pos;
-    let steer = 8.0;
+  fn on_update(&self, bullet: &mut BulletData, dt: f32, ctx: &BulletContext) -> behavior::BehaviorAction {
+    bullet.age = 0.0;
 
-    bullet.vel += to_target * steer * dt;
+    let desired_vel = (ctx.i_mouse.pos - bullet.base.pos) * 5.0;
 
-    let base = &mut bullet.base;
-    base.pos += base.vel * dt;
+    let speed_sq = desired_vel.length_squared();
+    if speed_sq > bullet.max_speed * bullet.max_speed {
+      bullet.vel = desired_vel.normalized() * bullet.max_speed;
+    } else {
+      bullet.vel = desired_vel;
+    }
+
+    bullet.base.pos += bullet.vel * dt;
+
     behavior::BehaviorAction::Keep
   }
 }

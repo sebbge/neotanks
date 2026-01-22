@@ -30,6 +30,7 @@ impl TankFactory for Twin {
         secondary: false,
         bullet: &BulletModel {
           id: crate::bullet_id,
+          weak: false,
           speed: 400.0,
           speed_salt: 1.0,
           health: 2.0,
@@ -54,6 +55,7 @@ impl TankFactory for Twin {
         secondary: true,
         bullet: &BulletModel {
           id: crate::bullet_id,
+          weak: false,
           speed: 400.0,
           speed_salt: 1.0,
           health: 2.0,

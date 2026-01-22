@@ -4,7 +4,7 @@ use super::{
   cannon::{CannonModel, CannonRenDef},
 };
 use crate::types::{
-  Id, Mass, ModelId, Xp,
+  Id, Mass, ModelId, MouseInput, Xp,
   geo::{Angle, RPoly, Vec2},
 };
 
@@ -64,7 +64,11 @@ impl TankModel {
 
         i_dir: Vec2::ZERO,
         i_angle: Angle::ZERO,
-        i_shooting: false,
+        i_mouse: MouseInput {
+          left: false,
+          right: false,
+          pos: Vec2::ZERO,
+        },
         t_regen: 0.0,
         t_shoot: 0.0,
         t_invulnerable: 3.0,
@@ -97,8 +101,7 @@ pub trait TankFactory {
 
     next.i_dir = prev.i_dir;
     next.i_angle = prev.i_angle;
-    next.i_shooting = prev.i_shooting;
-
+    next.i_mouse = prev.i_mouse.clone();
     next
   }
 }

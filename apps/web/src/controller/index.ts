@@ -53,6 +53,10 @@ export class Controller {
     }
   }
 
+  public isConnected(): boolean {
+    return this.connection.isConnected();
+  }
+
   public async connect() {
     if (this.pingInterval) clearInterval(this.pingInterval);
 
@@ -69,10 +73,6 @@ export class Controller {
     }
   }
 
-  public isConnected(): boolean {
-    return this.connection.isConnected();
-  }
-
   public disconnect() {
     if (this.pingInterval) {
       clearInterval(this.pingInterval);
@@ -81,6 +81,7 @@ export class Controller {
     return this.connection.disconnect();
   }
 
+  // output
   public joinGame(name: string) {
     this.connection.send(this.protocol.out.join({name}));
   }
@@ -102,6 +103,7 @@ export class Controller {
     this.pendingInput = bytes;
     this.flushPendingInput();
   }
+  //
 
   private bytesEqual(a: Uint8Array, b: Uint8Array | null): boolean {
     if (!b) return false;

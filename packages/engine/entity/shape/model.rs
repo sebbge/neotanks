@@ -1,11 +1,7 @@
-use super::{
-  Shape, ShapeData,
-  base::{Entity, Increaseable},
-};
-use crate::types::{
-  Id, Mass, Xp,
-  geo::{Angle, RPoly, Vec2},
-};
+use super::base::{Entity, Increaseable};
+use super::{Shape, ShapeData};
+use crate::types::geo::{Angle, RPoly, Vec2};
+use crate::types::{Id, Mass, Xp};
 
 pub struct ShapeModel {
   pub id: fn() -> Id,

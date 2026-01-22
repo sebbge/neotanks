@@ -1,5 +1,5 @@
 use crate::types::{
-  Id, ModelId,
+  Id, ModelId, MouseInput,
   geo::{Angle, Radians, Rect, Vec2},
 };
 use crate::{
@@ -106,9 +106,14 @@ impl World {
 
   pub async fn handle(&mut self, cmd: Command) -> Option<WorldEvent> {
     match cmd {
-      Command::Input { id, pos, angle, shoot } => {
+      Command::Input {
+        id,
+        mov: pos,
+        angle,
+        mouse,
+      } => {
         let tank = self.entities.tanks.get_mut(&id)?;
-        tank.input(pos, angle, shoot);
+        tank.input(pos, angle, mouse);
       }
       Command::AddShape { shape } => self.add_shape(shape),
       Command::Stat { id, stat } => {
@@ -159,15 +164,15 @@ impl World {
     let (victim_id, (victim, killer)) = death;
 
     let (killer_id, killer_name) = match killer {
-      sim::Entity::Tank(id) => {
+      sim::GridEntity::Tank(id) => {
         let tank = self.entities.tanks.get(&id)?;
         (tank.id, tank.name.clone())
       }
-      sim::Entity::Shape(id) => {
+      sim::GridEntity::Shape(id) => {
         let shape = self.entities.shapes.get(&id)?;
         (shape.id, shape.name.clone())
       }
-      sim::Entity::Bullet(_) => return None,
+      sim::GridEntity::Bullet(_) => return None,
     };
 
     Some((killer_id, killer_name, victim_id, victim.name.clone(), victim.level, victim.xp, victim.kills))
@@ -200,9 +205,9 @@ pub enum Command {
   },
   Input {
     id: Id,
-    pos: Vec2,
+    mov: Vec2,
     angle: Angle<Radians>,
-    shoot: bool,
+    mouse: MouseInput,
   },
   AddShape {
     shape: Shape,

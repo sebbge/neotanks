@@ -25,8 +25,15 @@ export class OutputPacket {
   }
 
   public input(p: OutputPacket.Input): ArrayBufferLike {
-    const flags = (this.move(p.x) & 0b11) | ((this.move(p.y) & 0b11) << 2) | (p.shooting ? 16 : 0);
-    return new Writer(4).u8(OutputPacket.Opcode.Input).u8(flags).u16(this.angle(p.angle)).out();
+    const flags =
+      (this.move(p.x) & 0b11) | ((this.move(p.y) & 0b11) << 2) | (p.leftClick ? 16 : 0) | (p.rightClick ? 32 : 0);
+    return new Writer(12)
+      .u8(OutputPacket.Opcode.Input)
+      .u8(flags)
+      .u16(this.angle(p.angle))
+      .f32(p.mouseX)
+      .f32(p.mouseY)
+      .out();
   }
 
   public upgrade(p: OutputPacket.Upgrade): ArrayBufferLike {
@@ -54,7 +61,10 @@ export namespace OutputPacket {
     x: number;
     y: number;
     angle: number;
-    shooting: boolean;
+    leftClick: boolean;
+    rightClick: boolean;
+    mouseX: number;
+    mouseY: number;
   }
   export interface Upgrade {
     stat: number;
@@ -77,6 +87,11 @@ class Writer {
   public u16(v: number): this {
     this.view.setUint16(this.offset, v, true);
     this.offset += 2;
+    return this;
+  }
+  public f32(v: number): this {
+    this.view.setFloat32(this.offset, v, true);
+    this.offset += 4;
     return this;
   }
   public bytes(v: Uint8Array): this {

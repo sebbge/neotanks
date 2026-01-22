@@ -75,3 +75,39 @@ impl DerefMut for shape::Shape {
     &mut self.data
   }
 }
+
+//
+use base::physics::Physics;
+
+impl Physics for tank::Tank {
+  #[inline]
+  fn entity(&self) -> &base::Entity {
+    &self.data.base
+  }
+  #[inline]
+  fn entity_mut(&mut self) -> &mut base::Entity {
+    &mut self.data.base
+  }
+}
+
+impl Physics for bullet::Bullet {
+  #[inline]
+  fn entity(&self) -> &base::Entity {
+    &self.data.base
+  }
+  #[inline]
+  fn entity_mut(&mut self) -> &mut base::Entity {
+    &mut self.data.base
+  }
+}
+
+impl Physics for shape::Shape {
+  #[inline]
+  fn entity(&self) -> &base::Entity {
+    &self.data.base
+  }
+  #[inline]
+  fn entity_mut(&mut self) -> &mut base::Entity {
+    &mut self.data.base
+  }
+}

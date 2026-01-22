@@ -1,9 +1,9 @@
 use super::Entities;
 use crate::{
   entity::{
-    bullet::{Bullet, Context},
-    shape::Shape,
-    tank::Tank,
+    bullet::{Bullet, BulletContext},
+    shape::{Shape, ShapeContext},
+    tank::{Tank, TankContext},
   },
   types::{
     Id,
@@ -14,7 +14,7 @@ use crate::{
 use std::collections::{HashMap, HashSet};
 
 mod grid;
-pub use grid::Entity;
+pub use grid::GridEntity;
 use grid::SpatialGrid;
 
 mod cache;
@@ -24,7 +24,7 @@ mod update;
 pub use update::{BulletUpdate, ShapeUpdate, TankUpdate};
 use update::{approx_changed, set_bit};
 
-pub type Death = (Tank, Entity);
+pub type Death = (Tank, GridEntity);
 type Deaths = HashMap<Id, Death>;
 
 pub struct Delta {
@@ -42,10 +42,11 @@ impl Delta {
   }
 
   pub fn update_and_refill(&mut self, dt: f32, entities: &mut Entities, bounds: &Rect) {
+    use crate::entity::base::physics::Updatable;
     self.grid.clear();
 
     for tank in entities.tanks.values_mut() {
-      tank.update(dt, bounds);
+      tank.update(dt, &TankContext { world_bounds: *bounds });
       self.grid.add_tank(tank.id, tank.pos, tank.bbox.radius);
       for bullet in tank.shoot() {
         entities.bullets.insert(bullet.id, bullet);
@@ -57,13 +58,18 @@ impl Delta {
     }
 
     for shape in entities.shapes.values_mut() {
-      shape.update(dt, bounds);
+      shape.update(dt, &ShapeContext { world_bounds: *bounds });
       self.grid.add_shape(shape.id, shape.pos, shape.bbox.radius);
     }
 
     entities.bullets.retain(|_, bullet| {
-      let ctx = Context {
-        cursor: Vec2::ZERO, // TODO
+      let owner = entities.tanks.get(&bullet.owner_id);
+      if bullet.weak && owner.is_none() {
+        return false;
+      }
+
+      let ctx = BulletContext {
+        i_mouse: owner.map(|t| t.i_mouse.clone()).unwrap_or_default(),
         world_bounds: *bounds,
       };
       bullet.update(dt, &ctx)
@@ -76,8 +82,8 @@ impl Delta {
       tank.data.pos
     } else if let Some((_, entity)) = self.deaths.get(&player_id) {
       match entity {
-        Entity::Tank(id) => entities.tanks.get(id).map(|t| t.pos),
-        Entity::Shape(id) => entities.shapes.get(id).map(|s| s.pos),
+        GridEntity::Tank(id) => entities.tanks.get(id).map(|t| t.pos),
+        GridEntity::Shape(id) => entities.shapes.get(id).map(|s| s.pos),
         _ => None,
       }
       .unwrap_or(Vec2::ZERO)
@@ -110,10 +116,6 @@ impl Delta {
     player_id: Id,
     entities: &'a Entities,
   ) -> (DeltaSnapshot<'a>, Option<(u32, Death)>) {
-    // if !self.views.contains_key(&player_id) {
-    //   continue;
-    // }
-
     let snap = self.build_full(player_id, entities).await;
     let cached = self.cache.entry(player_id).or_default();
 

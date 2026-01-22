@@ -11,6 +11,7 @@ pub struct BulletModel {
   pub id: fn() -> Id,
   pub mass: f32,
   pub bbox: RPoly,
+  pub weak: bool,
 
   pub speed: f32,
   pub speed_salt: f32,
@@ -47,6 +48,8 @@ impl BulletModel {
           bbox: self.bbox.clone(),
         },
         owner_id: tank.id,
+        weak: self.weak,
+        max_speed: speed.actual(),
 
         age: 0.0,
         max_age: Bullet::MAX_AGE,

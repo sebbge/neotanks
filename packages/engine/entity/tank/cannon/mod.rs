@@ -1,12 +1,9 @@
 use super::{TankData, bullet};
-use crate::types::geo::Vec2;
-
-use bullet::{Bullet, BulletModel};
-
-mod data;
-pub use data::{Barrel, Mount};
 mod model;
 pub use model::{CannonModel, CannonRenDef};
+
+use crate::types::geo::Vec2;
+use bullet::{Bullet, BulletModel};
 
 #[non_exhaustive]
 pub struct Cannon {
@@ -74,4 +71,22 @@ impl Cannon {
 
     bullets
   }
+}
+
+use crate::types::geo::{Angle, IPoly, Radians};
+
+pub struct Mount {
+  pub dir: Vec2,
+  pub dist: Vec2,
+  pub angle_offset: Angle<Radians>,
+
+  pub bbox: IPoly,
+}
+
+pub struct Barrel {
+  pub secondary: bool,
+  pub bullet: &'static BulletModel,
+  pub pellets: u8,
+  pub spread: f32,
+  pub vel_inherit_f: f32,
 }

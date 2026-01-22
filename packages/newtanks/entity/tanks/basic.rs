@@ -29,6 +29,7 @@ impl TankFactory for Basic {
       secondary: false,
       bullet: &BulletModel {
         id: crate::bullet_id,
+        weak: false,
         speed: 400.0,
         speed_salt: 1.0,
         health: 2.0,

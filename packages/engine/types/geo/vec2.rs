@@ -1,5 +1,5 @@
 use super::{Angle, Radians};
-use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
+use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
 #[derive(Clone, Copy)]
 #[non_exhaustive]
@@ -77,6 +77,11 @@ impl Vec2 {
     (self.x, self.y)
   }
 }
+impl Default for Vec2 {
+  fn default() -> Self {
+    Self::ZERO
+  }
+}
 
 impl Mul<f32> for Vec2 {
   type Output = Vec2;
@@ -133,5 +138,13 @@ impl DivAssign for Vec2 {
       x: self.x / v.x,
       y: self.y / v.y,
     };
+  }
+}
+
+impl Neg for Vec2 {
+  type Output = Self;
+
+  fn neg(self) -> Self::Output {
+    Self { x: -self.x, y: -self.x }
   }
 }

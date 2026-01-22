@@ -3,7 +3,6 @@ export class Connection {
   private ws: WebSocket | null = null;
 
   private connected = false;
-  private readonly maxAttempts = 5;
   private attempts = 0;
 
   constructor(
@@ -53,10 +52,8 @@ export class Connection {
   }
 
   private reconnect(): void {
-    if (this.attempts < this.maxAttempts) {
-      this.attempts++;
-      setTimeout(() => this.connect(), 3000);
-    }
+    this.attempts++;
+    setTimeout(() => this.connect(), 3000);
   }
 
   public send(data: ArrayBufferLike): boolean {

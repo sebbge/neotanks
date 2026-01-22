@@ -20,3 +20,10 @@ impl Deref for Mass {
     &self.0
   }
 }
+
+#[derive(Clone, Default)]
+pub struct MouseInput {
+  pub pos: geo::Vec2,
+  pub left: bool,
+  pub right: bool,
+}

@@ -1,16 +1,21 @@
+#![allow(clippy::collapsible_if)]
 use super::Entities;
-use crate::types::geo::Rect;
+use crate::entity::base::physics::CollideWith;
+use crate::types::{Id, geo::Rect};
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 mod delta;
 use delta::Delta;
-pub use delta::{BulletUpdate, Death, DeltaSnapshot, Entity, FullSnapshot, ShapeUpdate, TankUpdate};
+pub use delta::{BulletUpdate, Death, DeltaSnapshot, FullSnapshot, GridEntity, ShapeUpdate, TankUpdate};
+
+type Deaths = HashMap<Id, Death>;
 
 pub struct Sim {
   pub delta: Delta,
-  seen_pairs: HashSet<(u32, u32)>,
+  seen_pairs: HashSet<(GridEntity, GridEntity)>,
 }
+
 impl Sim {
   pub fn new(cell_size: f32) -> Self {
     Self {
@@ -20,410 +25,130 @@ impl Sim {
   }
 
   pub fn simulate(&mut self, dt: f32, entities: &mut Entities, bounds: &Rect) {
-    entities.shapes.retain(|_, s| s.base.health > 0.0 || s.data.death_timer > 0.0);
-    entities.bullets.retain(|_, b| b.health > 0.0 || b.data.death_timer > 0.0);
+    entities.tanks.retain(|_, t| !t.is_dead());
+    entities.shapes.retain(|_, s| !s.is_dead() || s.death_timer > 0.0);
+    entities.bullets.retain(|_, b| !b.is_dead() || b.death_timer > 0.0);
 
     self.delta.update_and_refill(dt, entities, bounds);
-    self.collide_shape_shape(entities);
-    self.collide_bullet_tank(entities);
-    self.collide_bullet_shape(entities);
-    self.colllide_tank_shape(entities);
-    self.collide_tank_tank(entities);
+    self.collide(entities);
   }
 
-  fn collide_shape_shape(&mut self, entities: &mut Entities) {
+  fn collide(&mut self, entities: &mut Entities) {
     self.seen_pairs.clear();
-    let grid = &self.delta.grid;
     let seen = &mut self.seen_pairs;
 
-    for cell in grid.cells() {
-      for a in 0..cell.len() {
-        let entity = &cell[a];
-        let id1 = match entity {
-          delta::Entity::Shape(id) => id,
-          _ => continue,
-        };
-
-        for entity in cell.iter().skip(a + 1) {
-          let id2 = match entity {
-            delta::Entity::Shape(id) => id,
-            _ => continue,
-          };
-
-          let id1 = *id1;
-          let id2 = *id2;
-          let (small, large) = if id1 < id2 { (id1, id2) } else { (id2, id1) };
-          if !seen.insert((small, large)) {
-            continue;
-          }
-          //
-
-          let (p1, r1, m1, v1) = {
-            let s = &entities.shapes[&id1];
-            (s.pos, s.hitbox_radius(), *s.mass, s.vel)
-          };
-          let (p2, r2, m2, v2) = {
-            let s = &entities.shapes[&id2];
-            (s.pos, s.hitbox_radius(), *s.mass, s.vel)
-          };
-
-          let delta = p2 - p1;
-          let dist_sq = delta.length_squared();
-          let min_dist = r1 + r2;
-
-          if dist_sq == 0.0 || dist_sq >= min_dist * min_dist {
-            continue;
-          }
-
-          // normal
-          let dist = dist_sq.sqrt();
-          let normal = delta / dist;
-          let overlap = min_dist - dist;
-
-          //
-          let inv_mass_sum = m1 + m2;
-          if inv_mass_sum > 0.0 {
-            let percent = 0.4;
-            let correction = normal * (overlap * percent / inv_mass_sum);
-
-            if let Some(s1) = entities.shapes.get_mut(&id1) {
-              s1.pos -= correction * m1;
-            }
-            if let Some(s2) = entities.shapes.get_mut(&id2) {
-              s2.pos += correction * m2;
-            }
-          }
-
-          let rel_vel = v2 - v1;
-          let vel_along_normal = rel_vel.dot(normal);
-
-          if vel_along_normal > 0.0 {
-            continue;
-          }
-
-          let restitution = 0.2;
-          let j = -(1.0 + restitution) * vel_along_normal / inv_mass_sum.max(1e-6);
-          let impulse = normal * j;
-
-          if let Some(s1) = entities.shapes.get_mut(&id1) {
-            s1.vel -= impulse * m1;
-          }
-          if let Some(s2) = entities.shapes.get_mut(&id2) {
-            s2.vel += impulse * m2;
-          }
-        }
-      }
-    }
-  }
-
-  fn collide_bullet_tank(&mut self, entities: &mut Entities) {
+    let deaths = &mut self.delta.deaths;
     for cell in self.delta.grid.cells() {
       for a in 0..cell.len() {
-        let entity = &cell[a];
-        let bullet_id = match entity {
-          Entity::Bullet(id) => id,
-          _ => continue,
-        };
-
-        let bullet = match entities.bullets.get_mut(bullet_id) {
-          Some(b) if b.can_collide() && b.health > 0.0 => b,
-          _ => continue,
-        };
-
-        for entity in cell.iter() {
-          let tank_id = match entity {
-            Entity::Tank(id) => id,
-            _ => continue,
-          };
-
-          if bullet.owner_id == *tank_id {
+        let e1 = cell[a];
+        for e2 in cell.iter().skip(a + 1).copied() {
+          let (p1, p2) = if e1 < e2 { (e1, e2) } else { (e2, e1) };
+          if !seen.insert((p1, p2)) {
             continue;
           }
 
-          let (hit, tank_level) = {
-            let tank = match entities.tanks.get(tank_id) {
-              Some(t) => t,
-              None => continue,
-            };
+          match (p1, p2) {
+            (GridEntity::Bullet(b), GridEntity::Shape(s)) => Self::coll_bullet_shape(b, s, entities),
+            (GridEntity::Tank(t), GridEntity::Shape(s)) => Self::coll_tank_shape(t, s, entities, deaths),
+            (GridEntity::Bullet(b), GridEntity::Tank(t)) => Self::coll_bullet_tank(b, t, entities, deaths),
 
-            if !bullet.hits(tank.pos, tank.bbox.radius) {
-              continue;
-            }
-
-            (true, tank.level)
-          };
-
-          if !hit {
-            continue;
-          }
-
-          //
-          bullet.hit(1.0);
-
-          let tank_died = if let Some(tank) = entities.tanks.get_mut(tank_id) {
-            tank.take_damage(bullet.damage)
-          } else {
-            false
-          };
-
-          if tank_died {
-            let xp_reward = 50 + (tank_level as u32 * 10);
-
-            if let Some(killer) = entities.tanks.get_mut(&bullet.owner_id) {
-              killer.xp(xp_reward);
-            }
-
-            if entities.tanks.contains_key(&bullet.owner_id)
-              && let Some(victim) = entities.tanks.remove(tank_id)
-            {
-              self.delta.deaths.insert(*tank_id, (victim, Entity::Tank(bullet.owner_id)));
-            }
-          }
-
-          if bullet.health <= 0.0 {
-            break;
-          }
-        }
-      }
-    }
-    entities.tanks.retain(|_, t| t.health > 0.0);
-  }
-
-  fn collide_bullet_shape(&self, entities: &mut Entities) {
-    for cell in self.delta.grid.cells() {
-      for a in 0..cell.len() {
-        let entity = &cell[a];
-        let bullet_id = match entity {
-          Entity::Bullet(id) => id,
-          _ => continue,
-        };
-
-        let bullet = match entities.bullets.get_mut(bullet_id) {
-          Some(b) if b.can_collide() && b.health > 0.0 => b,
-          _ => continue,
-        };
-
-        let dir = bullet.vel.normalized();
-        let owner_id = bullet.owner_id;
-
-        for entity in cell.iter() {
-          let shape_id = match entity {
-            Entity::Shape(id) => id,
-            _ => continue,
-          };
-
-          let shape = match entities.shapes.get_mut(shape_id) {
-            Some(s) => s,
-            None => continue,
-          };
-
-          if !bullet.hits(shape.pos, shape.hitbox_radius()) {
-            continue;
-          }
-          //
-
-          let push_force = 50.0;
-          let base = &mut shape.base;
-          base.vel += dir * push_force * *base.mass;
-
-          let destroyed = shape.take_damage(bullet.damage);
-          if destroyed && let Some(tank) = entities.tanks.get_mut(&owner_id) {
-            tank.xp(shape.xp);
-          }
-
-          bullet.hit(1.0);
-          if bullet.health <= 0.0 {
-            break;
+            (GridEntity::Tank(t1), GridEntity::Tank(t2)) => Self::coll_tank_tank(t1, t2, entities, deaths),
+            (GridEntity::Bullet(b1), GridEntity::Bullet(b2)) => Self::coll_bullet_bullet(b1, b2, entities),
+            (GridEntity::Shape(s1), GridEntity::Shape(s2)) => Self::coll_shape_shape(s1, s2, entities),
+            _ => {}
           }
         }
       }
     }
   }
 
-  fn colllide_tank_shape(&mut self, entities: &mut Entities) {
-    for cell in self.delta.grid.cells() {
-      for a in 0..cell.len() {
-        let entity = &cell[a];
-        let tank_id = match entity {
-          Entity::Tank(id) => id,
-          _ => continue,
-        };
+  fn coll_bullet_shape(b_id: Id, s_id: Id, entities: &mut Entities) {
+    let (Some(bullet), Some(shape)) = (entities.bullets.get_mut(&b_id), entities.shapes.get_mut(&s_id)) else {
+      return;
+    };
 
-        let (mut t_pos, mut t_vel, t_rad, t_imass, body_damage, can_body_damage) = {
-          let t = match entities.tanks.get(tank_id) {
-            Some(t) => t,
-            None => continue,
-          };
-          (t.pos, t.vel, t.bbox.radius, *t.mass, t.damage, t.can_damage())
-        };
+    if let Some((_bullet_died, shape_died)) = bullet.collide(shape) {
+      if shape_died {
+        if let Some(tank) = entities.tanks.get_mut(&bullet.owner_id) {
+          tank.xp(shape.xp);
+        }
+      }
+    }
+  }
 
-        for entity in cell.iter() {
-          let shape_id = match entity {
-            Entity::Shape(id) => id,
-            _ => continue,
-          };
+  fn coll_tank_shape(t_id: Id, s_id: Id, entities: &mut Entities, deaths: &mut Deaths) {
+    let (Some(tank), Some(shape)) = (entities.tanks.get_mut(&t_id), entities.shapes.get_mut(&s_id)) else {
+      return;
+    };
 
-          let shape = match entities.shapes.get_mut(shape_id) {
-            Some(s) => s,
-            None => continue,
-          };
+    if let Some((tank_died, shape_died)) = tank.collide(shape) {
+      if shape_died {
+        tank.xp(shape.xp);
+      }
+      if tank_died {
+        if let Some(victim) = entities.tanks.remove(&t_id) {
+          deaths.insert(t_id, (victim, GridEntity::Shape(s_id)));
+        }
+      }
+    }
+  }
 
-          let delta = t_pos - shape.pos;
-          let dist2 = delta.length_squared();
-          let min_dist = t_rad + shape.hitbox_radius();
+  fn coll_bullet_tank(b_id: Id, t_id: Id, entities: &mut Entities, deaths: &mut Deaths) {
+    let owner_id = entities.bullets.get(&b_id).map(|b| b.owner_id);
 
-          if dist2 == 0.0 || dist2 >= min_dist * min_dist {
-            continue;
+    let (Some(bullet), Some(tank)) = (entities.bullets.get_mut(&b_id), entities.tanks.get_mut(&t_id)) else {
+      return;
+    };
+
+    if let Some((_bullet_died, tank_died)) = bullet.collide(tank) {
+      if tank_died {
+        let xp_reward = 50 + (tank.level as u32 * 10);
+        if let Some(owner_id) = owner_id {
+          if let Some(killer) = entities.tanks.get_mut(&owner_id) {
+            killer.xp(xp_reward);
           }
-
-          let dist = dist2.sqrt();
-          let normal = delta / dist;
-          let overlap = min_dist - dist;
-
-          let s_imass = *shape.mass;
-
-          if t_imass == 0.0 && s_imass == 0.0 {
-            continue;
-          }
-
-          let inv_sum = t_imass + s_imass;
-
-          let rel_vel = t_vel - shape.vel;
-          let vel_along_normal = rel_vel.dot(normal);
-
-          if vel_along_normal < 0.0 {
-            let restitution = 0.5;
-            let j = -(1.0 + restitution) * vel_along_normal;
-            let base_impulse = j / inv_sum;
-            let impulse_mag = base_impulse.max(125.0);
-            let impulse = normal * impulse_mag;
-
-            if let Some(tank) = entities.tanks.get_mut(tank_id) {
-              let factor = if t_imass > s_imass { 2.0 } else { 1.0 };
-              tank.vel += impulse * t_imass * factor;
-              t_vel = tank.vel;
+          if entities.tanks.contains_key(&owner_id) {
+            if let Some(victim) = entities.tanks.remove(&t_id) {
+              deaths.insert(t_id, (victim, GridEntity::Tank(owner_id)));
             }
-            let factor = if s_imass > t_imass { 1.2 } else { 1.0 };
-            shape.vel -= impulse * s_imass * factor;
-          }
-
-          let percent = 0.8;
-          let correction = normal * (overlap * percent / inv_sum);
-          if let Some(tank) = entities.tanks.get_mut(tank_id) {
-            tank.pos += correction * t_imass;
-            t_pos = tank.pos;
-          }
-          shape.pos -= correction * s_imass;
-
-          if can_body_damage {
-            let mut was_killed = false;
-            if let Some(tank) = entities.tanks.get_mut(tank_id) {
-              tank.apply_damage_cooldown();
-              was_killed = tank.take_damage(shape.damage);
-            }
-
-            if was_killed && let Some(victim) = entities.tanks.remove(tank_id) {
-              self.delta.deaths.insert(*tank_id, (victim, Entity::Shape(*shape_id)));
-            }
-          }
-
-          if shape.take_damage(body_damage)
-            && let Some(tank) = entities.tanks.get_mut(tank_id)
-          {
-            tank.xp(shape.xp);
           }
         }
       }
     }
   }
 
-  fn collide_tank_tank(&mut self, entities: &mut Entities) {
-    self.seen_pairs.clear();
-    let grid = &self.delta.grid;
-    let seen = &mut self.seen_pairs;
+  fn coll_tank_tank(id1: Id, id2: Id, entities: &mut Entities, deaths: &mut Deaths) {
+    let [Some(t1), Some(t2)] = entities.tanks.get_disjoint_mut([&id1, &id2]) else {
+      return;
+    };
 
-    for cell in grid.cells() {
-      for a in 0..cell.len() {
-        let entity = &cell[a];
-        let id1 = match entity {
-          Entity::Tank(id) => id,
-          _ => continue,
-        };
+    let Some((t1_died, t2_died)) = t1.collide(t2) else {
+      return;
+    };
 
-        for entity in cell.iter().skip(a + 1) {
-          let id2 = match entity {
-            Entity::Tank(id) => id,
-            _ => continue,
-          };
-
-          let id1 = *id1;
-          let id2 = *id2;
-          let (small, large) = if id1 < id2 { (id1, id2) } else { (id2, id1) };
-          if !seen.insert((small, large)) {
-            continue;
-          }
-
-          let (damage1, damage2, tank1_can_damage, tank2_can_damage, normal, overlap) = {
-            let t1 = match entities.tanks.get(&id1) {
-              Some(t) => t,
-              None => continue,
-            };
-            let t2 = match entities.tanks.get(&id2) {
-              Some(t) => t,
-              None => continue,
-            };
-
-            let delta = t1.pos - t2.pos;
-            let dist_sq = delta.length_squared();
-            let min_dist = t1.bbox.radius + t2.bbox.radius;
-
-            if dist_sq == 0.0 || dist_sq >= min_dist * min_dist {
-              continue;
-            }
-
-            let dist = dist_sq.sqrt();
-            let normal = delta / dist;
-            let overlap = (min_dist - dist) * 0.5;
-
-            (t1.damage, t2.damage, t1.can_damage(), t2.can_damage(), normal, overlap)
-          };
-
-          let mut tank1_died = false;
-          let mut tank2_died = false;
-
-          if let Some(t1) = entities.tanks.get_mut(&id1) {
-            t1.pos += normal * overlap;
-
-            if tank2_can_damage {
-              tank1_died = t1.take_damage(damage2);
-            }
-
-            if tank1_can_damage {
-              t1.apply_damage_cooldown();
-            }
-          }
-
-          if let Some(t2) = entities.tanks.get_mut(&id2) {
-            t2.pos -= normal * overlap;
-
-            if tank1_can_damage {
-              tank2_died = t2.take_damage(damage1);
-            }
-
-            if tank2_can_damage {
-              t2.apply_damage_cooldown();
-            }
-          }
-
-          if tank1_died && let Some(victim) = entities.tanks.remove(&id1) {
-            self.delta.deaths.insert(id1, (victim, Entity::Tank(id2)));
-          }
-
-          if tank2_died && let Some(victim) = entities.tanks.remove(&id2) {
-            self.delta.deaths.insert(id2, (victim, Entity::Tank(id1)));
-          }
-        }
+    if t1_died {
+      if let Some(victim) = entities.tanks.remove(&id1) {
+        deaths.insert(id1, (victim, GridEntity::Tank(id2)));
       }
     }
+    if t2_died {
+      if let Some(victim) = entities.tanks.remove(&id2) {
+        deaths.insert(id2, (victim, GridEntity::Tank(id1)));
+      }
+    }
+  }
+
+  fn coll_bullet_bullet(id1: Id, id2: Id, entities: &mut Entities) {
+    let [Some(b1), Some(b2)] = entities.bullets.get_disjoint_mut([&id1, &id2]) else {
+      return;
+    };
+    let _ = b1.collide(b2);
+  }
+
+  fn coll_shape_shape(id1: Id, id2: Id, entities: &mut Entities) {
+    let [Some(s1), Some(s2)] = entities.shapes.get_disjoint_mut([&id1, &id2]) else {
+      return;
+    };
+    let _ = s1.collide(s2);
   }
 }

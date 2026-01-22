@@ -1,12 +1,12 @@
 #[repr(u8)]
 pub enum TankUpdate {
-  Pos = 0,
-  Angle = 1,
-  Recoils = 2,
-  Health = 3,
-  Progress = 4,
-  Props = 5,
-  Static = 6,
+  Pos,
+  Angle,
+  Recoils,
+  Health,
+  Progress,
+  Props,
+  Static,
 }
 
 #[repr(u8)]

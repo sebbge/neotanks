@@ -24,10 +24,10 @@ export class Game {
       if (
         e.code === 'Enter' &&
         this.state === Game.State.Playing &&
-        this.player.death &&
+        this.player.isDead() &&
         this.controller.isConnected()
       ) {
-        this.player.death = null;
+        this.player.clearDeath();
         this.controller.joinGame(this.ui.getName());
       }
 
@@ -60,11 +60,11 @@ export class Game {
 
   // onPacket
   public p_pong(payload: Protocol.Packet.Input.Pong) {
-    this.player.set(payload.playerId);
+    this.player.setId(payload.playerId);
   }
 
   public p_welcome(payload: Protocol.Packet.Input.Welcome) {
-    this.player.set(payload.playerId);
+    this.player.setId(payload.playerId);
     this.world.setBounds(payload.worldBounds);
     this.world.setDefs(payload.defs);
   }
@@ -75,8 +75,8 @@ export class Game {
 
   public p_playerJoined(payload: Protocol.Packet.Input.PlayerJoined) {
     console.log('Player ' + payload.id + ' joined');
-    if (payload.id === this.player.id) {
-      this.player.death = null;
+    if (payload.id === this.player.getId()) {
+      this.player.clearDeath();
       this.state = Game.State.Playing;
     }
   }
@@ -115,17 +115,20 @@ export class Game {
       this.world.update.locals(dt);
 
       this.player.retrieve(this.world.getTank.bind(this.world));
-      if (this.player.tank) {
+      const localTank = this.player.getTank();
+      if (localTank) {
         const input = this.player.buildInput(this.world.render.canvas);
         if (input) this.controller.input(input);
-        this.world.spectate(this.player.tank.pos, this.player.tank.fov);
-      } else if (this.player.death) this.world.spectateDeath(this.player.death);
-      else console.error(' No player & no death');
+        this.world.spectate(localTank.pos, localTank.fov);
+      } else {
+        const death = this.player.getDeath();
+        if (death) this.world.spectateDeath(death);
+        else console.error('No player & no death');
+      }
 
       this.world.render.render(this.player, this.controller.latency, this.controller.avgPacketSize, dt);
 
-      if (this.player.tank)
-        this.ui.renderEvolution(this.world.render.canvas, this.player.tank, this.world.render.defs.get(), dt);
+      if (localTank) this.ui.renderEvolution(this.world.render.canvas, localTank, this.world.render.defs.get(), dt);
     } else if (this.state === Game.State.Ready) {
       this.ui.setVisible(true);
 

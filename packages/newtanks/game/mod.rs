@@ -1,5 +1,5 @@
 use engine::types::{
-  Id, ModelId,
+  Id, ModelId, MouseInput,
   geo::{Angle, Radians, Rect, Vec2},
 };
 use engine::world::{Command, World, WorldEvent, WorldSettings};
@@ -190,10 +190,23 @@ impl GameHandle {
       match msg {
         ClientMessage::Join { name } => self.add_player(player_id, name).await,
         ClientMessage::Leave => self.remove_player(player_id).await,
-        ClientMessage::Input { x, y, angle, shooting } => {
-          let t_pos = Vec2::new(x, y);
-          let t_angle = Angle::radians(angle);
-          self.update_player_input(player_id, t_pos, t_angle, shooting).await;
+        ClientMessage::Input {
+          x,
+          y,
+          ma,
+          ml,
+          mr,
+          mx,
+          my,
+        } => {
+          let mov = Vec2::new(x, y);
+          let t_angle = Angle::radians(ma);
+          let mouse = MouseInput {
+            left: ml,
+            right: mr,
+            pos: Vec2::new(mx, my),
+          };
+          self.update_player_input(player_id, mov, t_angle, mouse).await;
         }
         ClientMessage::Upgrade { stat: stat_index } => {
           self.upgrade_stat(player_id, stat_index).await;
@@ -229,8 +242,8 @@ impl GameHandle {
     let _ = self.tx.send(Command::Evolve { id, mid }).await;
   }
 
-  async fn update_player_input(&self, id: Id, pos: Vec2, angle: Angle<Radians>, shoot: bool) {
-    let _ = self.tx.send(Command::Input { id, pos, angle, shoot }).await;
+  async fn update_player_input(&self, id: Id, mov: Vec2, angle: Angle<Radians>, mouse: MouseInput) {
+    let _ = self.tx.send(Command::Input { id, mov, angle, mouse }).await;
   }
 }
 

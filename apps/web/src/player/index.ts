@@ -5,17 +5,28 @@ import {Vec2} from '@/types';
 import {Tank} from '@/world/entity';
 
 export class Player {
-  public id: number | null = null;
-  public tank: Tank | null | undefined;
-  public death: Protocol.Packet.Input.Death | null = null;
+  private id: number | null = null;
+  private tank: Tank | null | undefined;
+  private death: Protocol.Packet.Input.Death | null = null;
   public inputs: Inputs = new Inputs();
 
-  public set(playerId: number) {
+  public getId(): number | null {
+    return this.id;
+  }
+
+  public setId(playerId: number): void {
     this.id = playerId;
+  }
+  //
+  public isDead(): boolean {
+    return !!this.death && !this.tank;
+  }
+
+  public getDeath(): Protocol.Packet.Input.Death | null {
+    return this.death;
   }
 
   public setDeath(death: Protocol.Packet.Input.Death) {
-    console.log(death);
     if (death.victimId === this.id) {
       this.death = death;
       this.id = null;
@@ -23,7 +34,16 @@ export class Player {
     }
   }
 
-  public retrieve(getTank: (id: number) => Tank | undefined) {
+  public clearDeath(): void {
+    this.death = null;
+  }
+  //
+
+  public getTank(): Tank | null {
+    return this.tank ?? null;
+  }
+
+  public retrieve(getTank: (id: number) => Tank | undefined): void {
     if (!this.id) return;
     if (this.tank && this.tank.id === this.id) return;
     this.tank = getTank(this.id);
@@ -39,8 +59,8 @@ export class Player {
     if (this.inputs.keys.has('KeyA') || this.inputs.keys.has('ArrowLeft')) moveX -= 1;
     if (this.inputs.keys.has('KeyD') || this.inputs.keys.has('ArrowRight')) moveX += 1;
 
-    const worldPos = canvas.camera.screenToWorld(this.inputs.mousePos.x, this.inputs.mousePos.y);
-    const targetAngle = Math.atan2(worldPos.y - this.tank.pos.y, worldPos.x - this.tank.pos.x);
+    const mouseWorldPos = canvas.camera.screenToWorld(this.inputs.mousePos.x, this.inputs.mousePos.y);
+    const targetAngle = Math.atan2(mouseWorldPos.y - this.tank.pos.y, mouseWorldPos.x - this.tank.pos.x);
 
     this.tank.tAngle = targetAngle;
 
@@ -48,7 +68,10 @@ export class Player {
       x: moveX,
       y: moveY,
       angle: targetAngle,
-      shooting: this.inputs.leftClick,
+      leftClick: this.inputs.leftClick,
+      rightClick: this.inputs.rightClick,
+      mouseX: mouseWorldPos.x,
+      mouseY: mouseWorldPos.y,
     };
   }
 }
@@ -65,12 +88,13 @@ export class Inputs {
     });
     canvas.getElement().addEventListener('mousedown', (e) => {
       if (e.button === 0) this.leftClick = true;
-      if (e.button === 1) this.rightClick = true;
+      if (e.button === 2) this.rightClick = true;
     });
     canvas.getElement().addEventListener('mouseup', (e) => {
       if (e.button === 0) this.leftClick = false;
-      if (e.button === 1) this.rightClick = false;
+      if (e.button === 2) this.rightClick = false;
     });
+    canvas.getElement().addEventListener('contextmenu', (e) => e.preventDefault());
 
     // keyboard
     window.addEventListener('keydown', (e) => {

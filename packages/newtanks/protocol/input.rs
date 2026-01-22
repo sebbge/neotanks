@@ -5,11 +5,25 @@ use std::io::{Read, Result};
 
 pub enum ClientMessage {
   Ping,
-  Join { name: String },
+  Join {
+    name: String,
+  },
   Leave,
-  Input { x: f32, y: f32, angle: f32, shooting: bool },
-  Evolve { mid: ModelId },
-  Upgrade { stat: u8 },
+  Input {
+    x: f32,
+    y: f32,
+    ma: f32,
+    ml: bool,
+    mr: bool,
+    mx: f32,
+    my: f32,
+  },
+  Evolve {
+    mid: ModelId,
+  },
+  Upgrade {
+    stat: u8,
+  },
 }
 impl ClientMessage {
   pub fn decode(data: &[u8]) -> Result<Self> {
@@ -40,9 +54,20 @@ impl ClientMessage {
           _ => 0.0,
         };
 
-        let angle = Quant::deq_angle_u16(q_angle);
-        let shooting = (flags & (1 << 4)) != 0;
-        Ok(ClientMessage::Input { x, y, angle, shooting })
+        let ma = Quant::deq_angle_u16(q_angle);
+        let ml = (flags & (1 << 4)) != 0;
+        let mr = (flags & (1 << 5)) != 0;
+        let mx = read_f32(&mut cursor)?;
+        let my = read_f32(&mut cursor)?;
+        Ok(ClientMessage::Input {
+          x,
+          y,
+          ma,
+          ml,
+          mr,
+          mx,
+          my,
+        })
       }
 
       MessageType::Join => {
@@ -79,6 +104,12 @@ fn read_u16(cursor: &mut &[u8]) -> Result<u16> {
   let mut buf = [0u8; 2];
   cursor.read_exact(&mut buf)?;
   Ok(u16::from_le_bytes(buf))
+}
+
+fn read_f32(cursor: &mut &[u8]) -> Result<f32> {
+  let mut buf = [0u8; 4];
+  cursor.read_exact(&mut buf)?;
+  Ok(f32::from_le_bytes(buf))
 }
 
 fn read_string(cursor: &mut &[u8], len: usize) -> Result<String> {

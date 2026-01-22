@@ -56,7 +56,6 @@ export class InputPacket {
 
       const cannonCount = r.u8();
       const cannons: Protocol.CannonDef[] = [];
-
       for (let c = 0; c < cannonCount; c++) {
         const dist = new Vec2(r.f32(), r.f32());
         const angleOffset = r.f32();
@@ -84,6 +83,7 @@ export class InputPacket {
     const BULLET_FULL_MASK = 0x07;
     const SHAPE_FULL_MASK = 0x0f;
 
+    // tanks+
     const tanksUpdatedCount = r.vu32();
     const tanksUpdated: Array<{id: number; mask: number; fields: any}> = [];
     for (let i = 0; i < tanksUpdatedCount; i++) {
@@ -140,10 +140,12 @@ export class InputPacket {
       tanksUpdated.push({id, mask, fields});
     }
 
+    // tanks-
     const tanksRemovedCount = r.vu32();
     const tanksRemoved: number[] = [];
     for (let i = 0; i < tanksRemovedCount; i++) tanksRemoved.push(r.vu32());
 
+    // bullets+
     const bulletsUpdatedCount = r.vu32();
     const bulletsUpdated: Array<{id: number; mask: number; fields: any}> = [];
     for (let i = 0; i < bulletsUpdatedCount; i++) {
@@ -175,10 +177,12 @@ export class InputPacket {
       bulletsUpdated.push({id, mask, fields});
     }
 
+    // bullets-
     const bulletsRemovedCount = r.vu32();
     const bulletsRemoved: number[] = [];
     for (let i = 0; i < bulletsRemovedCount; i++) bulletsRemoved.push(r.vu32());
 
+    // shapes+
     const shapesUpdatedCount = r.vu32();
     const shapesUpdated: Array<{id: number; mask: number; fields: any}> = [];
     for (let i = 0; i < shapesUpdatedCount; i++) {
@@ -214,6 +218,7 @@ export class InputPacket {
       shapesUpdated.push({id, mask, fields});
     }
 
+    // shapes-
     const shapesRemovedCount = r.vu32();
     const shapesRemoved: number[] = [];
     for (let i = 0; i < shapesRemovedCount; i++) shapesRemoved.push(r.vu32());

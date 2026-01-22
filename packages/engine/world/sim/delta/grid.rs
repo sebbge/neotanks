@@ -21,15 +21,15 @@ pub struct Visible {
 }
 
 #[repr(u8)]
-#[derive(Clone, Copy, Debug)]
-pub enum Entity {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum GridEntity {
   Tank(Id),
   Bullet(Id),
   Shape(Id),
 }
 
 pub struct SpatialGrid {
-  cells: HashMap<Cell, Vec<Entity>>,
+  cells: HashMap<Cell, Vec<GridEntity>>,
   cell_size: f32,
 }
 impl SpatialGrid {
@@ -44,18 +44,18 @@ impl SpatialGrid {
   }
 
   pub fn add_tank(&mut self, id: Id, pos: Vec2, radius: Radius) {
-    self.add(Entity::Tank(id), pos, radius);
+    self.add(GridEntity::Tank(id), pos, radius);
   }
 
   pub fn add_bullet(&mut self, id: Id, pos: Vec2, radius: Radius) {
-    self.add(Entity::Bullet(id), pos, radius);
+    self.add(GridEntity::Bullet(id), pos, radius);
   }
 
   pub fn add_shape(&mut self, id: Id, pos: Vec2, radius: Radius) {
-    self.add(Entity::Shape(id), pos, radius);
+    self.add(GridEntity::Shape(id), pos, radius);
   }
 
-  fn add(&mut self, entity: Entity, pos: Vec2, radius: Radius) {
+  fn add(&mut self, entity: GridEntity, pos: Vec2, radius: Radius) {
     let min = pos - Vec2::splat(radius);
     let max = pos + Vec2::splat(radius);
 
@@ -88,17 +88,17 @@ impl SpatialGrid {
         if let Some(entities) = self.cells.get(&Cell(x, y)) {
           for entity in entities {
             match entity {
-              Entity::Tank(id) => {
+              GridEntity::Tank(id) => {
                 if seen_tanks.insert(*id) {
                   out.tanks.push(*id)
                 }
               }
-              Entity::Bullet(id) => {
+              GridEntity::Bullet(id) => {
                 if seen_bullets.insert(*id) {
                   out.bullets.push(*id)
                 }
               }
-              Entity::Shape(id) => {
+              GridEntity::Shape(id) => {
                 if seen_shapes.insert(*id) {
                   out.shapes.push(*id)
                 }
@@ -112,7 +112,7 @@ impl SpatialGrid {
     out
   }
 
-  pub fn cells(&self) -> impl Iterator<Item = &Vec<Entity>> {
+  pub fn cells(&self) -> impl Iterator<Item = &Vec<GridEntity>> {
     self.cells.values()
   }
 }
