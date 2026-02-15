@@ -1,17 +1,19 @@
 use engine::types::Id;
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::atomic::AtomicU32};
 use tokio::sync::{RwLock, mpsc::UnboundedSender};
 
 pub(super) type Tx = UnboundedSender<Vec<u8>>;
 
 pub(super) struct ClientRegistry {
+  counter: AtomicU32,
   conns: RwLock<HashMap<Id, Tx>>,
   max_connections: u32,
 }
 impl ClientRegistry {
   pub(super) fn new(max_connections: u32) -> Self {
     Self {
+      counter: AtomicU32::new(1),
       max_connections,
       conns: RwLock::new(HashMap::new()),
     }
@@ -22,7 +24,7 @@ impl ClientRegistry {
       return None;
     }
 
-    let id = crate::player_id();
+    let id = self.counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     self.conns.write().await.insert(id, tx);
     Some(id)
   }

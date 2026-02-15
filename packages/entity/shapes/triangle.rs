@@ -1,11 +1,11 @@
 use super::ShapeColor;
-use engine::entity::shape::{Shape, ShapeFactory, ShapeModel};
-use engine::types::geo::{RPoly, Vec2};
+use engine::entity::shape::factory::*;
 
-pub struct Triangle(pub Shape);
+use crate::modules::{common::damage::BasicDamage, shape::Drift};
+
+pub struct Triangle;
 impl ShapeFactory for Triangle {
   const MODEL: ShapeModel = ShapeModel {
-    id: crate::shape_id,
     name: "Triangle",
     mass: 6.0,
     color: ShapeColor::Red as u32,
@@ -15,10 +15,12 @@ impl ShapeFactory for Triangle {
     xp_value: 25,
     min_speed: -0.3,
     max_speed: 0.3,
+
+    modules: &[mod_!(Drift), mod_!(BasicDamage)],
   };
 
   type Params = Vec2;
-  fn new(pos: Self::Params) -> Self {
-    Self(Self::MODEL.create(pos))
+  fn spawn(pos: Self::Params) -> Shape {
+    Self::MODEL.create(pos)
   }
 }

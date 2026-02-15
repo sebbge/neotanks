@@ -1,32 +1,22 @@
 use super::Tank;
-use crate::entity::base::physics::{Collidable, CollideWith, Physics, Updatable};
+use super::base::physics::{Collidable, CollideWith, Physics, Updatable};
 use crate::types::geo::Rect;
 
-pub struct TankContext {
-  pub world_bounds: Rect,
-}
 impl Updatable for Tank {
-  type Ctx = TankContext;
-  fn update(&mut self, dt: f32, ctx: &Self::Ctx) -> bool {
+  type Ctx = Rect;
+  fn update(&mut self, dt: f32, bounds: &Self::Ctx) -> bool {
     self.cooldown1 = (self.cooldown1 - dt).max(0.0);
     self.t_shoot = (self.t_shoot - dt).max(0.0);
     self.t_invulnerable = (self.t_invulnerable - dt).max(0.0);
-    self.t_regen = (self.t_regen - dt).max(0.0);
+    self.t_hit = (self.t_hit - dt).min(0.0);
 
     self.data.base.damage.stat_increase(self.stats.body_damage, 1.5);
     self.data.base.max_health.stat_increase(self.stats.max_health, 2.0);
 
-    self.data.regen_speed.stat_increase(self.data.stats.health_regen, 2.0);
+    self.modules.retain_mut(|m| m.on_update(&mut self.data, dt).keep());
 
-    if self.data.base.health < self.data.base.max_health.actual() && self.data.t_regen <= 0.0 {
-      self.data.base.health =
-        (self.data.base.health + self.data.regen_speed.actual() * dt).min(self.data.base.max_health.actual());
-    }
-
-    self.behaviors.retain(|b| b.on_update(&mut self.data, dt).keep());
-
-    self.data.base.pos = ctx.world_bounds.clamp_circle(self.data.base.pos, self.data.base.bbox.radius + 1.0);
-    self.data.base.angle = self.data.i_angle;
+    self.pos = bounds.clamp_circle(self.pos, self.bbox.radius + 1.0);
+    self.angle = self.data.i_angle;
 
     for c in &mut self.cannons {
       c.update(dt);
@@ -36,12 +26,17 @@ impl Updatable for Tank {
 }
 
 impl Collidable for Tank {
+  fn can_collide(&self) -> bool {
+    self.t_hit <= 0.0
+  }
+
   fn hit(&mut self, damage: f32) {
-    self.t_damage = Self::DAMAGE_COOLDOWN;
-    for b in &self.behaviors {
-      if !self.is_dead() {
-        b.on_damage(&mut self.data, damage);
-      }
+    if self.t_invulnerable > 0.0 {
+      return;
+    }
+    self.t_hit = Self::HIT_TIMER;
+    for m in &mut self.modules {
+      m.on_hit(&mut self.data, damage);
     }
   }
 }
@@ -58,14 +53,6 @@ impl CollideWith<Tank> for Tank {
       return None;
     }
 
-    if self.can_damage() {
-      self.hit(other.entity().damage.actual());
-    }
-
-    if other.can_damage() {
-      other.hit(self.entity().damage.actual());
-    }
-
     self.bounce_with(other, 1.0, 0.4);
 
     Some((self.is_dead(), other.is_dead()))
@@ -80,10 +67,6 @@ impl CollideWith<Shape> for Tank {
     }
     if !self.entity().overlaps(other.entity()) {
       return None;
-    }
-
-    if self.can_damage() {
-      self.hit(other.entity().damage.actual());
     }
 
     other.hit(self.entity().damage.actual());

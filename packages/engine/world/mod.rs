@@ -36,6 +36,16 @@ impl World {
     }
   }
 
+  fn add_shape(&mut self, mut shape: Shape) {
+    if self.entities.shapes.len() >= self.settings.max_shapes(self.bounds.area()) {
+      return;
+    }
+
+    shape.id = self.entities.sid.next();
+    shape.pos = self.safe_spawn_pos(shape.bbox.radius);
+    self.entities.shapes.insert(shape.id, shape);
+  }
+
   fn add_tank(&mut self, mut tank: Tank) -> (Id, String, Vec2) {
     self.sim.delta.deaths.remove(&tank.id);
 
@@ -44,7 +54,7 @@ impl World {
     let id = tank.id;
     let name = tank.name.clone();
     let pos = tank.pos;
-    self.entities.tanks.insert(id, tank);
+    self.entities.tanks.insert(tank.id, tank);
     println!("Player {} joined", id);
     (id, name, pos)
   }
@@ -53,15 +63,6 @@ impl World {
     self.entities.bullets.retain(|_, b| b.owner_id != id);
     println!("Player {} left", id);
     self.entities.tanks.remove(&id)
-  }
-
-  fn add_shape(&mut self, mut shape: Shape) {
-    if self.entities.shapes.len() >= self.settings.max_shapes(self.bounds.area()) {
-      return;
-    }
-
-    shape.pos = self.safe_spawn_pos(shape.bbox.radius);
-    self.entities.shapes.insert(shape.id, shape);
   }
 
   fn safe_spawn_pos(&self, entity_radius: f32) -> Vec2 {
@@ -172,7 +173,11 @@ impl World {
         let shape = self.entities.shapes.get(&id)?;
         (shape.id, shape.name.clone())
       }
-      sim::GridEntity::Bullet(_) => return None,
+      sim::GridEntity::Bullet(id) => {
+        let owner_id = self.entities.bullets.get(&id).map(|b| b.owner_id)?;
+        let tank = self.entities.tanks.get(&owner_id)?;
+        (tank.id, tank.name.clone())
+      }
     };
 
     Some((killer_id, killer_name, victim_id, victim.name.clone(), victim.level, victim.xp, victim.kills))
@@ -189,6 +194,9 @@ impl World {
 }
 
 pub enum Command {
+  Connect {
+    id: Id,
+  },
   Add {
     tank: Tank,
   },
@@ -212,9 +220,6 @@ pub enum Command {
   AddShape {
     shape: Shape,
   },
-  Connect {
-    id: Id,
-  },
 }
 
 pub enum WorldEvent {
@@ -224,13 +229,22 @@ pub enum WorldEvent {
 }
 
 use std::collections::HashMap;
-type Tanks = HashMap<Id, Tank>;
-type Bullets = HashMap<Id, Bullet>;
-type Shapes = HashMap<Id, Shape>;
+use std::sync::atomic::{AtomicU32, Ordering};
+#[derive(Default)]
+pub struct EntityId(AtomicU32);
+impl EntityId {
+  pub fn next(&self) -> u32 {
+    self.0.fetch_add(1, Ordering::Relaxed)
+  }
+}
 
 #[derive(Default)]
 struct Entities {
-  tanks: Tanks,
-  bullets: Bullets,
-  shapes: Shapes,
+  tanks: HashMap<Id, Tank>,
+
+  bid: EntityId,
+  bullets: HashMap<Id, Bullet>,
+
+  sid: EntityId,
+  shapes: HashMap<Id, Shape>,
 }

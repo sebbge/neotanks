@@ -1,10 +1,13 @@
-use super::*;
+use super::{TankColor, TankFov};
+use engine::entity::bullet::factory::*;
+use engine::entity::tank::factory::*;
 
-pub struct ArenaCloser(pub Tank);
+use crate::modules::{bullet::Projectile, common::damage::Invincible, tank::BasicMovement};
+
+pub struct ArenaCloser;
 impl TankFactory for ArenaCloser {
-  const ID: ModelId = 777;
   const MODEL: TankModel = TankModel {
-    mid: Self::ID,
+    mid: 777,
     mass: 0.0,
     bbox: RPoly::circle(72.0),
     fov: TankFov::Furthest.scale(),
@@ -16,7 +19,7 @@ impl TankFactory for ArenaCloser {
     acceleration: 600.0,
     max_speed: 400.0,
 
-    behaviors: &[&behaviors::BasicMovement(false), &behaviors::Invincible],
+    modules: &[mod_!(BasicMovement(false)), mod_!(Invincible)],
     cannons: &[CannonModel {
       dist: Vec2::new(20.0, 0.0),
       angle_offset: Angle::new(0.0),
@@ -24,18 +27,17 @@ impl TankFactory for ArenaCloser {
 
       secondary: false,
       bullet: &BulletModel {
-        id: crate::bullet_id,
         weak: false,
         speed: 800.0,
-        speed_salt: 0.0,
+        speed_f: 0.0,
         health: 10.0,
-        health_salt: 0.0,
+        health_f: 0.0,
         damage: 300.0,
-        damage_salt: 0.0,
+        damage_f: 0.0,
         mass: 1.0,
         bbox: RPoly::circle(32.0),
 
-        behaviors: &[&behaviors::bullet::Projectile],
+        modules: &[mod_!(Projectile)],
       },
       pellets: 1,
       spread: 0.0,
@@ -44,8 +46,8 @@ impl TankFactory for ArenaCloser {
     }],
   };
 
-  fn spawn(id: Id, pos: Vec2, name: String) -> Tank {
+  fn spawn(tid: u32, pos: Vec2, name: String) -> Tank {
     let color = TankColor::Yellow as u32;
-    Self::MODEL.create(id, pos, name, color, 20000)
+    Self::MODEL.create(tid, pos, name, color, 20000)
   }
 }

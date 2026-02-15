@@ -1,10 +1,9 @@
 pub mod shapes;
 pub mod tanks;
 
-use engine::{
-  entity::tank::TankFactory,
-  tree::{EvolveTree, ModelNode, tanks},
-};
+mod modules;
+
+use engine::tree::*;
 
 use tanks::*;
 pub static EVOLVE_TREE: EvolveTree = EvolveTree(tanks! {

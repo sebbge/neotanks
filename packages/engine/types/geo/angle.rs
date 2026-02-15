@@ -5,7 +5,7 @@ pub type Degrees = f32;
 pub type Radians = f32;
 
 #[derive(Clone, Copy)]
-pub struct Angle<T>(T);
+pub struct Angle<T: Clone + Copy>(T);
 impl Angle<Radians> {
   pub const ZERO: Self = Self(0.0);
 

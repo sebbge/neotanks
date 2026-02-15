@@ -13,8 +13,6 @@ use std::io::Write;
 
 mod bitmask;
 
-static WORLD_DELTA_ENCODE_COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
 pub enum ServerMessage<'a> {
   Pong {
     id: Id,
@@ -198,20 +196,9 @@ impl ServerMessage<'_> {
           Varint::write_u32(&mut buf, id);
         }
 
-        let world_delta_index = WORLD_DELTA_ENCODE_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-        let should_log_shapes = world_delta_index == 2;
-
         Varint::write_u32(&mut buf, shapes_updated.len() as u32);
-
-        let mut shapes_total_bytes: usize = 0;
-        let mut shapes_log: Vec<(Id, u8, usize, &'static str)> = Vec::new();
-        if should_log_shapes {
-          shapes_log.reserve(shapes_updated.len());
-        }
-
         for (set, s) in shapes_updated {
           let mask = shape::set_to_mask(set);
-          let start_len = buf.len();
 
           Varint::write_u32(&mut buf, s.id);
           buf.write_all(&[mask])?;
@@ -234,49 +221,6 @@ impl ServerMessage<'_> {
             buf.write_all(&s.color.to_le_bytes())?;
             buf.write_all(&s.bbox.radius.to_le_bytes())?;
             buf.write_all(&s.bbox.sides.unwrap_or_default().to_le_bytes())?;
-          }
-
-          let bytes = buf.len() - start_len;
-          shapes_total_bytes += bytes;
-
-          if should_log_shapes {
-            let fields = match (
-              (mask & shape::SHAPE_F_POS) != 0,
-              (mask & shape::SHAPE_F_ANGLE) != 0,
-              (mask & shape::SHAPE_F_HEALTH) != 0,
-              (mask & shape::SHAPE_F_STATIC) != 0,
-            ) {
-              (true, true, true, true) => "pos|angle|health|max_health|static",
-              (true, true, true, false) => "pos|angle|health|max_health",
-              (true, true, false, true) => "pos|angle|static",
-              (true, false, true, true) => "pos|health|max_health|static",
-              (false, true, true, true) => "angle|health|max_health|static",
-              (true, true, false, false) => "pos|angle",
-              (true, false, true, false) => "pos|health|max_health",
-              (true, false, false, true) => "pos|static",
-              (false, true, true, false) => "angle|health|max_health",
-              (false, true, false, true) => "angle|static",
-              (false, false, true, true) => "health|max_health|static",
-              (true, false, false, false) => "pos",
-              (false, true, false, false) => "angle",
-              (false, false, true, false) => "health|max_health",
-              (false, false, false, true) => "static",
-              (false, false, false, false) => "<none>",
-            };
-
-            shapes_log.push((s.id, mask, bytes, fields));
-          }
-        }
-
-        if should_log_shapes {
-          // debug
-          eprintln!(
-            "[net] WorldDelta shapes_updated: count={} total_bytes={} (id+mask+fields per shape)",
-            shapes_log.len(),
-            shapes_total_bytes
-          );
-          for (id, mask, bytes, fields) in shapes_log {
-            eprintln!("  - shape id={} bytes={} mask=0x{:02X} fields={}", id, bytes, mask, fields);
           }
         }
 

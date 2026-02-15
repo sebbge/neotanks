@@ -1,24 +1,25 @@
-use super::base;
-mod model;
-pub use model::{Evolution, TankFactory, TankModel, TankRenDef};
-mod physics;
-pub use physics::TankContext;
+pub mod factory;
+pub mod module;
 
-pub mod bullet;
+use super::base;
+mod physics;
+
 pub mod cannon;
 
 use crate::types::geo::{Angle, Radians, Vec2};
 
+use super::bullet::Bullet;
+use module::TankModule;
 #[non_exhaustive]
 pub struct Tank {
   pub(crate) data: TankData,
-  behaviors: Vec<&'static dyn Behavior>,
+  modules: Vec<Box<dyn TankModule>>,
   pub(crate) cannons: Vec<cannon::Cannon>,
 }
 impl Tank {
-  const DAMAGE_COOLDOWN: f32 = 0.1;
+  const HIT_TIMER: f32 = 0.04;
 
-  pub(crate) fn shoot(&mut self) -> Vec<bullet::Bullet> {
+  pub(crate) fn shoot(&mut self, bid: &crate::world::EntityId) -> Vec<Bullet> {
     if !self.data.i_mouse.left {
       return Vec::new();
     }
@@ -43,7 +44,7 @@ impl Tank {
 
     let mut bullets = Vec::new();
     for c in self.cannons.iter_mut().filter(|c| c.barrel.secondary == secondary) {
-      bullets.extend(c.try_fire(&mut self.data));
+      bullets.extend(c.try_fire(&mut self.data, bid));
     }
 
     if !bullets.is_empty() {
@@ -53,20 +54,15 @@ impl Tank {
     bullets
   }
 
-  pub(crate) fn input(&mut self, new_pos: Vec2, t_angle: Angle<Radians>, mouse: crate::types::MouseInput) {
-    self.i_dir = new_pos.normalized();
+  pub(crate) fn input(&mut self, new_dir: Vec2, t_angle: Angle<Radians>, mouse: crate::types::MouseInput) {
+    self.i_dir = new_dir.normalized();
     self.i_angle = t_angle;
     self.i_mouse = mouse;
   }
 
-  pub(crate) fn can_damage(&self) -> bool {
-    let data = &self.data;
-    self.behaviors.iter().any(|b| b.can_body_damage(data))
-  }
-
   pub fn xp(&mut self, amount: crate::types::Xp) {
-    self.data.add_xp(amount);
-    for b in &self.behaviors {
+    self.xp += amount;
+    for b in &self.modules {
       b.on_gain_xp(&mut self.data, amount);
     }
   }
@@ -77,15 +73,15 @@ impl Tank {
   }
 }
 impl Tank {
-  pub fn add_behavior(&mut self, b: &'static dyn Behavior) {
-    self.behaviors.push(b);
+  pub fn add_module(&mut self, m: fn() -> Box<dyn TankModule>) {
+    self.modules.push(m());
   }
 }
 
 // data
 
-use super::base::{Entity, Increaseable};
-use crate::types::{ModelId, MouseInput, Radius, Xp};
+use super::base::Entity;
+use crate::types::{Incr, ModelId, MouseInput, Radius, Xp};
 
 #[non_exhaustive]
 pub struct TankData {
@@ -94,11 +90,11 @@ pub struct TankData {
   pub mid: ModelId,
 
   pub base_radius: Radius,
-  pub fov: Increaseable<f32>,
+  pub fov: Incr<f32>,
 
-  pub max_speed: Increaseable<f32>,
-  pub acceleration: Increaseable<f32>,
-  pub regen_speed: Increaseable<f32>,
+  pub max_speed: Incr<f32>,
+  pub acceleration: Incr<f32>,
+  pub regen_speed: Incr<f32>,
 
   pub xp: Xp,
   pub level: u8,
@@ -107,9 +103,9 @@ pub struct TankData {
   pub kills: u32,
 
   // cannons
-  pub cadence: Increaseable<f32>, // reload time (s)
-  pub cooldown1: f32,             // (s) time remaining in current firing cycle
-  pub shot_mask: u8,              // bit0: primary half fired, bit1: secondary half fired
+  pub cadence: Incr<f32>, // reload time (s)
+  pub cooldown1: f32,     // (s) time remaining in current firing cycle
+  pub shot_mask: u8,      // bit0: primary half fired, bit1: secondary half fired
 
   // user input
   pub i_dir: Vec2,
@@ -117,23 +113,18 @@ pub struct TankData {
   pub i_mouse: MouseInput,
 
   // timers
-  pub t_regen: f32,
   pub t_shoot: f32,
   pub t_invulnerable: f32,
-  pub t_damage: f32,
+  pub t_hit: f32,
 }
 impl TankData {
-  pub(crate) fn add_xp(&mut self, xp: Xp) {
-    self.xp += xp;
-  }
-
   pub(crate) fn upgrade_stat(&mut self, stat_index: u8) -> bool {
     if self.stat_points == 0 {
       return false;
     }
 
     let stat = match stat_index {
-      0 => &mut self.stats.health_regen,
+      // 0 => &mut self.stats.health_regen,
       1 => &mut self.stats.max_health,
       2 => &mut self.stats.body_damage,
       3 => &mut self.stats.bullet_speed,
@@ -162,9 +153,9 @@ pub const XP_PER_LEVEL: [u32; MAX_LEVEL as usize] = [
   10975, 11418, 11866, 12322, 12783, 13251, 13726, 14206, 14693, 15186,
 ];
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, Copy)]
 pub struct TankStats {
-  pub health_regen: u8,
+  // pub health_regen: u8,
   pub max_health: u8,
   pub body_damage: u8,
   pub bullet_speed: u8,
@@ -174,19 +165,16 @@ pub struct TankStats {
   pub movement_speed: u8,
 }
 
-use super::base::behavior::{BehaviorAction, WasKilled};
-pub trait Behavior: Send + Sync {
-  fn on_update(&self, _base: &mut TankData, _dt: f32) -> BehaviorAction {
-    BehaviorAction::Keep
-  }
+pub struct Evolution {
+  pub mid: ModelId,
+  pub level: u32,
+}
 
-  fn on_damage(&self, _base: &mut TankData, _damage: f32) -> WasKilled {
-    false
-  }
-
-  fn on_gain_xp(&self, _base: &mut TankData, _xp: Xp) {}
-
-  fn can_body_damage(&self, data: &TankData) -> bool {
-    data.t_damage <= 0.0
-  }
+use crate::types::geo::RPoly;
+use cannon::CannonRenDef;
+pub struct TankRenDef {
+  pub mid: ModelId,
+  pub to: Vec<Evolution>,
+  pub bbox: RPoly,
+  pub cannons: Vec<CannonRenDef>,
 }

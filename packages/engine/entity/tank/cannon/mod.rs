@@ -1,17 +1,17 @@
-use super::{TankData, bullet};
 mod model;
 pub use model::{CannonModel, CannonRenDef};
 
 use crate::types::geo::Vec2;
-use bullet::{Bullet, BulletModel};
 
+use crate::entity::bullet::{Bullet, factory::BulletModel};
 #[non_exhaustive]
 pub struct Cannon {
   pub mount: Mount,
   pub barrel: Barrel,
 
+  // visual
   pub retract_f: f32, // %
-  pub recoil: f32,    // visual [0..1]
+  pub recoil: f32,    // [0..1]
 }
 impl Cannon {
   const RECOIL_RETURN_SECS: f32 = 0.3; // (s)
@@ -21,25 +21,23 @@ impl Cannon {
     self.recoil = (self.recoil - dt * recoil_decay_rate).max(0.0);
   }
 
-  pub(crate) fn try_fire(&mut self, tank_data: &mut TankData) -> Vec<Bullet> {
+  pub(crate) fn try_fire(&mut self, tank: &mut super::TankData, bid: &crate::world::EntityId) -> Vec<Bullet> {
     if self.barrel.pellets == 0 {
       return Vec::default();
     }
-
     use rand::Rng;
+    let mut rng = rand::rng();
 
     self.recoil = 1.0;
 
-    let mut rng = rand::rng();
-    let pellet_count = self.barrel.pellets as usize;
-    let mut bullets = Vec::with_capacity(pellet_count);
+    let mut bullets = Vec::with_capacity(self.barrel.pellets as usize);
 
-    let mount_dir = self.mount.dir.rotate(self.mount.angle_offset).rotate(tank_data.base.angle);
+    let mount_dir = self.mount.dir.rotate(self.mount.angle_offset).rotate(tank.angle);
     let (dist_fwd, dist_side) = self.mount.dist.split();
     let (dx, dy) = mount_dir.split();
     let world_mount_side = Vec2::new(-dy, dx);
-    let world_spawn = tank_data.base.pos + mount_dir * dist_fwd * 1.8 + world_mount_side * dist_side;
-    let base_shot_angle = tank_data.base.angle + self.mount.angle_offset;
+    let world_spawn = tank.pos + mount_dir * dist_fwd * 1.8 + world_mount_side * dist_side;
+    let base_shot_angle = tank.angle + self.mount.angle_offset;
 
     for i in 0..self.barrel.pellets {
       let barrel_offset = if self.barrel.pellets > 1 {
@@ -59,11 +57,11 @@ impl Cannon {
       let shot_angle = base_shot_angle + barrel_offset + jitter;
       let dir = Vec2::from_angle(shot_angle).normalized();
 
-      let bullet = self.barrel.bullet.create(tank_data, world_spawn, dir, shot_angle, self.barrel.vel_inherit_f);
+      let bullet = self.barrel.bullet.create(tank, bid.next(), world_spawn, dir, shot_angle, self.barrel.vel_inherit_f);
 
-      if *tank_data.mass > 0.0 {
-        let ratio = *bullet.mass / *tank_data.mass;
-        tank_data.vel -= bullet.vel * ratio;
+      if *tank.mass > 0.0 {
+        let ratio = *bullet.mass / *tank.mass;
+        tank.vel -= bullet.vel * ratio;
       }
 
       bullets.push(bullet);

@@ -1,11 +1,11 @@
 use super::ShapeColor;
-use engine::entity::shape::{Shape, ShapeFactory, ShapeModel};
-use engine::types::geo::{RPoly, Vec2};
+use engine::entity::shape::factory::*;
 
-pub struct Pentagon(pub Shape);
+use crate::modules::{common::damage::BasicDamage, shape::Drift};
+
+pub struct Pentagon;
 impl ShapeFactory for Pentagon {
   const MODEL: ShapeModel = ShapeModel {
-    id: crate::shape_id,
     name: "Pentagon",
     mass: 12.0,
     color: ShapeColor::Blue as u32,
@@ -15,10 +15,12 @@ impl ShapeFactory for Pentagon {
     xp_value: 130,
     min_speed: -0.2,
     max_speed: 0.2,
+
+    modules: &[mod_!(Drift), mod_!(BasicDamage)],
   };
 
   type Params = Vec2;
-  fn new(pos: Self::Params) -> Self {
-    Self(Self::MODEL.create(pos))
+  fn spawn(pos: Self::Params) -> Shape {
+    Self::MODEL.create(pos)
   }
 }

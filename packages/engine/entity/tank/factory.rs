@@ -1,13 +1,10 @@
-use super::{
-  Behavior, MAX_LEVEL, Tank, TankData, TankStats, XP_PER_LEVEL,
-  base::{Entity, Increaseable},
-  cannon::{CannonModel, CannonRenDef},
-};
-use crate::types::{
-  Id, Mass, ModelId, MouseInput, Xp,
-  geo::{Angle, RPoly, Vec2},
-};
+use super::{MAX_LEVEL, TankData, TankModule, TankStats, XP_PER_LEVEL, base::Entity};
+use crate::types::{Id, Incr, Mass, ModelId, MouseInput, Xp};
 
+pub use super::{Tank, cannon::CannonModel};
+pub use crate::entity::base::module::mod_;
+pub use crate::types::geo::{Angle, IPoly, RPoly, Vec2};
+pub type ModuleSet = &'static [fn() -> Box<dyn TankModule>];
 pub struct TankModel {
   pub mid: ModelId,
   pub mass: f32,
@@ -21,11 +18,11 @@ pub struct TankModel {
   pub acceleration: f32,
   pub regen_speed: f32,
 
-  pub behaviors: &'static [&'static dyn Behavior],
+  pub modules: ModuleSet,
   pub cannons: &'static [CannonModel],
 }
 impl TankModel {
-  pub fn create(&self, id: Id, pos: Vec2, name: String, color: u32, xp: Xp) -> Tank {
+  pub fn create(&self, tid: Id, pos: Vec2, name: String, color: u32, xp: Xp) -> Tank {
     let level_idx = XP_PER_LEVEL.binary_search(&xp).map(|idx| idx + 1).unwrap_or_else(|idx| idx);
     let level = (level_idx as u8).clamp(1, MAX_LEVEL);
     let stat_points = level.saturating_sub(1);
@@ -33,32 +30,32 @@ impl TankModel {
     Tank {
       data: TankData {
         base: Entity {
-          id,
+          id: tid,
           pos,
           vel: Vec2::ZERO,
           angle: Angle::ZERO,
           mass: Mass::new(self.mass),
           color,
           health: self.max_health,
-          max_health: Increaseable::new(self.max_health),
-          damage: Increaseable::new(self.damage),
+          max_health: Incr::new(self.max_health),
+          damage: Incr::new(self.damage),
           bbox: self.bbox.clone(),
         },
         name,
         mid: self.mid,
 
         base_radius: self.bbox.radius,
-        fov: Increaseable::new(self.fov),
-        max_speed: Increaseable::new(self.max_speed),
-        acceleration: Increaseable::new(self.acceleration),
-        regen_speed: Increaseable::new(self.regen_speed),
+        fov: Incr::new(self.fov),
+        max_speed: Incr::new(self.max_speed),
+        acceleration: Incr::new(self.acceleration),
+        regen_speed: Incr::new(self.regen_speed),
         xp,
         level,
         stat_points,
         stats: TankStats::default(),
         kills: 0,
 
-        cadence: Increaseable::new(self.cadence),
+        cadence: Incr::new(self.cadence),
         cooldown1: 0.0,
         shot_mask: 0,
 
@@ -69,22 +66,20 @@ impl TankModel {
           right: false,
           pos: Vec2::ZERO,
         },
-        t_regen: 0.0,
         t_shoot: 0.0,
         t_invulnerable: 3.0,
-        t_damage: 0.0,
+        t_hit: 0.0,
       },
-      behaviors: self.behaviors.to_vec(),
+      modules: self.modules.iter().map(|m| m()).collect(),
       cannons: self.cannons.iter().map(|c| c.create()).collect(),
     }
   }
 }
 
 pub trait TankFactory {
-  const ID: ModelId;
   const MODEL: TankModel;
 
-  fn spawn(id: Id, pos: Vec2, name: String) -> Tank;
+  fn spawn(tid: Id, pos: Vec2, name: String) -> Tank;
 
   fn spawn_from(prev: &TankData) -> Tank {
     let mut next = Self::MODEL.create(prev.id, prev.pos, prev.name.clone(), prev.color, prev.xp);
@@ -92,7 +87,7 @@ pub trait TankFactory {
     next.xp = prev.xp;
     next.level = prev.level;
     next.stat_points = prev.stat_points;
-    next.stats = prev.stats.clone();
+    next.stats = prev.stats;
     next.kills = prev.kills;
 
     let prev_max = prev.base.max_health.actual().max(1.0);
@@ -101,20 +96,7 @@ pub trait TankFactory {
 
     next.i_dir = prev.i_dir;
     next.i_angle = prev.i_angle;
-    next.i_mouse = prev.i_mouse.clone();
+    next.i_mouse = prev.i_mouse;
     next
   }
-}
-
-#[derive(Clone)]
-pub struct Evolution {
-  pub mid: ModelId,
-  pub level: u32,
-}
-
-pub struct TankRenDef {
-  pub mid: ModelId,
-  pub to: Vec<Evolution>,
-  pub bbox: RPoly,
-  pub cannons: Vec<CannonRenDef>,
 }

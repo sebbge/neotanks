@@ -1,13 +1,13 @@
 use crate::{
-  entity::tank::{Evolution, Tank, TankData, TankModel, TankRenDef},
+  entity::tank::{Evolution, Tank, TankData, TankRenDef, factory::TankModel},
   types::{Id, ModelId, geo::Vec2},
 };
 
 pub struct ModelNode {
   pub model: &'static TankModel,
-  pub required_level: u32,
   pub evolves_to: &'static [ModelId],
-  pub spawn: fn(id: Id, pos: Vec2, name: String) -> Tank,
+  pub required_level: u32,
+  pub spawn: fn(tid: Id, pos: Vec2, name: String) -> Tank,
   pub spawn_from: fn(prev: &TankData) -> Tank,
 }
 
@@ -45,8 +45,8 @@ impl EvolveTree {
     self.node(from).is_some_and(|n| n.evolves_to.contains(&to))
   }
 
-  pub fn spawn(&self, mid: ModelId, id: Id, pos: Vec2, name: String) -> Option<Tank> {
-    self.node(mid).map(|n| (n.spawn)(id, pos, name))
+  pub fn spawn(&self, tid: Id, mid: ModelId, pos: Vec2, name: String) -> Option<Tank> {
+    self.node(mid).map(|n| (n.spawn)(tid, pos, name))
   }
 
   pub fn spawn_from(&self, (from, to): (ModelId, ModelId), prev: &TankData) -> Option<Tank> {
@@ -67,8 +67,10 @@ impl EvolveTree {
   }
 }
 
+// evolve tree helper
+pub use crate::entity::tank::factory::TankFactory;
 #[macro_export]
-macro_rules! tanks {
+macro_rules! __tanks {
   (
     $($from:ty => {
       level: $level:expr,
@@ -78,12 +80,12 @@ macro_rules! tanks {
     &[$(
       ModelNode {
         model: &<$from as TankFactory>::MODEL,
+        evolves_to: &[$(<$to as TankFactory>::MODEL.mid,)*],
         required_level: $level,
-        evolves_to: &[$(<$to as TankFactory>::ID,)*],
         spawn: <$from as TankFactory>::spawn,
         spawn_from: <$from as TankFactory>::spawn_from,
       },
     )*]
   };
 }
-pub use crate::tanks;
+pub use crate::__tanks as tanks;

@@ -1,4 +1,4 @@
-use super::{Barrel, Cannon, Mount, bullet::BulletModel};
+use super::{Barrel, BulletModel, Cannon, Mount};
 use crate::types::geo::{Angle, Degrees, IPoly, RPoly, Radians, Vec2};
 
 pub struct CannonModel {

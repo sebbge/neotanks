@@ -8,6 +8,7 @@ path = "lib.rs"
 
 [dependencies]
 engine = { path = "../engine" }
+entity = { path = "../entity" }
 
 tokio = { workspace = true }
 rand = { workspace = true }

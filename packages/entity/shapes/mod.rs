@@ -1,6 +1,5 @@
-#![allow(unused)]
-
 #[repr(u32)]
+#[allow(dead_code)]
 pub enum ShapeColor {
   Red = 0xFC7677,
   Orange = 0xFFB36B,

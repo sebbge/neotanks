@@ -21,10 +21,10 @@ pub struct Visible {
 }
 
 #[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, PartialOrd, Eq, Hash)]
 pub enum GridEntity {
-  Tank(Id),
   Bullet(Id),
+  Tank(Id),
   Shape(Id),
 }
 

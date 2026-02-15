@@ -1,46 +1,34 @@
 use super::Shape;
 use crate::entity::base::physics::{Collidable, CollideWith, Physics, Updatable};
-use crate::types::geo::{Angle, Rect, Vec2};
+use crate::types::geo::Rect;
 
-pub struct ShapeContext {
-  pub world_bounds: Rect,
-}
 impl Updatable for Shape {
-  type Ctx = ShapeContext;
-  fn update(&mut self, dt: f32, ctx: &Self::Ctx) -> bool {
-    use rand::Rng;
+  type Ctx = Rect;
+  fn update(&mut self, dt: f32, bounds: &Self::Ctx) -> bool {
+    self.data.t_hit = (self.data.t_hit - dt).min(0.0);
 
-    let d = Angle::radians(self.spin_speed * dt);
-    self.base.angle += d;
-
-    self.drift_timer -= dt;
-    if self.drift_timer <= 0.0 {
-      let mut rng = rand::rng();
-      self.drift_angle = Angle::random(&mut rng);
-      self.drift_timer = rng.random_range(12.0..24.0);
-    }
-
-    let drift_speed = 12.0;
-    self.data.base.vel += Vec2::from_angle_scaled(self.drift_angle, drift_speed * dt);
-
-    self.data.base.pos += self.vel * dt;
+    self.modules.retain_mut(|m| m.on_update(&mut self.data, dt, bounds).keep());
 
     let friction = 3.0;
     self.base.vel *= 1.0 / (1.0 + friction * dt);
 
-    self.base.pos = ctx.world_bounds.clamp_circle(self.base.pos, self.base.bbox.radius);
+    self.base.pos = bounds.clamp_circle(self.base.pos, self.base.bbox.radius);
 
     if self.is_dead() {
-      self.death_timer -= dt;
+      self.t_death -= dt;
     }
     self.is_dead()
   }
 }
 
 impl Collidable for Shape {
+  fn can_collide(&self) -> bool {
+    self.t_death > 0.0 && self.data.t_hit <= 0.0
+  }
   fn hit(&mut self, damage: f32) {
-    if !self.is_dead() {
-      self.base.health = (self.base.health - damage).max(0.0);
+    self.data.t_hit = Shape::HIT_TIMER;
+    for m in &mut self.modules {
+      m.on_hit(&mut self.data, damage);
     }
   }
 }

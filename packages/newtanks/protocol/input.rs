@@ -85,7 +85,7 @@ impl ClientMessage {
       }
       MessageType::Evolve => {
         let mid = read_u16(&mut cursor)?;
-        println!("{}", mid);
+        println!("mid evo: {}", mid);
         Ok(ClientMessage::Evolve { mid })
       }
 

@@ -37,7 +37,7 @@ impl Game {
     tokio::spawn(async move {
       let mut game = Self {
         clients: client_reg,
-        world: World::new(settings, world_bounds, &crate::entity::EVOLVE_TREE),
+        world: World::new(settings, world_bounds, &entity::EVOLVE_TREE),
         shape_spawn_timer: 0.0,
       };
       game.run(rx, rate).await;
@@ -99,20 +99,22 @@ impl Game {
   }
 
   async fn spawn_shapes(&mut self, dt: f32) {
-    use engine::entity::shape::ShapeFactory;
+    use engine::entity::shape::factory::ShapeFactory;
+    use entity::shapes;
+
     self.shape_spawn_timer += dt;
     let spawn_interval = self.world.settings.shape_spawn_rate(self.world.get_bounds().area());
     while self.shape_spawn_timer >= spawn_interval {
       self.shape_spawn_timer -= spawn_interval;
       let rng: f32 = rand::rng().random();
       let shape = if rng < 0.6 {
-        crate::entity::shapes::Square::new(Vec2::ZERO).0
+        shapes::Square::spawn(Vec2::ZERO)
       } else if rng < 0.94 {
-        crate::entity::shapes::Triangle::new(Vec2::ZERO).0
+        shapes::Triangle::spawn(Vec2::ZERO)
       } else if rng < 0.99 {
-        crate::entity::shapes::Pentagon::new(Vec2::ZERO).0
+        shapes::Pentagon::spawn(Vec2::ZERO)
       } else {
-        crate::entity::shapes::Hexagon::new(Vec2::ZERO).0
+        shapes::Hexagon::spawn(Vec2::ZERO)
       };
 
       let _ = self.world.handle(Command::AddShape { shape }).await;
@@ -224,7 +226,7 @@ impl GameHandle {
 
   async fn add_player(&self, id: Id, name: String) {
     if self.clients.has(id).await
-      && let Some(tank) = crate::entity::EVOLVE_TREE.spawn(1, id, Vec2::ZERO, name)
+      && let Some(tank) = entity::EVOLVE_TREE.spawn(id, 1, Vec2::ZERO, name)
     {
       self.tx.send(Command::Add { tank }).await.unwrap();
     }

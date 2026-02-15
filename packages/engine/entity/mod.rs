@@ -1,8 +1,8 @@
 pub mod base;
 
+pub mod bullet;
 pub mod shape;
 pub mod tank;
-pub use tank::bullet;
 
 // derefs
 use std::ops::{Deref, DerefMut};

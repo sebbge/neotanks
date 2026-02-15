@@ -1,9 +1,6 @@
-#![allow(unused)]
-
-mod behaviors;
-
 #[derive(Clone, Copy)]
 #[repr(u32)]
+#[allow(unused)]
 pub enum TankColor {
   Red = 0xF45B5D,
   Green = 0x63D471,
@@ -12,6 +9,7 @@ pub enum TankColor {
   Purple = 0xA56CF2,
 }
 
+#[allow(unused)]
 pub enum TankFov {
   Nearest,
   Near,
@@ -40,16 +38,6 @@ impl TankFov {
   }
 }
 
-use engine::{
-  entity::{
-    bullet::BulletModel,
-    tank::{Tank, TankFactory, TankModel, cannon::CannonModel},
-  },
-  types::{
-    Id, ModelId,
-    geo::{Angle, IPoly, RPoly, Vec2},
-  },
-};
 //
 mod basic;
 mod cell;

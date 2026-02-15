@@ -1,10 +1,17 @@
-use super::*;
+use super::{TankColor, TankFov};
+use engine::entity::bullet::factory::*;
+use engine::entity::tank::factory::*;
 
-pub struct Square(pub Tank);
+use crate::modules::{
+  bullet::Projectile,
+  common::damage::BasicDamage,
+  tank::{BasicMovement, Upgradable},
+};
+
+pub struct Square;
 impl TankFactory for Square {
-  const ID: ModelId = 1000;
   const MODEL: TankModel = TankModel {
-    mid: Self::ID,
+    mid: 1000,
     mass: 5.0,
     bbox: RPoly::square(24.0),
     fov: TankFov::Nearest.scale(),
@@ -16,11 +23,7 @@ impl TankFactory for Square {
     acceleration: 600.0,
     max_speed: 224.0,
 
-    behaviors: &[
-      &behaviors::BasicMovement(true),
-      &behaviors::BasicDamage,
-      &behaviors::Upgradable,
-    ],
+    modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
     cannons: &[
       CannonModel {
         dist: Vec2::new(25.0, 0.0),
@@ -30,18 +33,17 @@ impl TankFactory for Square {
 
         secondary: false,
         bullet: &BulletModel {
-          id: crate::bullet_id,
           weak: false,
           speed: 400.0,
-          speed_salt: 1.0,
+          speed_f: 1.0,
           health: 2.0,
-          health_salt: 1.0,
+          health_f: 1.0,
           damage: 2.0,
-          damage_salt: 1.0,
+          damage_f: 1.0,
           mass: 24.0,
           bbox: RPoly::circle(10.0),
 
-          behaviors: &[&behaviors::bullet::Projectile],
+          modules: &[mod_!(Projectile)],
         },
         pellets: 1,
         spread: 0.1,
@@ -56,18 +58,17 @@ impl TankFactory for Square {
 
         secondary: false,
         bullet: &BulletModel {
-          id: crate::bullet_id,
           weak: false,
           speed: 300.0,
-          speed_salt: 1.0,
+          speed_f: 1.0,
           health: 1.0,
-          health_salt: 2.0,
+          health_f: 2.0,
           damage: 5.0,
-          damage_salt: 3.0,
+          damage_f: 3.0,
           mass: 1.0,
           bbox: RPoly::circle(12.0),
 
-          behaviors: &[&behaviors::bullet::Projectile],
+          modules: &[mod_!(Projectile)],
         },
         pellets: 1,
         spread: 0.1,
@@ -77,11 +78,11 @@ impl TankFactory for Square {
     ],
   };
 
-  fn spawn(id: Id, pos: Vec2, name: String) -> Tank {
+  fn spawn(tid: u32, pos: Vec2, name: String) -> Tank {
     use rand::Rng;
     let mut rng = rand::rng();
 
     let color = [TankColor::Red, TankColor::Green, TankColor::Blue, TankColor::Purple][rng.random_range(0..4)] as u32;
-    Self::MODEL.create(id, pos, name, color, 45000)
+    Self::MODEL.create(tid, pos, name, color, 45000)
   }
 }

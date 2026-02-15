@@ -1,11 +1,11 @@
 use super::ShapeColor;
-use engine::entity::shape::{Shape, ShapeFactory, ShapeModel};
-use engine::types::geo::{RPoly, Vec2};
+use engine::entity::shape::factory::*;
 
-pub struct Square(pub Shape);
+use crate::modules::{common::damage::BasicDamage, shape::Drift};
+
+pub struct Square;
 impl ShapeFactory for Square {
   const MODEL: ShapeModel = ShapeModel {
-    id: crate::shape_id,
     name: "Square",
     mass: 2.0,
     color: ShapeColor::Yellow as u32,
@@ -15,10 +15,12 @@ impl ShapeFactory for Square {
     xp_value: 10,
     min_speed: -0.5,
     max_speed: 0.5,
+
+    modules: &[mod_!(Drift), mod_!(BasicDamage)],
   };
 
   type Params = Vec2;
-  fn new(pos: Self::Params) -> Self {
-    Self(Self::MODEL.create(pos))
+  fn spawn(pos: Self::Params) -> Shape {
+    Self::MODEL.create(pos)
   }
 }

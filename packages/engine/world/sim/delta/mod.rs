@@ -1,10 +1,6 @@
 use super::Entities;
 use crate::{
-  entity::{
-    bullet::{Bullet, BulletContext},
-    shape::{Shape, ShapeContext},
-    tank::{Tank, TankContext},
-  },
+  entity::{bullet::Bullet, shape::Shape, tank::Tank},
   types::{
     Id,
     geo::{Rect, Vec2},
@@ -41,39 +37,33 @@ impl Delta {
     }
   }
 
-  pub fn update_and_refill(&mut self, dt: f32, entities: &mut Entities, bounds: &Rect) {
+  pub fn update_and_refill(&mut self, entities: &mut Entities, bounds: &Rect, dt: f32) {
     use crate::entity::base::physics::Updatable;
     self.grid.clear();
 
     for tank in entities.tanks.values_mut() {
-      tank.update(dt, &TankContext { world_bounds: *bounds });
+      tank.update(dt, bounds);
       self.grid.add_tank(tank.id, tank.pos, tank.bbox.radius);
-      for bullet in tank.shoot() {
+      for bullet in tank.shoot(&entities.bid) {
         entities.bullets.insert(bullet.id, bullet);
       }
     }
 
     for bullet in entities.bullets.values_mut() {
+      let owner = entities.tanks.get(&bullet.owner_id);
+      if bullet.weak && owner.is_none() {
+        bullet.health = 0.0;
+      }
+
+      let i = owner.map(|t| t.i_mouse).unwrap_or_default();
+      bullet.update(dt, &(i, *bounds));
       self.grid.add_bullet(bullet.id, bullet.pos, bullet.bbox.radius);
     }
 
     for shape in entities.shapes.values_mut() {
-      shape.update(dt, &ShapeContext { world_bounds: *bounds });
+      shape.update(dt, bounds);
       self.grid.add_shape(shape.id, shape.pos, shape.bbox.radius);
     }
-
-    entities.bullets.retain(|_, bullet| {
-      let owner = entities.tanks.get(&bullet.owner_id);
-      if bullet.weak && owner.is_none() {
-        return false;
-      }
-
-      let ctx = BulletContext {
-        i_mouse: owner.map(|t| t.i_mouse.clone()).unwrap_or_default(),
-        world_bounds: *bounds,
-      };
-      bullet.update(dt, &ctx)
-    });
   }
   //
 
