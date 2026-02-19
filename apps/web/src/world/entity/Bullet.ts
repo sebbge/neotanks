@@ -6,7 +6,6 @@ interface BulletState {
   id: number;
   ownerId: number;
   pos: Vec2;
-  angle: number;
   radius: number;
   color: string;
   sides: number;
@@ -15,13 +14,11 @@ export class Bullet implements BulletState {
   id: number;
   ownerId: number;
   pos: Vec2;
-  angle: number;
   radius: number;
   color: string;
   sides: number;
   //
   tPos: Vec2;
-  tAngle: number;
   public getVel(): Vec2 {
     const strength = 8;
     return new Vec2((this.tPos.x - this.pos.x) * strength, (this.tPos.y - this.pos.y) * strength);
@@ -31,18 +28,15 @@ export class Bullet implements BulletState {
     this.id = data.id;
     this.ownerId = data.ownerId;
     this.pos = new Vec2(data.pos.x, data.pos.y);
-    this.angle = data.angle;
     this.radius = data.radius;
     this.color = data.color;
     this.sides = data.sides;
     //
     this.tPos = new Vec2(data.pos.x, data.pos.y);
-    this.tAngle = data.angle;
   }
 
   public update(fresh: Bullet) {
     this.tPos = fresh.pos;
-    this.tAngle = fresh.angle;
     //
     this.radius = fresh.radius;
     this.color = fresh.color;
@@ -51,7 +45,6 @@ export class Bullet implements BulletState {
 
   public partialUpdate(fresh: Partial<Bullet>) {
     if (fresh.pos) this.tPos = fresh.pos;
-    if (fresh.angle) this.tAngle = fresh.angle;
     //
     if (fresh.radius !== undefined) this.radius = fresh.radius;
     if (fresh.color !== undefined) this.color = fresh.color;
@@ -59,23 +52,17 @@ export class Bullet implements BulletState {
     if (fresh.ownerId !== undefined) this.ownerId = fresh.ownerId;
   }
 
-  private interpolate(dt: number, strength: number, angleStrength: number) {
+  private interpolate(dt: number, strength: number) {
     const factor = Math.min(1, dt * strength);
-    const angleFactor = Math.min(1, dt * angleStrength);
 
     this.pos.x += (this.tPos.x - this.pos.x) * factor;
     this.pos.y += (this.tPos.y - this.pos.y) * factor;
-
-    let angleDiff = this.tAngle - this.angle;
-    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-    this.angle += angleDiff * angleFactor;
   }
 
   public render(canvas: Canvas, dt: number) {
     const ctx = canvas.getCtx();
 
-    this.interpolate(dt, 9, 5);
+    this.interpolate(dt, 9);
 
     const screen = canvas.camera.worldToScreen(this.pos);
     const screenRadius = this.radius * canvas.camera.getScale();

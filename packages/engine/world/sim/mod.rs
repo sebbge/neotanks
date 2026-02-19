@@ -1,5 +1,5 @@
 use super::Entities;
-use crate::types::{Id, geo::Rect};
+use crate::types::Rect;
 
 mod delta;
 use delta::Delta;
@@ -7,7 +7,7 @@ pub use delta::{BulletUpdate, Death, DeltaSnapshot, FullSnapshot, GridEntity, Sh
 
 use std::collections::{HashMap, HashSet};
 
-type Deaths = HashMap<Id, Death>;
+type Deaths = HashMap<u32, Death>;
 
 pub struct Sim {
   pub delta: Delta,
@@ -22,16 +22,31 @@ impl Sim {
     }
   }
 
-  pub fn simulate(&mut self, dt: f32, entities: &mut Entities, bounds: &Rect) {
+  pub fn simulate(&mut self, dt: f32, ids: &crate::Ids, entities: &mut Entities, bounds: &Rect) {
+    let dead_bullets: Vec<u32> =
+      entities.bullets.values().filter(|b| b.is_dead() && b.t_death <= 0.0).map(|b| b.id).collect();
+    let dead_shapes: Vec<u32> =
+      entities.shapes.values().filter(|s| s.is_dead() && s.t_death <= 0.0).map(|s| s.id).collect();
+
     entities.tanks.retain(|_, t| !t.is_dead());
     entities.shapes.retain(|_, s| !s.is_dead() || s.t_death > 0.0);
     entities.bullets.retain(|_, b| !b.is_dead() || b.t_death > 0.0);
 
-    self.delta.update_and_refill(entities, bounds, dt);
-    self.collide(entities);
+    {
+      let mut alloc = ids.lock().unwrap();
+      for id in dead_bullets {
+        alloc.free(id);
+      }
+      for id in dead_shapes {
+        alloc.free(id);
+      }
+    }
+
+    self.collide(entities, dt);
+    self.delta.update_and_refill(ids, entities, bounds, dt);
   }
 
-  fn collide(&mut self, entities: &mut Entities) {
+  fn collide(&mut self, entities: &mut Entities, dt: f32) {
     self.seen_pairs.clear();
     let seen = &mut self.seen_pairs;
 
@@ -46,13 +61,13 @@ impl Sim {
           }
 
           match (p1, p2) {
-            (GridEntity::Bullet(b), GridEntity::Shape(s)) => Self::coll_bullet_shape(b, s, entities),
-            (GridEntity::Tank(t), GridEntity::Shape(s)) => Self::coll_tank_shape(t, s, entities, deaths),
-            (GridEntity::Bullet(b), GridEntity::Tank(t)) => Self::coll_bullet_tank(b, t, entities, deaths),
+            (GridEntity::Bullet(b), GridEntity::Shape(s)) => Self::coll_bullet_shape(b, s, entities, dt),
+            (GridEntity::Tank(t), GridEntity::Shape(s)) => Self::coll_tank_shape(t, s, entities, deaths, dt),
+            (GridEntity::Bullet(b), GridEntity::Tank(t)) => Self::coll_bullet_tank(b, t, entities, deaths, dt),
 
-            (GridEntity::Tank(t1), GridEntity::Tank(t2)) => Self::coll_tank_tank(t1, t2, entities, deaths),
-            (GridEntity::Bullet(b1), GridEntity::Bullet(b2)) => Self::coll_bullet_bullet(b1, b2, entities),
-            (GridEntity::Shape(s1), GridEntity::Shape(s2)) => Self::coll_shape_shape(s1, s2, entities),
+            (GridEntity::Tank(t1), GridEntity::Tank(t2)) => Self::coll_tank_tank(t1, t2, entities, deaths, dt),
+            (GridEntity::Bullet(b1), GridEntity::Bullet(b2)) => Self::coll_bullet_bullet(b1, b2, entities, dt),
+            (GridEntity::Shape(s1), GridEntity::Shape(s2)) => Self::coll_shape_shape(s1, s2, entities, dt),
             _ => {}
           }
         }
@@ -60,13 +75,13 @@ impl Sim {
     }
   }
 
-  fn coll_bullet_shape(b_id: Id, s_id: Id, entities: &mut Entities) {
-    use crate::entity::base::physics::CollideWith;
+  fn coll_bullet_shape(b_id: u32, s_id: u32, entities: &mut Entities, dt: f32) {
+    use crate::entity::CollideWith;
     let (Some(bullet), Some(shape)) = (entities.bullets.get_mut(&b_id), entities.shapes.get_mut(&s_id)) else {
       return;
     };
 
-    let Some((_, shape_died)) = bullet.collide(shape) else {
+    let Some((_, shape_died)) = bullet.collide(shape, dt) else {
       return;
     };
 
@@ -75,13 +90,13 @@ impl Sim {
     }
   }
 
-  fn coll_tank_shape(t_id: Id, s_id: Id, entities: &mut Entities, deaths: &mut Deaths) {
-    use crate::entity::base::physics::CollideWith;
+  fn coll_tank_shape(t_id: u32, s_id: u32, entities: &mut Entities, deaths: &mut Deaths, dt: f32) {
+    use crate::entity::CollideWith;
     let (Some(tank), Some(shape)) = (entities.tanks.get_mut(&t_id), entities.shapes.get_mut(&s_id)) else {
       return;
     };
 
-    let Some((tank_died, shape_died)) = tank.collide(shape) else {
+    let Some((tank_died, shape_died)) = tank.collide(shape, dt) else {
       return;
     };
 
@@ -93,13 +108,13 @@ impl Sim {
     }
   }
 
-  fn coll_bullet_tank(b_id: Id, t_id: Id, entities: &mut Entities, deaths: &mut Deaths) {
-    use crate::entity::base::physics::CollideWith;
+  fn coll_bullet_tank(b_id: u32, t_id: u32, entities: &mut Entities, deaths: &mut Deaths, dt: f32) {
+    use crate::entity::CollideWith;
     let (Some(bullet), Some(tank)) = (entities.bullets.get_mut(&b_id), entities.tanks.get_mut(&t_id)) else {
       return;
     };
 
-    let Some((_, tank_died)) = bullet.collide(tank) else {
+    let Some((_, tank_died)) = bullet.collide(tank, dt) else {
       return;
     };
 
@@ -115,14 +130,14 @@ impl Sim {
     }
   }
 
-  fn coll_tank_tank(id1: Id, id2: Id, entities: &mut Entities, deaths: &mut Deaths) {
-    use crate::entity::base::physics::CollideWith;
+  fn coll_tank_tank(id1: u32, id2: u32, entities: &mut Entities, deaths: &mut Deaths, dt: f32) {
+    use crate::entity::CollideWith;
 
     let [Some(t1), Some(t2)] = entities.tanks.get_disjoint_mut([&id1, &id2]) else {
       return;
     };
 
-    let Some((t1_died, t2_died)) = t1.collide(t2) else {
+    let Some((t1_died, t2_died)) = t1.collide(t2, dt) else {
       return;
     };
 
@@ -134,20 +149,20 @@ impl Sim {
     }
   }
 
-  fn coll_bullet_bullet(id1: Id, id2: Id, entities: &mut Entities) {
-    use crate::entity::base::physics::CollideWith;
+  fn coll_bullet_bullet(id1: u32, id2: u32, entities: &mut Entities, dt: f32) {
+    use crate::entity::CollideWith;
     let [Some(b1), Some(b2)] = entities.bullets.get_disjoint_mut([&id1, &id2]) else {
       return;
     };
 
-    b1.collide(b2);
+    b1.collide(b2, dt);
   }
 
-  fn coll_shape_shape(id1: Id, id2: Id, entities: &mut Entities) {
-    use crate::entity::base::physics::CollideWith;
+  fn coll_shape_shape(id1: u32, id2: u32, entities: &mut Entities, dt: f32) {
+    use crate::entity::CollideWith;
     let [Some(s1), Some(s2)] = entities.shapes.get_disjoint_mut([&id1, &id2]) else {
       return;
     };
-    s1.collide(s2);
+    s1.collide(s2, dt);
   }
 }

@@ -1,22 +1,19 @@
-use crate::types::{
-  Id,
-  geo::{Angle, Radians},
-};
+use crate::types::{Angle, Radians};
 use std::collections::HashMap;
 
-pub type Cache = HashMap<Id, Cached>;
+pub type Cache = HashMap<u32, Cached>;
 #[derive(Default)]
 pub struct Cached {
-  pub tanks: HashMap<Id, CachedTank>,
-  pub bullets: HashMap<Id, CachedBullet>,
-  pub shapes: HashMap<Id, CachedShape>,
+  pub tanks: HashMap<u32, CachedTank>,
+  pub bullets: HashMap<u32, CachedBullet>,
+  pub shapes: HashMap<u32, CachedShape>,
 }
 
 pub struct CachedTank {
   pub model: u16,
   pub x: f32,
   pub y: f32,
-  pub angle: Angle<Radians>,
+  pub i_angle: Angle<Radians>,
   pub health: f32,
   pub max_health: f32,
   pub fov: f32,
@@ -33,11 +30,10 @@ pub struct CachedTank {
 pub struct CachedBullet {
   pub x: f32,
   pub y: f32,
-  pub angle: Angle<Radians>,
   pub color: u32,
   pub radius: f32,
   pub sides: u8,
-  pub owner_id: Id,
+  pub owner_id: u32,
 }
 
 pub struct CachedShape {

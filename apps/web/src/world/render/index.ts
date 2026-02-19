@@ -97,7 +97,7 @@ export class Renderer {
 
     for (const shape of this.entities.shapes.values()) {
       if (this.DEBUG_MODE) {
-        this.renderHitbox(ctx, shape);
+        this.debug__showHitbox(ctx, shape);
       }
 
       const hitTimer = this.entities.shapeHitTimers.get(shape.id);
@@ -105,14 +105,14 @@ export class Renderer {
     }
     for (const bullet of this.entities.bullets.values()) {
       if (this.DEBUG_MODE) {
-        this.renderHitbox(ctx, bullet);
+        this.debug__showHitbox(ctx, bullet);
       }
 
       bullet.render(this.canvas, dt);
     }
     for (const tank of this.entities.tanks.values()) {
       if (this.DEBUG_MODE) {
-        this.renderHitbox(ctx, tank);
+        this.debug__showHitbox(ctx, tank);
       }
 
       const tankDef = this.defs.get().tanks.find((d) => d.mId === tank.kindId);
@@ -122,7 +122,7 @@ export class Renderer {
     }
   }
 
-  private renderHitbox(ctx: CanvasRenderingContext2D, entity: {pos: {x: number; y: number}; radius: number}) {
+  private debug__showHitbox(ctx: CanvasRenderingContext2D, entity: {pos: {x: number; y: number}; radius: number}) {
     const screen = this.canvas.camera.worldToScreen(entity.pos);
     const screenRadius = entity.radius * this.canvas.camera.getScale();
 
@@ -191,7 +191,44 @@ export class Renderer {
     }
   }
 
-  public render(player: Player, latency: number, avgPacketSize: number, dt: number): void {
+  private debug__showFov(player: Player): void {
+    const tank = player.getTank();
+    if (!tank) return;
+
+    const SERVER_BASE_W = 1920;
+    const SERVER_BASE_H = 1080;
+    const fov = tank.fov;
+
+    const halfW = SERVER_BASE_W / fov / 1.5;
+    const halfH = SERVER_BASE_H / fov / 1.5;
+
+    const fovLeft = tank.pos.x - halfW;
+    const fovRight = tank.pos.x + halfW;
+    const fovTop = tank.pos.y - halfH;
+    const fovBottom = tank.pos.y + halfH;
+
+    const topLeft = this.canvas.camera.worldToScreen({x: fovLeft, y: fovTop});
+    const bottomRight = this.canvas.camera.worldToScreen({x: fovRight, y: fovBottom});
+
+    const ctx = this.canvas.getCtx();
+    const canvasD = this.canvas.getDimensions();
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 0, 0, 0.15)';
+
+    ctx.fillRect(0, 0, canvasD.width, Math.max(0, topLeft.y));
+    ctx.fillRect(0, bottomRight.y, canvasD.width, canvasD.height - bottomRight.y);
+    ctx.fillRect(0, topLeft.y, Math.max(0, topLeft.x), bottomRight.y - topLeft.y);
+    ctx.fillRect(bottomRight.x, topLeft.y, canvasD.width - bottomRight.x, bottomRight.y - topLeft.y);
+
+    ctx.strokeStyle = 'rgba(255, 0, 0, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y);
+
+    ctx.restore();
+  }
+
+  public render(player: Player, latency: number, avgPacketSize: number, tps: number, dt: number): void {
     this.clear();
     const ctx = this.canvas.getCtx();
     const canvasD = this.canvas.getDimensions();
@@ -202,6 +239,8 @@ export class Renderer {
     this.worldBounds();
     this.entity(dt);
     this.deathEffects();
+
+    if (this.DEBUG_MODE) this.debug__showFov(player);
     //
 
     const localTank = player.getTank();
@@ -221,7 +260,7 @@ export class Renderer {
       shapes: this.entities.shapes.size,
     };
     const fps = dt > 0 ? 1 / dt : 0;
-    this.gameStats.render(this.canvas, latency, counts, avgPacketSize, fps, player);
+    this.gameStats.render(this.canvas, latency, counts, avgPacketSize, tps, fps, player);
     this.leaderboard.render(this.canvas, Array.from(this.entities.tanks.values()), localTank?.id || -1);
   }
 }

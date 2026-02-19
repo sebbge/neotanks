@@ -1,15 +1,14 @@
-use super::{MAX_LEVEL, TankData, TankModule, TankStats, XP_PER_LEVEL, base::Entity};
-use crate::types::{Id, Incr, Mass, ModelId, MouseInput, Xp};
+use super::{Entity, MAX_LEVEL, TankData, TankModule, TankStats, XP_PER_LEVEL};
+use crate::types::{Incr, Mass, MouseInput};
 
 pub use super::{Tank, cannon::CannonModel};
-pub use crate::entity::base::module::mod_;
-pub use crate::types::geo::{Angle, IPoly, RPoly, Vec2};
+pub use crate::entity::mod_;
+pub use crate::types::{Angle, IPoly, RPoly, Vec2};
 pub type ModuleSet = &'static [fn() -> Box<dyn TankModule>];
 pub struct TankModel {
-  pub mid: ModelId,
+  pub mid: u16,
   pub mass: f32,
   pub max_health: f32,
-  pub damage: f32,
   pub bbox: RPoly,
   pub fov: f32,
   pub cadence: f32,
@@ -22,7 +21,7 @@ pub struct TankModel {
   pub cannons: &'static [CannonModel],
 }
 impl TankModel {
-  pub fn create(&self, tid: Id, pos: Vec2, name: String, color: u32, xp: Xp) -> Tank {
+  pub fn create(&self, tid: u32, pos: Vec2, name: String, color: u32, xp: u32) -> Tank {
     let level_idx = XP_PER_LEVEL.binary_search(&xp).map(|idx| idx + 1).unwrap_or_else(|idx| idx);
     let level = (level_idx as u8).clamp(1, MAX_LEVEL);
     let stat_points = level.saturating_sub(1);
@@ -33,13 +32,14 @@ impl TankModel {
           id: tid,
           pos,
           vel: Vec2::ZERO,
-          angle: Angle::ZERO,
           mass: Mass::new(self.mass),
           color,
           health: self.max_health,
           max_health: Incr::new(self.max_health),
-          damage: Incr::new(self.damage),
+          damage: Incr::new(5.0),
           bbox: self.bbox.clone(),
+          absorb: 1.0,
+          push: 8.0,
         },
         name,
         mid: self.mid,
@@ -68,7 +68,6 @@ impl TankModel {
         },
         t_shoot: 0.0,
         t_invulnerable: 3.0,
-        t_hit: 0.0,
       },
       modules: self.modules.iter().map(|m| m()).collect(),
       cannons: self.cannons.iter().map(|c| c.create()).collect(),
@@ -79,7 +78,7 @@ impl TankModel {
 pub trait TankFactory {
   const MODEL: TankModel;
 
-  fn spawn(tid: Id, pos: Vec2, name: String) -> Tank;
+  fn spawn(tid: u32, pos: Vec2, name: String) -> Tank;
 
   fn spawn_from(prev: &TankData) -> Tank {
     let mut next = Self::MODEL.create(prev.id, prev.pos, prev.name.clone(), prev.color, prev.xp);

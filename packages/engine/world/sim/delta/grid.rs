@@ -1,7 +1,4 @@
-use crate::types::{
-  Id, Radius,
-  geo::{Rect, Vec2},
-};
+use crate::types::{Rect, Vec2};
 use std::collections::{HashMap, HashSet};
 
 #[derive(PartialEq, Eq, Hash)]
@@ -15,17 +12,17 @@ impl Cell {
 }
 
 pub struct Visible {
-  pub tanks: Vec<Id>,
-  pub bullets: Vec<Id>,
-  pub shapes: Vec<Id>,
+  pub tanks: Vec<u32>,
+  pub bullets: Vec<u32>,
+  pub shapes: Vec<u32>,
 }
 
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, PartialOrd, Eq, Hash)]
 pub enum GridEntity {
-  Bullet(Id),
-  Tank(Id),
-  Shape(Id),
+  Bullet(u32),
+  Tank(u32),
+  Shape(u32),
 }
 
 pub struct SpatialGrid {
@@ -40,22 +37,25 @@ impl SpatialGrid {
     }
   }
   pub fn clear(&mut self) {
-    self.cells.clear();
+    // self.cells.clear();
+    for cell in self.cells.values_mut() {
+      cell.clear();
+    }
   }
 
-  pub fn add_tank(&mut self, id: Id, pos: Vec2, radius: Radius) {
+  pub fn add_tank(&mut self, id: u32, pos: Vec2, radius: f32) {
     self.add(GridEntity::Tank(id), pos, radius);
   }
 
-  pub fn add_bullet(&mut self, id: Id, pos: Vec2, radius: Radius) {
+  pub fn add_bullet(&mut self, id: u32, pos: Vec2, radius: f32) {
     self.add(GridEntity::Bullet(id), pos, radius);
   }
 
-  pub fn add_shape(&mut self, id: Id, pos: Vec2, radius: Radius) {
+  pub fn add_shape(&mut self, id: u32, pos: Vec2, radius: f32) {
     self.add(GridEntity::Shape(id), pos, radius);
   }
 
-  fn add(&mut self, entity: GridEntity, pos: Vec2, radius: Radius) {
+  fn add(&mut self, entity: GridEntity, pos: Vec2, radius: f32) {
     let min = pos - Vec2::splat(radius);
     let max = pos + Vec2::splat(radius);
 

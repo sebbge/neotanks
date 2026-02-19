@@ -126,14 +126,20 @@ export class Game {
         else console.error('No player & no death');
       }
 
-      this.world.render.render(this.player, this.controller.latency, this.controller.avgPacketSize, dt);
+      this.world.render.render(
+        this.player,
+        this.controller.latency,
+        this.controller.avgPacketSize,
+        this.controller.tps,
+        dt
+      );
 
       if (localTank) this.ui.renderEvolution(this.world.render.canvas, localTank, this.world.render.defs.get(), dt);
     } else if (this.state === Game.State.Ready) {
       this.ui.setVisible(true);
 
-      this.world.spectate({x: 0, y: 0}, 1.0, 1);
-      this.world.render.render(this.player, 0, 0, dt);
+      this.world.spectate({x: 0, y: 0}, 1.0);
+      this.world.render.render(this.player, 0, 0, 0, dt);
     }
   };
 }

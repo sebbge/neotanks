@@ -1,4 +1,5 @@
 use super::Entity;
+
 pub trait EntityModule: Send + Sync {
   fn on_update(&mut self, _entity: &mut Entity, _dt: f32) -> ModuleAction {
     ModuleAction::Keep

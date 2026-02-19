@@ -1,7 +1,7 @@
 use super::{Angle, Radians};
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct Vec2 {
   pub(super) x: f32,

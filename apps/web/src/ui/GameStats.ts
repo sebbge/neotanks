@@ -7,6 +7,7 @@ export class GameStats {
     latency: number,
     counts: {tanks: number; bullets: number; shapes: number},
     avgPacketSize: number,
+    tps: number,
     fps: number,
     player: Player
   ): void {
@@ -21,25 +22,29 @@ export class GameStats {
       textAlign: 'left',
       fontFamily: 'monospace',
     });
-    canvas.drawText(ctx, `In: ~${avgPacketSize.toFixed(0)}B`, 10, 65, 14, 1, {
+    canvas.drawText(ctx, `TPS: ${tps}`, 10, 65, 14, 1, {
+      textAlign: 'left',
+      fontFamily: 'monospace',
+    });
+    canvas.drawText(ctx, `In: ~${avgPacketSize.toFixed(0)}B`, 10, 85, 14, 1, {
       textAlign: 'left',
       fontFamily: 'monospace',
     });
 
-    canvas.drawText(ctx, `Tanks: ${counts.tanks}`, 10, 95, 14, 1, {
+    canvas.drawText(ctx, `Tanks: ${counts.tanks}`, 10, 115, 14, 1, {
       textAlign: 'left',
       fontFamily: 'monospace',
     });
-    canvas.drawText(ctx, `Shapes: ${counts.shapes}`, 10, 115, 14, 1, {
+    canvas.drawText(ctx, `Shapes: ${counts.shapes}`, 10, 135, 14, 1, {
       textAlign: 'left',
       fontFamily: 'monospace',
     });
-    canvas.drawText(ctx, `Bullets: ${counts.bullets}`, 10, 135, 14, 1, {
+    canvas.drawText(ctx, `Bullets: ${counts.bullets}`, 10, 155, 14, 1, {
       textAlign: 'left',
       fontFamily: 'monospace',
     });
 
-    canvas.drawText(ctx, `Score: ${player.getTank()?.xp || 0}`, 10, 165, 14, 1, {
+    canvas.drawText(ctx, `Score: ${player.getTank()?.xp || 0}`, 10, 185, 14, 1, {
       textAlign: 'left',
       fontFamily: 'monospace',
     });

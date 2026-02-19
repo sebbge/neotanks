@@ -1,20 +1,22 @@
-use super::base::Entity;
 use super::{ShapeData, ShapeModule};
-use crate::types::geo::Angle;
-use crate::types::{Incr, Mass, Xp};
+use crate::entity::Entity;
+use crate::types::{Angle, Incr, Mass};
 
 pub use super::Shape;
-pub use crate::entity::base::module::mod_;
-pub use crate::types::geo::{IPoly, RPoly, Vec2};
+pub use crate::entity::mod_;
+pub use crate::types::{IPoly, RPoly, Vec2};
 pub struct ShapeModel {
   pub name: &'static str,
-  pub mass: f32,
   pub bbox: RPoly,
   pub color: u32,
+  pub mass: f32,
 
   pub max_health: f32,
   pub damage: f32,
-  pub xp_value: Xp,
+  pub value: u32,
+
+  pub absorb: f32,
+  pub push: f32,
 
   pub min_speed: f32,
   pub max_speed: f32,
@@ -34,21 +36,22 @@ impl ShapeModel {
         base: Entity {
           id: 0,
           pos,
-          vel: Vec2::ZERO,
-          angle: Angle::random(&mut rng),
+          vel: Vec2::from_angle(Angle::random(&mut rng)),
           mass: Mass::new(self.mass),
           color: self.color,
           health: self.max_health,
           max_health: Incr::new(self.max_health),
           damage: Incr::new(self.damage),
           bbox: self.bbox.clone(),
+          absorb: self.absorb,
+          push: self.push,
         },
-        xp: self.xp_value,
+        xp: self.value,
         spin_speed: rng.random_range(self.min_speed..self.max_speed),
+        angle: Angle::random(&mut rng),
         drift_angle: Angle::random(&mut rng),
 
         t_death: Shape::DEATH_TIMER,
-        t_hit: 0.0,
       },
       modules: self.modules.iter().map(|m| m()).collect(),
     }

@@ -1,27 +1,24 @@
-pub mod module;
-pub mod physics;
+use crate::types::{Incr, Mass, RPoly, Vec2};
 
-pub const STAT_MULTIPLIER: f32 = 0.1;
-
-use crate::types::geo::{Angle, RPoly, Radians, Vec2};
-use crate::types::{Id, Incr, Mass};
 #[non_exhaustive]
 pub struct Entity {
-  pub id: Id,
+  pub id: u32,
   pub pos: Vec2,
   pub vel: Vec2,
-  pub angle: Angle<Radians>,
   pub mass: Mass,
   pub color: u32,
   pub health: f32,
   pub max_health: Incr<f32>,
   pub damage: Incr<f32>,
   pub bbox: RPoly,
+
+  pub absorb: f32,
+  pub push: f32,
 }
 impl Entity {
   #[inline]
   pub fn is_dead(&self) -> bool {
-    self.health <= 0.0
+    self.health <= 0.001
   }
 
   #[inline]
@@ -32,9 +29,101 @@ impl Entity {
   }
 
   #[inline]
-  pub fn overlaps(&self, other: &Entity) -> bool {
+  fn overlaps(&self, other: &Entity) -> bool {
     let d = self.pos - other.pos;
     let min = self.bbox.radius + other.bbox.radius;
     d.length_squared() < min * min
   }
+
+  #[inline]
+  fn dir_to(&self, other: &Entity) -> Vec2 {
+    let delta = other.pos - self.pos;
+    let d2 = delta.length_squared();
+    if d2 > 0.0 {
+      delta / d2.sqrt()
+    } else {
+      Vec2::new(1.0, 0.0)
+    }
+  }
 }
+
+mod physics {
+  use crate::types::Vec2;
+
+  const REF_TPS: f32 = 25.0;
+  const COORD_SCALE: f32 = 24.0 / 50.0;
+  const KB_SCALE: f32 = REF_TPS * COORD_SCALE;
+
+  pub trait Updatable {
+    type Ctx;
+    fn update(&mut self, dt: f32, ctx: &Self::Ctx);
+  }
+
+  pub trait Physics {
+    fn entity(&self) -> &super::Entity;
+    fn entity_mut(&mut self) -> &mut super::Entity;
+  }
+
+  pub trait Collidable: Physics {
+    fn push(&mut self, impulse: Vec2) {
+      self.entity_mut().vel += impulse;
+    }
+
+    fn hit(&mut self, damage: f32) {
+      self.entity_mut().health -= damage;
+    }
+
+    fn knockback(&mut self, other: &mut impl Collidable) {
+      // KB_SCALE = REF_TPS*coord_scale, converting from u/tick to u/s
+      let dir = self.entity().dir_to(other.entity());
+      let kb_self = self.entity().absorb * other.entity().push * KB_SCALE;
+      let kb_other = other.entity().absorb * self.entity().push * KB_SCALE;
+
+      self.push(-dir * kb_self);
+      other.push(dir * kb_other);
+    }
+
+    fn damage(&mut self, other: &mut impl Collidable, pair_factor: f32, dt: f32) {
+      if pair_factor > 0.0 {
+        // HP-based, dt*REF_TPS for tickrate independence
+        let dmg_scale = dt * REF_TPS;
+        let d_to_self = other.entity().damage.actual() * pair_factor;
+        let d_to_other = self.entity().damage.actual() * pair_factor;
+        let self_hp = self.entity().health;
+        let other_hp = other.entity().health;
+
+        if d_to_self > 0.0 && d_to_other > 0.0 {
+          let ratio = (1.0 - self_hp / d_to_self).max(1.0 - other_hp / d_to_other);
+          let f = (1.0 - ratio).clamp(0.0, 1.0);
+
+          self.hit(d_to_self * dmg_scale * f);
+          other.hit(d_to_other * dmg_scale * f);
+        }
+      }
+    }
+  }
+
+  pub trait CollideWith<T: Collidable>: Collidable {
+    const PAIR_DMG_FACTOR: f32 = 1.0;
+    fn collide(&mut self, other: &mut T, dt: f32) -> Option<(bool, bool)> {
+      if self.entity().id == other.entity().id {
+        return None;
+      }
+      if !self.entity().is_dead() || !other.entity().is_dead() {
+        return None;
+      }
+      if !self.entity().overlaps(other.entity()) {
+        return None;
+      }
+
+      self.knockback(other);
+      self.damage(other, Self::PAIR_DMG_FACTOR, dt);
+
+      Some((self.entity().is_dead(), other.entity().is_dead()))
+    }
+  }
+}
+pub use physics::*;
+
+mod module;
+pub use module::*;

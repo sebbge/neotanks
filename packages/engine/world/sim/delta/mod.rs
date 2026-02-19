@@ -1,10 +1,7 @@
 use super::Entities;
 use crate::{
-  entity::{bullet::Bullet, shape::Shape, tank::Tank},
-  types::{
-    Id,
-    geo::{Rect, Vec2},
-  },
+  entity::{Bullet, Shape, Tank},
+  types::{Rect, Vec2},
 };
 
 use std::collections::{HashMap, HashSet};
@@ -21,7 +18,7 @@ pub use update::{BulletUpdate, ShapeUpdate, TankUpdate};
 use update::{approx_changed, set_bit};
 
 pub type Death = (Tank, GridEntity);
-type Deaths = HashMap<Id, Death>;
+type Deaths = HashMap<u32, Death>;
 
 pub struct Delta {
   pub grid: SpatialGrid,
@@ -37,15 +34,23 @@ impl Delta {
     }
   }
 
-  pub fn update_and_refill(&mut self, entities: &mut Entities, bounds: &Rect, dt: f32) {
-    use crate::entity::base::physics::Updatable;
+  pub fn update_and_refill(&mut self, ids: &crate::Ids, entities: &mut Entities, bounds: &Rect, dt: f32) {
+    use crate::entity::Updatable;
+
+    const ARENA_PADDING: f32 = 200.0;
+    let inner_bounds = bounds.shrink(ARENA_PADDING);
+
     self.grid.clear();
 
-    for tank in entities.tanks.values_mut() {
-      tank.update(dt, bounds);
-      self.grid.add_tank(tank.id, tank.pos, tank.bbox.radius);
-      for bullet in tank.shoot(&entities.bid) {
-        entities.bullets.insert(bullet.id, bullet);
+    {
+      let tanks = &mut entities.tanks;
+      let bullets = &mut entities.bullets;
+      for tank in tanks.values_mut() {
+        tank.update(dt, &inner_bounds);
+        self.grid.add_tank(tank.id, tank.pos, tank.bbox.radius);
+        for bullet in tank.shoot(ids) {
+          bullets.insert(bullet.id, bullet);
+        }
       }
     }
 
@@ -61,16 +66,16 @@ impl Delta {
     }
 
     for shape in entities.shapes.values_mut() {
-      shape.update(dt, bounds);
+      shape.update(dt, &inner_bounds);
       self.grid.add_shape(shape.id, shape.pos, shape.bbox.radius);
     }
   }
   //
 
-  pub async fn build_full<'a>(&self, player_id: Id, entities: &'a Entities) -> FullSnapshot<'a> {
-    let camera_pos = if let Some(tank) = entities.tanks.get(&player_id) {
+  pub fn build_full<'a>(&self, id: u32, entities: &'a Entities) -> FullSnapshot<'a> {
+    let camera_pos = if let Some(tank) = entities.tanks.get(&id) {
       tank.data.pos
-    } else if let Some((_, entity)) = self.deaths.get(&player_id) {
+    } else if let Some((_, entity)) = self.deaths.get(&id) {
       match entity {
         GridEntity::Tank(id) => entities.tanks.get(id).map(|t| t.pos),
         GridEntity::Shape(id) => entities.shapes.get(id).map(|s| s.pos),
@@ -81,33 +86,44 @@ impl Delta {
       Vec2::ZERO
     };
 
-    let base_width = 2500.0;
-    let base_height = 1500.0;
-    let scale = if let Some(tank) = entities.tanks.get(&player_id) {
+    let base_width = 1920.0;
+    let base_height = 1080.0;
+    let fov = if let Some(tank) = entities.tanks.get(&id) {
       tank.fov.actual()
     } else {
       1.0
     };
 
-    let half = Vec2::new(base_width / scale * 0.5, base_height / scale * 0.5);
+    let half = Vec2::new((base_width / fov) / 1.8, (base_height / fov) / 1.8);
     let view_rect = Rect::new(camera_pos - half, camera_pos + half);
 
     let visible = self.grid.query(view_rect);
 
     FullSnapshot {
-      tanks: visible.tanks.iter().filter_map(|id| entities.tanks.get(id)).collect(),
-      bullets: visible.bullets.iter().filter_map(|id| entities.bullets.get(id)).collect(),
-      shapes: visible.shapes.iter().filter_map(|id| entities.shapes.get(id)).collect(),
+      tanks: visible
+        .tanks
+        .iter()
+        .filter_map(|id| entities.tanks.get(id))
+        .filter(|t| view_rect.overlaps_circle(t.pos, t.bbox.radius))
+        .collect(),
+      bullets: visible
+        .bullets
+        .iter()
+        .filter_map(|id| entities.bullets.get(id))
+        .filter(|b| view_rect.overlaps_circle(b.pos, b.bbox.radius))
+        .collect(),
+      shapes: visible
+        .shapes
+        .iter()
+        .filter_map(|id| entities.shapes.get(id))
+        .filter(|s| view_rect.overlaps_circle(s.pos, s.bbox.radius))
+        .collect(),
     }
   }
 
-  pub async fn build_delta<'a>(
-    &mut self,
-    player_id: Id,
-    entities: &'a Entities,
-  ) -> (DeltaSnapshot<'a>, Option<(u32, Death)>) {
-    let snap = self.build_full(player_id, entities).await;
-    let cached = self.cache.entry(player_id).or_default();
+  pub fn build_delta<'a>(&mut self, id: u32, entities: &'a Entities) -> (DeltaSnapshot<'a>, Option<(u32, Death)>) {
+    let snap = self.build_full(id, entities);
+    let cached = self.cache.entry(id).or_default();
 
     let (updated_tanks, removed_tanks) = Delta::diff_tanks(cached, &snap.tanks);
     let (updated_bullets, removed_bullets) = Delta::diff_bullets(cached, &snap.bullets);
@@ -122,14 +138,14 @@ impl Delta {
         removed_bullets,
         removed_shapes,
       },
-      self.deaths.remove_entry(&player_id),
+      self.deaths.remove_entry(&id),
     )
   }
   //
 
-  fn diff_tanks<'a>(cache: &mut cache::Cached, tanks: &[&'a Tank]) -> (Vec<(u8, &'a Tank)>, Vec<Id>) {
+  fn diff_tanks<'a>(cache: &mut cache::Cached, tanks: &[&'a Tank]) -> (Vec<(u8, &'a Tank)>, Vec<u32>) {
     let mut updated: Vec<(u8, &'a Tank)> = Vec::with_capacity(tanks.len());
-    let mut visible_now: HashSet<Id> = HashSet::with_capacity(tanks.len());
+    let mut visible_now: HashSet<u32> = HashSet::with_capacity(tanks.len());
 
     for t in tanks {
       let id = t.id;
@@ -141,7 +157,7 @@ impl Delta {
       let cur = cache::CachedTank {
         x,
         y,
-        angle: t.angle,
+        i_angle: t.i_angle,
         health: t.health,
         max_health: t.max_health.actual(),
         fov: t.fov.actual(),
@@ -172,7 +188,7 @@ impl Delta {
             set_bit(&mut set, TankUpdate::Pos as u8);
           }
 
-          if approx_changed(*cur.angle, *prev.angle) {
+          if approx_changed(*cur.i_angle, *prev.i_angle) {
             set_bit(&mut set, TankUpdate::Angle as u8);
           }
 
@@ -225,9 +241,9 @@ impl Delta {
     (updated, removed)
   }
 
-  fn diff_bullets<'a>(cache: &mut cache::Cached, bullets: &[&'a Bullet]) -> (Vec<(u8, &'a Bullet)>, Vec<Id>) {
+  fn diff_bullets<'a>(cache: &mut cache::Cached, bullets: &[&'a Bullet]) -> (Vec<(u8, &'a Bullet)>, Vec<u32>) {
     let mut updated: Vec<(u8, &'a Bullet)> = Vec::with_capacity(bullets.len());
-    let mut visible_now: HashSet<Id> = HashSet::with_capacity(bullets.len());
+    let mut visible_now: HashSet<u32> = HashSet::with_capacity(bullets.len());
 
     for b in bullets {
       let id = b.id;
@@ -238,7 +254,6 @@ impl Delta {
       let cur = cache::CachedBullet {
         x,
         y,
-        angle: b.angle,
         color: b.color,
         radius: b.bbox.radius,
         sides,
@@ -249,16 +264,13 @@ impl Delta {
       match cache.bullets.get(&id) {
         None => {
           set_bit(&mut set, BulletUpdate::Pos as u8);
-          set_bit(&mut set, BulletUpdate::Angle as u8);
           set_bit(&mut set, BulletUpdate::Static as u8);
         }
         Some(prev) => {
           if approx_changed(cur.x, prev.x) || approx_changed(cur.y, prev.y) {
             set_bit(&mut set, BulletUpdate::Pos as u8);
           }
-          if approx_changed(*cur.angle, *prev.angle) {
-            set_bit(&mut set, BulletUpdate::Angle as u8);
-          }
+
           if cur.color != prev.color
             || approx_changed(cur.radius, prev.radius)
             || cur.sides != prev.sides
@@ -289,9 +301,9 @@ impl Delta {
     (updated, removed)
   }
 
-  fn diff_shapes<'a>(cache: &mut cache::Cached, shapes: &[&'a Shape]) -> (Vec<(u8, &'a Shape)>, Vec<Id>) {
+  fn diff_shapes<'a>(cache: &mut cache::Cached, shapes: &[&'a Shape]) -> (Vec<(u8, &'a Shape)>, Vec<u32>) {
     let mut updated: Vec<(u8, &'a Shape)> = Vec::with_capacity(shapes.len());
-    let mut visible_now: HashSet<Id> = HashSet::with_capacity(shapes.len());
+    let mut visible_now: HashSet<u32> = HashSet::with_capacity(shapes.len());
 
     for s in shapes {
       let id = s.id;
@@ -366,7 +378,7 @@ pub struct DeltaSnapshot<'a> {
   pub tanks: Vec<(u8, &'a Tank)>,
   pub bullets: Vec<(u8, &'a Bullet)>,
   pub shapes: Vec<(u8, &'a Shape)>,
-  pub removed_tanks: Vec<Id>,
-  pub removed_bullets: Vec<Id>,
-  pub removed_shapes: Vec<Id>,
+  pub removed_tanks: Vec<u32>,
+  pub removed_bullets: Vec<u32>,
+  pub removed_shapes: Vec<u32>,
 }

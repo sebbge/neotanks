@@ -1,0 +1,4 @@
+packages:
+  - 'my-app'
+  - 'packages/*'
+  - 'apps/*'

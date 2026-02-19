@@ -1,14 +1,9 @@
 use crate::types::{
-  Id, ModelId, MouseInput,
-  geo::{Angle, Radians, Rect, Vec2},
+  MouseInput, {Angle, Radians, Rect, Vec2},
 };
 use crate::{
-  entity::{
-    bullet::Bullet,
-    shape::Shape,
-    tank::{Tank, TankRenDef},
-  },
-  tree::EvolveTree,
+  defs::{TankDef, tree::EvolveTree},
+  entity::{Bullet, Shape, Tank},
 };
 
 mod settings;
@@ -17,91 +12,84 @@ pub use settings::WorldSettings;
 mod sim;
 pub use sim::{BulletUpdate, ShapeUpdate, TankUpdate};
 
+use std::sync::{Arc, Mutex};
+pub type Ids = Arc<Mutex<IdAllocator>>;
+
 pub struct World {
   pub settings: WorldSettings,
   bounds: Rect,
   tree: &'static EvolveTree,
 
+  ids: Ids,
   entities: Entities,
   sim: sim::Sim,
 }
 impl World {
-  pub fn new(settings: WorldSettings, bounds: Rect, tree: &'static EvolveTree) -> Self {
+  pub fn new(settings: WorldSettings, bounds: Rect, tree: &'static EvolveTree, ids: Ids) -> Self {
     Self {
       settings,
       bounds,
       tree,
-      entities: Entities::default(),
-      sim: sim::Sim::new(128.0),
+      ids,
+      entities: Entities::new(),
+      sim: sim::Sim::new(256.0),
     }
   }
 
   fn add_shape(&mut self, mut shape: Shape) {
-    if self.entities.shapes.len() >= self.settings.max_shapes(self.bounds.area()) {
+    if self.entities.shapes.len() >= self.settings.max_shapes {
       return;
     }
 
-    shape.id = self.entities.sid.next();
+    shape.id = self.ids.lock().unwrap().alloc();
     shape.pos = self.safe_spawn_pos(shape.bbox.radius);
     self.entities.shapes.insert(shape.id, shape);
   }
 
-  fn add_tank(&mut self, mut tank: Tank) -> (Id, String, Vec2) {
-    self.sim.delta.deaths.remove(&tank.id);
+  fn add_tank(&mut self, mut tank: Tank) -> (u32, String, Vec2) {
+    let id = tank.id;
+
+    self.entities.tanks.remove(&id);
+    self.entities.bullets.retain(|_, b| b.owner_id != id);
+    self.sim.delta.deaths.remove(&id);
 
     tank.pos = self.safe_spawn_pos(tank.bbox.radius);
 
-    let id = tank.id;
     let name = tank.name.clone();
     let pos = tank.pos;
-    self.entities.tanks.insert(tank.id, tank);
+    self.entities.tanks.insert(id, tank);
     println!("Player {} joined", id);
     (id, name, pos)
   }
 
-  fn remove_tank(&mut self, id: u32) -> Option<Tank> {
+  fn remove_tank(&mut self, id: u32) -> Option<String> {
     self.entities.bullets.retain(|_, b| b.owner_id != id);
-    println!("Player {} left", id);
-    self.entities.tanks.remove(&id)
+    self.sim.delta.deaths.remove(&id);
+
+    let tank = self.entities.tanks.remove(&id);
+    let name = tank.map(|t| t.data.name);
+    if name.is_some() {
+      println!("Player {} left", id);
+    }
+    name
   }
 
   fn safe_spawn_pos(&self, entity_radius: f32) -> Vec2 {
     let mut rng = rand::rng();
     let clearance = entity_radius * 2.5;
+    let query_half = (clearance + entity_radius).max(256.0);
 
     for _ in 0..50 {
       let point = self.bounds.random_point(&mut rng, clearance);
+      let query_rect = Rect::new(point - Vec2::splat(query_half), point + Vec2::splat(query_half));
+      let nearby = self.sim.delta.grid.query(query_rect);
 
-      let mut is_safe = true;
-
-      for tank in self.entities.tanks.values() {
-        let min_dist = entity_radius + tank.bbox.radius + clearance;
-        let min_dist2 = min_dist * min_dist;
-
-        if point.distance_squared(tank.pos) < min_dist2 {
-          is_safe = false;
-          break;
-        }
-      }
-
-      if is_safe {
-        for shape in self.entities.shapes.values() {
-          let min_dist = entity_radius + shape.bbox.radius + clearance;
-          let min_dist2 = min_dist * min_dist;
-
-          if point.distance_squared(shape.pos) < min_dist2 {
-            is_safe = false;
-            break;
-          }
-        }
-      }
-
-      if is_safe {
+      if nearby.tanks.is_empty() {
         return point;
       }
     }
 
-    self.bounds.random_point(&mut rng, clearance) //fb
+    self.bounds.random_point(&mut rng, clearance)
   }
   //
 
@@ -129,39 +117,42 @@ impl World {
       Command::Add { tank } => {
         let (id, name, pos) = self.add_tank(tank);
         let (x, y) = pos.split();
-        let e = WorldEvent::Join { id, name, x, y };
-        return Some(e);
+        return Some(WorldEvent::Join { id, name, x, y });
       }
       Command::Connect { id } => {
         return Some(WorldEvent::Connect { id });
       }
       Command::Del { id } => {
-        let tank = self.remove_tank(id)?;
-        let name = tank.data.name;
-        let e = WorldEvent::Leave { id, name };
-        return Some(e);
+        let name = self.remove_tank(id)?;
+        return Some(WorldEvent::Leave { id, name });
+      }
+      Command::Disconnect { id } => {
+        self.remove_tank(id);
+        self.ids.lock().unwrap().free(id);
+        self.sim.delta.cache.remove(&id);
+        return None;
       }
     }
     None
   }
 
   pub fn simulate(&mut self, dt: f32) {
-    self.sim.simulate(dt, &mut self.entities, &self.bounds)
+    self.sim.simulate(dt, &self.ids, &mut self.entities, &self.bounds)
   }
 
-  pub async fn build_full(&mut self, player_id: Id) -> sim::FullSnapshot<'_> {
-    self.sim.delta.build_full(player_id, &self.entities).await
+  pub fn build_full(&mut self, id: u32) -> sim::FullSnapshot<'_> {
+    self.sim.delta.build_full(id, &self.entities)
   }
 
-  pub async fn build_delta(&mut self, player_id: Id) -> (sim::DeltaSnapshot<'_>, Option<(Id, sim::Death)>) {
-    self.sim.delta.build_delta(player_id, &self.entities).await
+  pub fn build_delta(&mut self, id: u32) -> (sim::DeltaSnapshot<'_>, Option<(u32, sim::Death)>) {
+    self.sim.delta.build_delta(id, &self.entities)
   }
 
-  pub fn remove_cache(&mut self, player_id: Id) {
-    self.sim.delta.cache.remove(&player_id);
+  pub fn remove_cache(&mut self, id: u32) {
+    self.sim.delta.cache.remove(&id);
   }
 
-  pub fn resolve_death(&self, death: (Id, sim::Death)) -> Option<(Id, String, Id, String, u8, u32, u32)> {
+  pub fn resolve_death(&self, death: (u32, sim::Death)) -> Option<(u32, String, u32, String, u8, u32, u32)> {
     let (victim_id, (victim, killer)) = death;
 
     let (killer_id, killer_name) = match killer {
@@ -185,34 +176,41 @@ impl World {
 
   //
 
-  pub fn get_render_defs(&self) -> Vec<TankRenDef> {
-    self.tree.render_defs()
+  pub fn get_defs(&self) -> Vec<TankDef> {
+    self.tree.defs()
   }
   pub fn get_bounds(&self) -> &Rect {
     &self.bounds
+  }
+
+  pub fn shape_count(&self) -> usize {
+    self.entities.shapes.len()
   }
 }
 
 pub enum Command {
   Connect {
-    id: Id,
+    id: u32,
   },
   Add {
     tank: Tank,
   },
   Del {
-    id: Id,
+    id: u32,
+  },
+  Disconnect {
+    id: u32,
   },
   Stat {
-    id: Id,
+    id: u32,
     stat: u8,
   },
   Evolve {
-    id: Id,
-    mid: ModelId,
+    id: u32,
+    mid: u16,
   },
   Input {
-    id: Id,
+    id: u32,
     mov: Vec2,
     angle: Angle<Radians>,
     mouse: MouseInput,
@@ -228,23 +226,61 @@ pub enum WorldEvent {
   Leave { id: u32, name: String },
 }
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering};
-#[derive(Default)]
-pub struct EntityId(AtomicU32);
-impl EntityId {
-  pub fn next(&self) -> u32 {
-    self.0.fetch_add(1, Ordering::Relaxed)
+use std::collections::{HashMap, VecDeque};
+
+pub struct IdAllocator {
+  generations: Vec<u32>,
+  free_list: VecDeque<u32>,
+}
+impl IdAllocator {
+  pub fn new() -> Self {
+    Self {
+      generations: Vec::new(),
+      free_list: VecDeque::new(),
+    }
+  }
+
+  pub fn alloc(&mut self) -> u32 {
+    match self.free_list.pop_front() {
+      Some(index) => {
+        self.generations[index as usize] = self.generations[index as usize].wrapping_add(1);
+        index
+      }
+      None => {
+        let index = self.generations.len() as u32;
+        self.generations.push(0);
+        index
+      }
+    }
+  }
+
+  pub fn free(&mut self, index: u32) {
+    if (index as usize) < self.generations.len() {
+      self.free_list.push_back(index);
+    }
+  }
+
+  pub fn generation_of(&self, index: u32) -> u32 {
+    self.generations.get(index as usize).copied().unwrap_or(0)
+  }
+}
+impl Default for IdAllocator {
+  fn default() -> Self {
+    Self::new()
   }
 }
 
-#[derive(Default)]
 struct Entities {
-  tanks: HashMap<Id, Tank>,
-
-  bid: EntityId,
-  bullets: HashMap<Id, Bullet>,
-
-  sid: EntityId,
-  shapes: HashMap<Id, Shape>,
+  tanks: HashMap<u32, Tank>,
+  bullets: HashMap<u32, Bullet>,
+  shapes: HashMap<u32, Shape>,
+}
+impl Entities {
+  fn new() -> Self {
+    Self {
+      tanks: HashMap::with_capacity(50),
+      bullets: HashMap::with_capacity(500),
+      shapes: HashMap::with_capacity(1000),
+    }
+  }
 }

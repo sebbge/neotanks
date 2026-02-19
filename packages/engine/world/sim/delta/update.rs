@@ -12,7 +12,6 @@ pub enum TankUpdate {
 #[repr(u8)]
 pub enum BulletUpdate {
   Pos,
-  Angle,
   Static,
 }
 

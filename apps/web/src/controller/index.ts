@@ -7,6 +7,7 @@ export class Controller {
   private protocol: Protocol;
   public latency = 0;
   public avgPacketSize = 0;
+  public tps = 0;
 
   private pingInterval: number | null = null;
   private lastPing: number | null = null;
@@ -37,7 +38,9 @@ export class Controller {
           this.latency = performance.now() - this.lastPing;
           this.lastPing = null;
         }
-        game.p_pong(payload as Protocol.Packet.Input.Pong);
+        const pong = payload as Protocol.Packet.Input.Pong;
+        this.tps = pong.tps;
+        game.p_pong(pong);
         break;
       }
       case Protocol.Packet.Input.Opcode.Welcome:

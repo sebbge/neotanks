@@ -1,13 +1,13 @@
-use super::{Radius, Vec2};
+use super::Vec2;
 
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct RPoly {
-  pub radius: Radius,
+  pub radius: f32,
   pub sides: Option<u8>,
 }
 impl RPoly {
-  const fn new(radius: Radius, sides: u8) -> Self {
+  const fn new(radius: f32, sides: u8) -> Self {
     assert!(sides >= 3, "a polygon must have at least three sides");
     Self {
       radius,
@@ -15,23 +15,23 @@ impl RPoly {
     }
   }
 
-  pub const fn circle(radius: Radius) -> Self {
+  pub const fn circle(radius: f32) -> Self {
     Self { radius, sides: None }
   }
 
-  pub const fn triangle(radius: Radius) -> Self {
+  pub const fn triangle(radius: f32) -> Self {
     Self::new(radius, 3)
   }
 
-  pub const fn square(radius: Radius) -> Self {
+  pub const fn square(radius: f32) -> Self {
     Self::new(radius, 4)
   }
 
-  pub const fn pentagon(radius: Radius) -> Self {
+  pub const fn pentagon(radius: f32) -> Self {
     Self::new(radius, 5)
   }
 
-  pub const fn hexagon(radius: Radius) -> Self {
+  pub const fn hexagon(radius: f32) -> Self {
     Self::new(radius, 6)
   }
 }
@@ -39,7 +39,7 @@ impl RPoly {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct IPoly {
-  pub radius: Radius,
+  pub radius: f32,
   pub vertices: &'static [Vec2], // [-1, 1]
 }
 impl IPoly {
@@ -64,16 +64,16 @@ impl IPoly {
     ]
   };
 
-  pub const fn new(radius: Radius, vertices: &'static [Vec2]) -> Self {
+  pub const fn new(radius: f32, vertices: &'static [Vec2]) -> Self {
     assert!(vertices.len() >= 3, "a polygon must have at least three vertices");
     Self { radius, vertices }
   }
 
-  pub const fn rectangle(radius: Radius) -> Self {
+  pub const fn rectangle(radius: f32) -> Self {
     Self::new(radius, Self::RECT_VERTS)
   }
 
-  pub const fn star(radius: Radius) -> Self {
+  pub const fn star(radius: f32) -> Self {
     Self::new(radius, Self::STAR_VERTS)
   }
 }
@@ -151,6 +151,19 @@ impl Rect {
     }
 
     Vec2::new(rng.random_range(min_x..max_x), rng.random_range(min_y..max_y))
+  }
+
+  #[inline]
+  pub fn shrink(&self, amount: f32) -> Rect {
+    Rect::new(self.min + Vec2::splat(amount), self.max - Vec2::splat(amount))
+  }
+
+  #[inline]
+  pub fn overlaps_circle(&self, center: Vec2, radius: f32) -> bool {
+    center.x + radius > self.min.x
+      && center.x - radius < self.max.x
+      && center.y + radius > self.min.y
+      && center.y - radius < self.max.y
   }
 
   #[inline]

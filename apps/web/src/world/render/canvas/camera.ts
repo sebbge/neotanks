@@ -31,10 +31,21 @@ export class Camera {
     return this.scale;
   }
 
-  public follow(pos: Vec2, fov: number, smooth: number = 0.1): void {
-    if (smooth <= 0 || smooth > 1) smooth = 1;
-    this.pos.x += (pos.x - this.pos.x) * smooth;
-    this.pos.y += (pos.y - this.pos.y) * smooth;
+  public follow(pos: Vec2, fov: number, smooth?: number): void {
+    let s: number;
+
+    if (smooth !== undefined) s = Math.min(Math.max(smooth, 0), 1) || 1;
+    else {
+      const dx = pos.x - this.pos.x;
+      const dy = pos.y - this.pos.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 100) s = 1;
+      else s = 0.1;
+    }
+
+    this.pos.x += (pos.x - this.pos.x) * s;
+    this.pos.y += (pos.y - this.pos.y) * s;
 
     this.tScale = fov;
     this.scale += (this.tScale - this.scale) * 0.05;

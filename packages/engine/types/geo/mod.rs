@@ -1,5 +1,3 @@
-use super::*;
-
 mod angle;
 pub use angle::*;
 mod poly;

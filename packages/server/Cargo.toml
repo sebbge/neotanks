@@ -8,7 +8,7 @@ name = "newtanks-server"
 path = "main.rs"
 
 [dependencies]
-newtanks = { path = "../newtanks" }
+controller = { path = "../controller" }
 
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 axum = { workspace = true }

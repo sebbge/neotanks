@@ -1,12 +1,5 @@
-use std::ops::Deref;
-
-pub mod geo;
-
-pub type Radius = f32;
-pub type Id = u32;
-pub type ModelId = u16;
-pub type Xp = u32;
-pub type Level = u8;
+mod geo;
+pub use geo::*;
 
 pub struct Mass(f32);
 impl Mass {
@@ -14,7 +7,7 @@ impl Mass {
     if mass > 0.0 { Self(1.0 / mass) } else { Self(0.0) }
   }
 }
-impl Deref for Mass {
+impl std::ops::Deref for Mass {
   type Target = f32;
   fn deref(&self) -> &Self::Target {
     &self.0
@@ -23,7 +16,7 @@ impl Deref for Mass {
 
 #[derive(Default, Clone, Copy)]
 pub struct MouseInput {
-  pub pos: geo::Vec2,
+  pub pos: Vec2,
   pub left: bool,
   pub right: bool,
 }
@@ -50,7 +43,7 @@ impl<T: Copy> Incr<T> {
   }
 }
 impl Incr<f32> {
-  const STAT_MULTIPLIER: f32 = crate::entity::base::STAT_MULTIPLIER;
+  const STAT_MULTIPLIER: f32 = 0.1; // TODO: custom
 
   #[inline]
   pub fn stat_increase(&mut self, stat: u8, f: f32) {

@@ -1,6 +1,6 @@
 mod handler;
 
-use newtanks::{Game, GameHandle, Rate, Rect, WorldSettings};
+use controller::{Game, GameHandle, Rate, Rect, WorldSettings};
 
 use axum::{Router, routing::get};
 use std::{collections::HashMap, sync::Arc};
@@ -16,9 +16,8 @@ impl Games {
   pub async fn create_lobby(&self, lobby_id: &str) -> GameHandle {
     let world_settings = WorldSettings {
       max_players: 50,
-      bounds: Rect::square(2000.0),
-      shapes_per_area: 30.0,
-      shape_spawn_rate_per_area: 0.5,
+      bounds: Rect::square(1200.0),
+      max_shapes: 5,
     };
     let game = Game::new(world_settings, Rate::normal());
     self.lobbies.write().await.insert(lobby_id.to_string(), game.clone());
@@ -51,8 +50,7 @@ impl Games {
     let world_settings = WorldSettings {
       max_players: 50,
       bounds: Rect::square(2000.0),
-      shapes_per_area: 30.0,
-      shape_spawn_rate_per_area: 0.5,
+      max_shapes: 1000,
     };
     let game = Game::new(world_settings, Rate::normal());
     self.rooms.write().await.insert(room_id.to_string(), game.clone());

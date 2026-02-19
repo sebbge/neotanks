@@ -133,14 +133,15 @@ export class Updater {
       const bullet = this.entities.bullets.get(id);
       if (bullet) {
         if (!this.entities.deathFX.has(bullet.id)) {
+          const vel = bullet.getVel();
           this.entities.deathFX.set(bullet.id, {
             pos: bullet.pos,
-            vel: bullet.getVel(),
+            vel,
             radius: bullet.radius,
             color: bullet.color,
             type: 'bullet',
             sides: bullet.sides,
-            angle: bullet.angle,
+            angle: Math.atan2(vel.y, vel.x),
             alpha: 1,
             scale: 1,
             lifetime: 0,

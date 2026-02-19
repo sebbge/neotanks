@@ -1,5 +1,5 @@
 use super::Server;
-use newtanks::GameHandle;
+use controller::GameHandle;
 
 use axum::extract::{Path, State, ws};
 use axum::response::Response;
@@ -23,7 +23,7 @@ pub async fn room(Path(id): Path<String>, State(server): State<Server>, ws: ws::
 
 async fn handle(mut socket: ws::WebSocket, game: Option<GameHandle>) {
   let Some(game) = game else {
-    let msg = newtanks::err_msg("This game does not exist.");
+    let msg = controller::err_msg("This game does not exist.");
     if let Ok(data) = msg.encode() {
       let _ = socket.send(ws::Message::Binary(data.into())).await;
     }
@@ -31,7 +31,7 @@ async fn handle(mut socket: ws::WebSocket, game: Option<GameHandle>) {
     return;
   };
 
-  let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
+  let (tx, mut rx) = mpsc::channel::<Vec<u8>>(64);
   if let Some(player_id) = game.connect(tx).await {
     println!("Player {} connected", player_id);
     let (mut sender, mut receiver) = socket.split();
@@ -56,7 +56,7 @@ async fn handle(mut socket: ws::WebSocket, game: Option<GameHandle>) {
     println!("Player {} disconnected", player_id);
     send_task.abort();
   } else {
-    let msg = newtanks::err_msg("Server is busy.");
+    let msg = controller::err_msg("Server is busy.");
     if let Ok(data) = msg.encode() {
       let _ = socket.send(ws::Message::Binary(data.into())).await;
     }

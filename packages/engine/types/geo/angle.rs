@@ -3,7 +3,6 @@ use std::ops::{Add, AddAssign, Deref};
 
 pub type Degrees = f32;
 pub type Radians = f32;
-
 #[derive(Clone, Copy)]
 pub struct Angle<T: Clone + Copy>(T);
 impl Angle<Radians> {
@@ -60,6 +59,3 @@ impl AddAssign for Angle<Radians> {
     self.0 += rhs.0;
   }
 }
-
-pub type AngularVelocity = RadiansPerSecond;
-type RadiansPerSecond = f32;

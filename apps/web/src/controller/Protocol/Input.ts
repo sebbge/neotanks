@@ -34,7 +34,7 @@ export class InputPacket {
   }
 
   private pong(r: Reader): InputPacket.Pong {
-    return {playerId: r.vu32()};
+    return {playerId: r.vu32(), tps: r.u16()};
   }
 
   private welcome(r: Reader): InputPacket.Welcome {
@@ -80,7 +80,7 @@ export class InputPacket {
 
   private delta(r: Reader): InputPacket.Delta {
     const TANK_FULL_MASK = 0x7f;
-    const BULLET_FULL_MASK = 0x07;
+    const BULLET_FULL_MASK = 0x03;
     const SHAPE_FULL_MASK = 0x0f;
 
     // tanks+
@@ -154,8 +154,7 @@ export class InputPacket {
       let fields: any = {};
 
       if (mask & 0x01) fields.pos = new Vec2(r.pos(), r.pos());
-      if (mask & 0x02) fields.angle = r.angle();
-      if (mask & 0x04) {
+      if (mask & 0x02) {
         fields.color = r.color();
         fields.radius = r.f32();
         fields.sides = r.u8();
@@ -167,7 +166,6 @@ export class InputPacket {
           id,
           ownerId: fields.ownerId,
           pos: fields.pos,
-          angle: fields.angle,
           radius: fields.radius,
           color: fields.color,
           sides: fields.sides,
@@ -272,6 +270,7 @@ export namespace InputPacket {
   }
   export interface Pong {
     playerId: number;
+    tps: number;
   }
   type UpdatedEntity<T> = {id: number; mask: number; fields: Partial<T> | T};
   export interface Delta {
