@@ -44,7 +44,7 @@ impl Game {
     tokio::spawn(async move {
       let mut game = Self {
         clients: client_reg,
-        world: World::new(settings, world_bounds, &domain::EVOLVE_TREE, ids),
+        world: World::new(settings, world_bounds, &domain::evolve_tree::EVOLVE_TREE, ids),
         tps: tps_game,
         tick_count: 0,
         last_tps_time: time::Instant::now(),
@@ -52,12 +52,7 @@ impl Game {
       game.run(rx, rate).await;
     });
 
-    GameHandle {
-      id: 0,
-      tx,
-      clients,
-      tps,
-    }
+    GameHandle { id: 0, tx, clients, tps }
   }
 
   async fn run(&mut self, mut rx: mpsc::Receiver<Command>, _rate: Rate) {
@@ -214,22 +209,10 @@ impl GameHandle {
       match msg {
         ClientMessage::Join { name } => self.add_player(player_id, name).await,
         ClientMessage::Leave => self.remove_player(player_id).await,
-        ClientMessage::Input {
-          x,
-          y,
-          ma,
-          ml,
-          mr,
-          mx,
-          my,
-        } => {
+        ClientMessage::Input { x, y, ma, ml, mr, mx, my } => {
           let mov = Vec2::new(x, y);
           let t_angle = Angle::radians(ma);
-          let mouse = MouseInput {
-            left: ml,
-            right: mr,
-            pos: Vec2::new(mx, my),
-          };
+          let mouse = MouseInput { left: ml, right: mr, pos: Vec2::new(mx, my) };
           self.update_player_input(player_id, mov, t_angle, mouse).await;
         }
         ClientMessage::Upgrade { stat: stat_index } => {
@@ -249,7 +232,7 @@ impl GameHandle {
 
   async fn add_player(&self, id: u32, name: String) {
     if self.clients.has(id).await
-      && let Some(tank) = domain::EVOLVE_TREE.spawn(id, 1, Vec2::ZERO, name)
+      && let Some(tank) = domain::evolve_tree::EVOLVE_TREE.spawn(id, 0, Vec2::ZERO, name)
     {
       self.tx.send(Command::Add { tank }).await.unwrap();
     }

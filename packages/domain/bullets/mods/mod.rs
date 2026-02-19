@@ -1,15 +1,14 @@
-use engine::entity::bullet::module::*;
-
-const BULLET_DRAG: f32 = 0.1;
+use engine::meta::bullet_module::*;
+// ============================= //
 
 #[derive(Default)]
 pub struct Projectile;
 impl BulletModule for Projectile {
   fn on_update(&mut self, bullet: &mut BulletData, dt: f32, _i: &MouseInput, _bounds: &Rect) -> ModuleAction {
-    bullet.base.pos += bullet.vel * dt;
+    const BULLET_FRICTION: f32 = 0.1;
 
-    let drag = (1.0 - BULLET_DRAG * dt).max(0.0);
-    bullet.vel *= drag;
+    bullet.vel_apply(dt);
+    bullet.vel.scale(1.0 / (1.0 + BULLET_FRICTION * dt));
     ModuleAction::Keep
   }
 }
@@ -35,8 +34,7 @@ impl BulletModule for Penetration {
 pub struct ProjectileNoDecay;
 impl BulletModule for ProjectileNoDecay {
   fn on_update(&mut self, bullet: &mut BulletData, dt: f32, _i: &MouseInput, _bounds: &Rect) -> ModuleAction {
-    bullet.base.pos += bullet.vel * dt;
-
+    bullet.vel_apply(dt);
     ModuleAction::Keep
   }
 }
@@ -59,16 +57,10 @@ impl BulletModule for Drone {
   fn on_update(&mut self, bullet: &mut BulletData, dt: f32, i: &MouseInput, _bounds: &Rect) -> ModuleAction {
     bullet.age = 0.0;
 
-    let desired_vel = (i.pos - bullet.base.pos) * 5.0;
+    let (dir, dist) = bullet.base.dir_dist_to(i.pos);
+    bullet.base.vel.set(dir * (dist * 5.0).min(bullet.max_speed));
 
-    let speed_sq = desired_vel.length_squared();
-    if speed_sq > bullet.max_speed * bullet.max_speed {
-      bullet.vel = desired_vel.normalized() * bullet.max_speed;
-    } else {
-      bullet.vel = desired_vel;
-    }
-
-    bullet.base.pos += bullet.vel * dt;
+    bullet.vel_apply(dt);
 
     ModuleAction::Keep
   }

@@ -51,7 +51,15 @@ mod traits {
     }
   }
 
-  impl Collidable for Bullet {
+  impl Physics for Bullet {
+    fn entity(&self) -> &super::Entity {
+      &self.base
+    }
+
+    fn entity_mut(&mut self) -> &mut super::Entity {
+      &mut self.base
+    }
+
     fn hit(&mut self, damage: f32) {
       for m in &mut self.modules {
         m.on_hit(&mut self.data, damage);
@@ -75,9 +83,9 @@ mod traits {
 //
 pub mod factory;
 pub mod module {
-  pub use super::BulletData;
-  pub use crate::entity::{EntityModule, ModuleAction};
-  pub use crate::types::{MouseInput, Rect};
+  use super::BulletData;
+  use crate::entity::{EntityModule, ModuleAction};
+  use crate::types::{MouseInput, Rect};
 
   pub trait BulletModule: Send + Sync {
     fn on_create(&mut self, _bullet: &mut BulletData) {}

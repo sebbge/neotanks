@@ -31,10 +31,7 @@ pub struct SpatialGrid {
 }
 impl SpatialGrid {
   pub fn new(cell_size: f32) -> Self {
-    Self {
-      cells: HashMap::new(),
-      cell_size,
-    }
+    Self { cells: HashMap::new(), cell_size }
   }
   pub fn clear(&mut self) {
     // self.cells.clear();
@@ -70,11 +67,7 @@ impl SpatialGrid {
   }
 
   pub fn query(&self, view_rect: Rect) -> Visible {
-    let mut out = Visible {
-      tanks: Vec::new(),
-      bullets: Vec::new(),
-      shapes: Vec::new(),
-    };
+    let mut out = Visible { tanks: Vec::new(), bullets: Vec::new(), shapes: Vec::new() };
     let mut seen_tanks = HashSet::new();
     let mut seen_bullets = HashSet::new();
     let mut seen_shapes = HashSet::new();

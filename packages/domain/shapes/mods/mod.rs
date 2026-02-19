@@ -1,4 +1,5 @@
-use engine::entity::shape::module::*;
+use engine::meta::shape_module::*;
+// ============================ //
 
 pub struct Drift {
   pub t_drift: f32,
@@ -6,15 +7,15 @@ pub struct Drift {
 impl Default for Drift {
   fn default() -> Self {
     use rand::Rng;
-    Self {
-      t_drift: rand::rng().random_range(3.0..8.0),
-    }
+    Self { t_drift: rand::rng().random_range(3.0..8.0) }
   }
 }
 impl ShapeModule for Drift {
   fn on_update(&mut self, shape: &mut ShapeData, dt: f32, _bounds: &Rect) -> ModuleAction {
     use engine::types::{Angle, Vec2};
     use rand::Rng;
+
+    shape.vel_apply(dt);
 
     let spin = Angle::radians(shape.spin_speed * dt);
     shape.angle += spin;
@@ -27,9 +28,10 @@ impl ShapeModule for Drift {
     }
 
     let drift_speed = 12.0;
-    shape.base.vel += Vec2::from_angle_scaled(shape.drift_angle, drift_speed * dt);
 
-    shape.base.pos += shape.vel * dt;
+    let delta = Vec2::from_angle_scaled(shape.drift_angle, drift_speed * dt);
+    shape.base.vel.offset(delta);
+
     ModuleAction::Keep
   }
 }

@@ -1,11 +1,12 @@
 import type {Canvas} from '@/world';
 
-import {Vec2} from '@/types';
+import {Vec2, Rect} from '@/types';
 
 interface BulletState {
   id: number;
   ownerId: number;
   pos: Vec2;
+  vel: Vec2;
   radius: number;
   color: string;
   sides: number;
@@ -14,15 +15,12 @@ export class Bullet implements BulletState {
   id: number;
   ownerId: number;
   pos: Vec2;
+  vel: Vec2;
   radius: number;
   color: string;
   sides: number;
   //
   tPos: Vec2;
-  public getVel(): Vec2 {
-    const strength = 8;
-    return new Vec2((this.tPos.x - this.pos.x) * strength, (this.tPos.y - this.pos.y) * strength);
-  }
 
   constructor(data: BulletState) {
     this.id = data.id;
@@ -33,18 +31,12 @@ export class Bullet implements BulletState {
     this.sides = data.sides;
     //
     this.tPos = new Vec2(data.pos.x, data.pos.y);
-  }
-
-  public update(fresh: Bullet) {
-    this.tPos = fresh.pos;
-    //
-    this.radius = fresh.radius;
-    this.color = fresh.color;
-    this.sides = fresh.sides;
+    this.vel = new Vec2(0, 0);
   }
 
   public partialUpdate(fresh: Partial<Bullet>) {
-    if (fresh.pos) this.tPos = fresh.pos;
+    if (fresh.vel !== undefined) this.vel = fresh.vel;
+    if (fresh.pos !== undefined) this.tPos = fresh.pos;
     //
     if (fresh.radius !== undefined) this.radius = fresh.radius;
     if (fresh.color !== undefined) this.color = fresh.color;
@@ -52,11 +44,13 @@ export class Bullet implements BulletState {
     if (fresh.ownerId !== undefined) this.ownerId = fresh.ownerId;
   }
 
-  private interpolate(dt: number, strength: number) {
-    const factor = Math.min(1, dt * strength);
+  private interpolate(dt: number, smoothing: number) {
+    const predictedX = this.tPos.x + this.vel.x * dt;
+    const predictedY = this.tPos.y + this.vel.y * dt;
 
-    this.pos.x += (this.tPos.x - this.pos.x) * factor;
-    this.pos.y += (this.tPos.y - this.pos.y) * factor;
+    const factor = Math.min(1, smoothing * dt);
+    this.pos.x += (predictedX - this.pos.x) * factor;
+    this.pos.y += (predictedY - this.pos.y) * factor;
   }
 
   public render(canvas: Canvas, dt: number) {

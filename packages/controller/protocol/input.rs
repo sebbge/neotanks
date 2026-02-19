@@ -3,25 +3,11 @@ use std::io::{Read, Result};
 
 pub enum ClientMessage {
   Ping,
-  Join {
-    name: String,
-  },
+  Join { name: String },
   Leave,
-  Input {
-    x: f32,
-    y: f32,
-    ma: f32,
-    ml: bool,
-    mr: bool,
-    mx: f32,
-    my: f32,
-  },
-  Evolve {
-    mid: u16,
-  },
-  Upgrade {
-    stat: u8,
-  },
+  Input { x: f32, y: f32, ma: f32, ml: bool, mr: bool, mx: f32, my: f32 },
+  Evolve { mid: u16 },
+  Upgrade { stat: u8 },
 }
 impl ClientMessage {
   pub fn decode(data: &[u8]) -> Result<Self> {
@@ -57,15 +43,7 @@ impl ClientMessage {
         let mr = (flags & (1 << 5)) != 0;
         let mx = read_f32(&mut cursor)?;
         let my = read_f32(&mut cursor)?;
-        Ok(ClientMessage::Input {
-          x,
-          y,
-          ma,
-          ml,
-          mr,
-          mx,
-          my,
-        })
+        Ok(ClientMessage::Input { x, y, ma, ml, mr, mx, my })
       }
 
       MessageType::Join => {

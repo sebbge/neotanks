@@ -1,4 +1,4 @@
-use super::{CannonDef, TankDef};
+use super::defs::{CannonDef, TankDef};
 use crate::{
   entity::tank::{Tank, TankData, factory::TankModel},
   types::Vec2,
@@ -23,12 +23,7 @@ impl EvolveTree {
     let to = node
       .evolves_to
       .iter()
-      .filter_map(|&mid| {
-        self.node(mid).map(|_target| Evolution {
-          mid,
-          level: node.required_level,
-        })
-      })
+      .filter_map(|&mid| self.node(mid).map(|_target| Evolution { mid, level: node.required_level }))
       .collect();
 
     TankDef {

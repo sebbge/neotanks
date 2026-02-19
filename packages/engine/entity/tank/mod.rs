@@ -155,7 +155,15 @@ mod traits {
     }
   }
 
-  impl Collidable for Tank {
+  impl Physics for Tank {
+    fn entity(&self) -> &super::Entity {
+      &self.base
+    }
+
+    fn entity_mut(&mut self) -> &mut super::Entity {
+      &mut self.base
+    }
+
     fn hit(&mut self, damage: f32) {
       if self.t_invulnerable > 0.0 {
         return;
@@ -178,8 +186,8 @@ mod traits {
 //
 pub mod factory;
 pub mod module {
-  pub use super::TankData;
-  pub use crate::entity::{EntityModule, ModuleAction};
+  use super::TankData;
+  use crate::entity::{EntityModule, ModuleAction};
 
   pub type ModuleSet = &'static [fn() -> Box<dyn TankModule>];
 

@@ -27,18 +27,11 @@ pub struct Delta {
 }
 impl Delta {
   pub fn new(cell_size: f32) -> Self {
-    Self {
-      grid: SpatialGrid::new(cell_size),
-      deaths: Deaths::default(),
-      cache: Cache::default(),
-    }
+    Self { grid: SpatialGrid::new(cell_size), deaths: Deaths::default(), cache: Cache::default() }
   }
 
   pub fn update_and_refill(&mut self, ids: &crate::Ids, entities: &mut Entities, bounds: &Rect, dt: f32) {
     use crate::entity::Updatable;
-
-    const ARENA_PADDING: f32 = 200.0;
-    let inner_bounds = bounds.shrink(ARENA_PADDING);
 
     self.grid.clear();
 
@@ -46,7 +39,7 @@ impl Delta {
       let tanks = &mut entities.tanks;
       let bullets = &mut entities.bullets;
       for tank in tanks.values_mut() {
-        tank.update(dt, &inner_bounds);
+        tank.update(dt, bounds);
         self.grid.add_tank(tank.id, tank.pos, tank.bbox.radius);
         for bullet in tank.shoot(ids) {
           bullets.insert(bullet.id, bullet);
@@ -66,7 +59,7 @@ impl Delta {
     }
 
     for shape in entities.shapes.values_mut() {
-      shape.update(dt, &inner_bounds);
+      shape.update(dt, bounds);
       self.grid.add_shape(shape.id, shape.pos, shape.bbox.radius);
     }
   }
@@ -88,11 +81,7 @@ impl Delta {
 
     let base_width = 1920.0;
     let base_height = 1080.0;
-    let fov = if let Some(tank) = entities.tanks.get(&id) {
-      tank.fov.actual()
-    } else {
-      1.0
-    };
+    let fov = if let Some(tank) = entities.tanks.get(&id) { tank.fov.actual() } else { 1.0 };
 
     let half = Vec2::new((base_width / fov) / 1.8, (base_height / fov) / 1.8);
     let view_rect = Rect::new(camera_pos - half, camera_pos + half);
@@ -251,14 +240,7 @@ impl Delta {
 
       let (x, y) = b.pos.split();
       let sides = b.bbox.sides.unwrap_or_default();
-      let cur = cache::CachedBullet {
-        x,
-        y,
-        color: b.color,
-        radius: b.bbox.radius,
-        sides,
-        owner_id: b.owner_id,
-      };
+      let cur = cache::CachedBullet { x, y, color: b.color, radius: b.bbox.radius, sides, owner_id: b.owner_id };
 
       let mut set: u8 = 0;
       match cache.bullets.get(&id) {

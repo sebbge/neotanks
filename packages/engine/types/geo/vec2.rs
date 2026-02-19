@@ -19,6 +19,21 @@ impl Vec2 {
   pub const ZERO: Vec2 = Vec2::new(0.0, 0.0);
 
   #[inline]
+  pub fn set(&mut self, other: Vec2) {
+    *self = other;
+  }
+
+  #[inline]
+  pub fn scale(&mut self, factor: f32) {
+    *self *= factor;
+  }
+
+  #[inline]
+  pub fn offset(&mut self, delta: Vec2) {
+    *self += delta;
+  }
+
+  #[inline]
   pub fn length_squared(&self) -> f32 {
     self.x * self.x + self.y * self.y
   }
@@ -40,10 +55,7 @@ impl Vec2 {
 
   pub fn rotate(&self, angle: Angle<Radians>) -> Self {
     let (s, c) = angle.sin_cos();
-    Self {
-      x: self.x * c - self.y * s,
-      y: self.x * s + self.y * c,
-    }
+    Self { x: self.x * c - self.y * s, y: self.x * s + self.y * c }
   }
 
   #[inline]
@@ -58,18 +70,12 @@ impl Vec2 {
 
   #[inline]
   pub fn min(self, other: Self) -> Self {
-    Self {
-      x: self.x.min(other.x),
-      y: self.y.min(other.y),
-    }
+    Self { x: self.x.min(other.x), y: self.y.min(other.y) }
   }
 
   #[inline]
   pub fn max(self, other: Self) -> Self {
-    Self {
-      x: self.x.max(other.x),
-      y: self.y.max(other.y),
-    }
+    Self { x: self.x.max(other.x), y: self.y.max(other.y) }
   }
 
   #[inline]
@@ -104,10 +110,7 @@ impl Add for Vec2 {
 }
 impl AddAssign for Vec2 {
   fn add_assign(&mut self, v: Self) {
-    *self = Self {
-      x: self.x + v.x,
-      y: self.y + v.y,
-    };
+    *self = Self { x: self.x + v.x, y: self.y + v.y };
   }
 }
 
@@ -119,10 +122,7 @@ impl Sub for Vec2 {
 }
 impl SubAssign for Vec2 {
   fn sub_assign(&mut self, v: Self) {
-    *self = Self {
-      x: self.x - v.x,
-      y: self.y - v.y,
-    };
+    *self = Self { x: self.x - v.x, y: self.y - v.y };
   }
 }
 
@@ -134,10 +134,7 @@ impl Div<f32> for Vec2 {
 }
 impl DivAssign for Vec2 {
   fn div_assign(&mut self, v: Self) {
-    *self = Self {
-      x: self.x / v.x,
-      y: self.y / v.y,
-    };
+    *self = Self { x: self.x / v.x, y: self.y / v.y };
   }
 }
 

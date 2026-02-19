@@ -64,18 +64,21 @@ export class Game {
   }
 
   public p_welcome(payload: Protocol.Packet.Input.Welcome) {
+    this.world.clear();
+    this.player.reset();
     this.player.setId(payload.playerId);
     this.world.setBounds(payload.worldBounds);
     this.world.setDefs(payload.defs);
   }
 
   public p_delta(payload: Protocol.Packet.Input.Delta) {
-    this.world.update.applyDelta(payload);
+    this.world.update.applyDelta(payload, this.controller.tps);
   }
 
   public p_playerJoined(payload: Protocol.Packet.Input.PlayerJoined) {
     console.log('Player ' + payload.id + ' joined');
     if (payload.id === this.player.getId()) {
+      this.world.clear();
       this.player.clearDeath();
       this.state = Game.State.Playing;
     }
@@ -102,6 +105,7 @@ export class Game {
     if (!this.controller.isConnected()) {
       if (this.state === Game.State.Playing) {
         this.world.clear();
+        this.player.reset();
         console.error('connection lost');
         this.state = Game.State.Ready;
         this.ui.setVisible(true);
@@ -131,6 +135,7 @@ export class Game {
         this.controller.latency,
         this.controller.avgPacketSize,
         this.controller.tps,
+        this.world.bounds,
         dt
       );
 
@@ -139,7 +144,7 @@ export class Game {
       this.ui.setVisible(true);
 
       this.world.spectate({x: 0, y: 0}, 1.0);
-      this.world.render.render(this.player, 0, 0, 0, dt);
+      this.world.render.render(this.player, 0, 0, 0, this.world.bounds, dt);
     }
   };
 }

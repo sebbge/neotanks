@@ -1,4 +1,5 @@
-import type {Rect, Vec2} from '@/types';
+import type {Vec2} from '@/types';
+import {Rect} from '@/types';
 import type {Protocol} from '@/controller/Protocol';
 
 import {Entities, Tank} from './entity';
@@ -8,6 +9,7 @@ export class World {
   private entities: Entities;
   public update: Updater;
   public render: Renderer;
+  public bounds: Rect | null = null;
 
   constructor(canvas: HTMLCanvasElement, defs: Protocol.Defs) {
     this.entities = new Entities();
@@ -26,7 +28,7 @@ export class World {
   }
 
   public setBounds(bounds: Rect) {
-    this.render.updateBounds(bounds);
+    this.bounds = bounds;
   }
 
   public getTank = (id: number): Tank | undefined => {

@@ -69,3 +69,4 @@ export {StatPanel} from './StatPanel';
 export {Leaderboard} from './Leaderboard';
 export {DeathScreen} from './DeathScreen';
 export {GameStats} from './GameStats';
+export {Minimap} from './Minimap';

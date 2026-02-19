@@ -38,8 +38,8 @@ mod traits {
     fn update(&mut self, dt: f32, bounds: &Self::Ctx) {
       self.modules.retain_mut(|m| m.on_update(&mut self.data, dt, bounds).keep());
 
-      const FRICTION: f32 = 25.0 / 9.0;
-      self.base.vel *= 1.0 / (1.0 + FRICTION * dt);
+      const SHAPE_FRICTION: f32 = 2.75;
+      self.base.vel.scale(1.0 / (1.0 + SHAPE_FRICTION * dt));
 
       self.base.pos = bounds.clamp_circle(self.base.pos, self.base.bbox.radius);
 
@@ -49,7 +49,15 @@ mod traits {
     }
   }
 
-  impl Collidable for Shape {
+  impl Physics for Shape {
+    fn entity(&self) -> &super::Entity {
+      &self.base
+    }
+
+    fn entity_mut(&mut self) -> &mut super::Entity {
+      &mut self.base
+    }
+
     fn hit(&mut self, damage: f32) {
       for m in &mut self.modules {
         m.on_hit(&mut self.data, damage);
@@ -65,9 +73,9 @@ mod traits {
 //
 pub mod factory;
 pub mod module {
-  pub use super::ShapeData;
-  pub use crate::entity::{EntityModule, ModuleAction};
-  pub use crate::types::Rect;
+  use super::ShapeData;
+  use crate::entity::{EntityModule, ModuleAction};
+  use crate::types::Rect;
 
   pub trait ShapeModule: Send + Sync {
     fn on_update(&mut self, _shape: &mut ShapeData, _dt: f32, _bounds: &Rect) -> ModuleAction {

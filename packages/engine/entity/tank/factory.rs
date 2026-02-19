@@ -1,13 +1,9 @@
-use super::{Entity, MAX_LEVEL, TankData, TankModule, TankStats, XP_PER_LEVEL};
-use crate::types::{Incr, Mass, MouseInput};
+use super::{Entity, MAX_LEVEL, Tank, TankData, TankModule, TankStats, XP_PER_LEVEL, cannon::CannonModel};
+use crate::types::{Angle, Incr, MouseInput, RPoly, Vec2};
 
-pub use super::{Tank, cannon::CannonModel};
-pub use crate::entity::mod_;
-pub use crate::types::{Angle, IPoly, RPoly, Vec2};
 pub type ModuleSet = &'static [fn() -> Box<dyn TankModule>];
 pub struct TankModel {
   pub mid: u16,
-  pub mass: f32,
   pub max_health: f32,
   pub bbox: RPoly,
   pub fov: f32,
@@ -32,7 +28,6 @@ impl TankModel {
           id: tid,
           pos,
           vel: Vec2::ZERO,
-          mass: Mass::new(self.mass),
           color,
           health: self.max_health,
           max_health: Incr::new(self.max_health),
@@ -61,11 +56,7 @@ impl TankModel {
 
         i_dir: Vec2::ZERO,
         i_angle: Angle::ZERO,
-        i_mouse: MouseInput {
-          left: false,
-          right: false,
-          pos: Vec2::ZERO,
-        },
+        i_mouse: MouseInput { left: false, right: false, pos: Vec2::ZERO },
         t_shoot: 0.0,
         t_invulnerable: 3.0,
       },

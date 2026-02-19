@@ -145,6 +145,7 @@ export class Entities {
     this.bullets.clear();
     this.shapes.clear();
     this.shapeHitTimers.clear();
+    this.deathFX.clear();
   }
 }
 

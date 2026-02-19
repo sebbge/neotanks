@@ -48,7 +48,7 @@ export class Updater {
         if (Math.abs(tank.healthBar.getValue()) < 1) {
           this.entities.deathFX.set(tank.id, {
             pos: tank.pos,
-            vel: tank.getVel(),
+            vel: tank.vel,
             radius: tank.radius,
             color: tank.color,
             type: 'tank',
@@ -72,7 +72,7 @@ export class Updater {
         if (Math.abs(shape.healthBar.getValue()) < 1) {
           this.entities.deathFX.set(shape.id, {
             pos: shape.pos,
-            vel: shape.getVel(),
+            vel: shape.vel,
             radius: shape.radius,
             color: shape.color,
             type: 'shape',
@@ -91,7 +91,7 @@ export class Updater {
     }
   }
 
-  public applyDelta(data: Protocol.Packet.Input.Delta): void {
+  public applyDelta(data: Protocol.Packet.Input.Delta, tps: number): void {
     // console.log(`DELTA: T:${data.tanksUpdated.length} S:${data.shapesUpdated.length}`);
 
     // tanks
@@ -133,15 +133,14 @@ export class Updater {
       const bullet = this.entities.bullets.get(id);
       if (bullet) {
         if (!this.entities.deathFX.has(bullet.id)) {
-          const vel = bullet.getVel();
           this.entities.deathFX.set(bullet.id, {
             pos: bullet.pos,
-            vel,
+            vel: bullet.vel,
             radius: bullet.radius,
             color: bullet.color,
             type: 'bullet',
             sides: bullet.sides,
-            angle: Math.atan2(vel.y, vel.x),
+            angle: Math.atan2(bullet.vel.y, bullet.vel.x),
             alpha: 1,
             scale: 1,
             lifetime: 0,
@@ -158,7 +157,7 @@ export class Updater {
       if (existing) {
         if (u.fields.health !== undefined && u.fields.health < existing.health)
           this.entities.shapeHitTimers.set(u.id, 0.2);
-        existing.partialUpdate(u.fields);
+        existing.partialUpdate(u.fields, tps);
       } else if (u.fields instanceof Shape) this.entities.shapes.set(u.id, u.fields);
     }
 

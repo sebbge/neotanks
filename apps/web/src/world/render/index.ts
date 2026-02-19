@@ -5,7 +5,7 @@ import {Rect} from '@/types';
 
 import type {Entities} from '@/world/entity';
 
-import {XPBar, StatPanel, Leaderboard, DeathScreen, GameStats} from '@/ui';
+import {XPBar, StatPanel, Leaderboard, DeathScreen, GameStats, Minimap} from '@/ui';
 
 import {Canvas} from './canvas';
 import {Player} from '@/player';
@@ -14,23 +14,20 @@ export class Renderer {
   private entities: Entities;
   public canvas: Canvas;
 
-  private bounds = new Deferred<Rect>(null, Err.Render.NoWorldBounds);
   public defs = new Deferred<Protocol.Defs>(null, Err.Render.NoRenderRefs);
-  private gridSize: number = 36;
+  private gridSize: number = 50;
 
   private xpBar: XPBar;
   private statPanel: StatPanel;
   private leaderboard: Leaderboard;
   private deathScreen: DeathScreen;
   private gameStats: GameStats;
+  private minimap: Minimap;
 
   private readonly DEBUG_MODE: boolean = true;
 
   public updateDefs(defs: Protocol.Defs) {
     this.defs.set(defs);
-  }
-  public updateBounds(bounds: Rect) {
-    this.bounds.set(bounds);
   }
   constructor(entities: Entities, canvas: HTMLCanvasElement, defs: Protocol.Defs) {
     this.entities = entities;
@@ -41,6 +38,7 @@ export class Renderer {
     this.leaderboard = new Leaderboard();
     this.deathScreen = new DeathScreen();
     this.gameStats = new GameStats();
+    this.minimap = new Minimap();
   }
 
   public clear() {
@@ -76,9 +74,7 @@ export class Renderer {
     }
   }
 
-  public worldBounds() {
-    const bounds = this.bounds.get();
-
+  public worldBounds(bounds: Rect) {
     const ctx = this.canvas.getCtx();
     const topLeft = this.canvas.camera.worldToScreen(bounds.min);
     const bottomRight = this.canvas.camera.worldToScreen(bounds.max);
@@ -92,7 +88,7 @@ export class Renderer {
     ctx.fillRect(bottomRight.x, topLeft.y, canvasD.width - bottomRight.x, bottomRight.y - topLeft.y);
   }
 
-  public entity(dt: number): void {
+  public entity(bounds: Rect | null, dt: number): void {
     const ctx = this.canvas.getCtx();
 
     for (const shape of this.entities.shapes.values()) {
@@ -101,7 +97,7 @@ export class Renderer {
       }
 
       const hitTimer = this.entities.shapeHitTimers.get(shape.id);
-      shape.render(this.canvas, hitTimer, dt);
+      shape.render(this.canvas, hitTimer, bounds, dt);
     }
     for (const bullet of this.entities.bullets.values()) {
       if (this.DEBUG_MODE) {
@@ -117,7 +113,7 @@ export class Renderer {
 
       const tankDef = this.defs.get().tanks.find((d) => d.mId === tank.kindId);
       const hitTimer = this.entities.tankHitTimers.get(tank.id);
-      if (tankDef) tank.render(this.canvas, tankDef, dt, hitTimer);
+      if (tankDef) tank.render(this.canvas, tankDef, hitTimer, bounds, dt);
       else console.warn('No tank def');
     }
   }
@@ -228,7 +224,14 @@ export class Renderer {
     ctx.restore();
   }
 
-  public render(player: Player, latency: number, avgPacketSize: number, tps: number, dt: number): void {
+  public render(
+    player: Player,
+    latency: number,
+    avgPacketSize: number,
+    tps: number,
+    bounds: Rect | null,
+    dt: number
+  ): void {
     this.clear();
     const ctx = this.canvas.getCtx();
     const canvasD = this.canvas.getDimensions();
@@ -236,8 +239,8 @@ export class Renderer {
     ctx.fillRect(0, 0, canvasD.width, canvasD.height);
 
     this.grid();
-    this.worldBounds();
-    this.entity(dt);
+    if (bounds) this.worldBounds(bounds);
+    this.entity(bounds, dt);
     this.deathEffects();
 
     if (this.DEBUG_MODE) this.debug__showFov(player);
@@ -262,6 +265,7 @@ export class Renderer {
     const fps = dt > 0 ? 1 / dt : 0;
     this.gameStats.render(this.canvas, latency, counts, avgPacketSize, tps, fps, player);
     this.leaderboard.render(this.canvas, Array.from(this.entities.tanks.values()), localTank?.id || -1);
+    if (localTank && bounds) this.minimap.render(this.canvas, localTank, bounds);
   }
 }
 

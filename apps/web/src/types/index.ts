@@ -30,6 +30,13 @@ export class Rect {
     this.min = min;
     this.max = max;
   }
+
+  clampCircle(pos: Vec2, radius: number): Vec2 {
+    return new Vec2(
+      Math.max(this.min.x + radius, Math.min(this.max.x - radius, pos.x)),
+      Math.max(this.min.y + radius, Math.min(this.max.y - radius, pos.y))
+    );
+  }
 }
 
 export type MapN<T> = Map<number, T>;

@@ -48,21 +48,18 @@ impl Cannon {
         0.0
       };
 
-      let jitter = if self.barrel.spread > 0.0 {
-        rng.random_range(-self.barrel.spread..self.barrel.spread)
-      } else {
-        0.0
-      };
+      let jitter =
+        if self.barrel.spread > 0.0 { rng.random_range(-self.barrel.spread..self.barrel.spread) } else { 0.0 };
 
       let shot_angle = base_shot_angle + barrel_offset + jitter;
       let dir = Vec2::from_angle(shot_angle).normalized();
 
       let bullet = self.barrel.bullet.create(tank, self, ids.lock().unwrap().alloc(), world_spawn, dir);
 
-      if *tank.mass > 0.0 {
-        let muzzle_vel = bullet.vel - tank.vel * self.barrel.vel_inherit_f;
-        let ratio = *tank.mass / *bullet.mass;
-        tank.vel -= muzzle_vel * ratio;
+      if tank.base.absorb > 0.0 {
+        use crate::entity::base::KB_SCALE;
+        let recoil = bullet.base.push * tank.base.absorb * KB_SCALE;
+        tank.base.vel.offset(-dir * recoil);
       }
 
       bullets.push(bullet);

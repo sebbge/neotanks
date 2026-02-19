@@ -1,5 +1,4 @@
-pub mod tree;
-
+use super::tree::Evolution;
 use crate::types::{Angle, IPoly, RPoly, Radians, Vec2};
 
 #[non_exhaustive]
@@ -14,7 +13,7 @@ pub struct CannonDef {
 #[non_exhaustive]
 pub struct TankDef {
   pub mid: u16,
-  pub to: Vec<tree::Evolution>,
+  pub to: Vec<Evolution>,
   pub bbox: RPoly,
   pub cannons: Vec<CannonDef>,
 }

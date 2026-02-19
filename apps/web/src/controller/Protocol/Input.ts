@@ -91,7 +91,10 @@ export class InputPacket {
       const mask = r.u8();
       let fields: any = {};
 
-      if (mask & 0x01) fields.pos = new Vec2(r.pos(), r.pos());
+      if (mask & 0x01) {
+        fields.pos = new Vec2(r.pos(), r.pos());
+        fields.vel = new Vec2(r.f32(), r.f32());
+      }
       if (mask & 0x02) fields.angle = r.angle();
       if (mask & 0x04) {
         const recoilsCount = r.u8();
@@ -123,6 +126,7 @@ export class InputPacket {
           name: '',
           kindId: fields.kindId,
           pos: fields.pos,
+          vel: fields.vel,
           angle: fields.angle,
           radius: fields.radius,
           fov: fields.fov,
@@ -153,7 +157,10 @@ export class InputPacket {
       const mask = r.u8();
       let fields: any = {};
 
-      if (mask & 0x01) fields.pos = new Vec2(r.pos(), r.pos());
+      if (mask & 0x01) {
+        fields.pos = new Vec2(r.pos(), r.pos());
+        fields.vel = new Vec2(r.f32(), r.f32());
+      }
       if (mask & 0x02) {
         fields.color = r.color();
         fields.radius = r.f32();
@@ -166,6 +173,7 @@ export class InputPacket {
           id,
           ownerId: fields.ownerId,
           pos: fields.pos,
+          vel: fields.vel,
           radius: fields.radius,
           color: fields.color,
           sides: fields.sides,
@@ -188,7 +196,10 @@ export class InputPacket {
       const mask = r.u8();
       let fields: any = {};
 
-      if (mask & 0x01) fields.pos = new Vec2(r.pos(), r.pos());
+      if (mask & 0x01) {
+        fields.pos = new Vec2(r.pos(), r.pos());
+        fields.vel = new Vec2(r.f32(), r.f32());
+      }
       if (mask & 0x02) fields.angle = r.angle();
       if (mask & 0x04) {
         fields.health = r.f32();
@@ -204,6 +215,7 @@ export class InputPacket {
         fields = new Shape({
           id,
           pos: fields.pos,
+          vel: fields.vel,
           angle: fields.angle,
           radius: fields.radius,
           color: fields.color,

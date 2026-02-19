@@ -79,38 +79,3 @@ impl DerefMut for Shape {
     &mut self.data
   }
 }
-
-//
-
-impl Physics for Tank {
-  #[inline]
-  fn entity(&self) -> &Entity {
-    &self.data.base
-  }
-  #[inline]
-  fn entity_mut(&mut self) -> &mut Entity {
-    &mut self.data.base
-  }
-}
-
-impl Physics for Bullet {
-  #[inline]
-  fn entity(&self) -> &Entity {
-    &self.data.base
-  }
-  #[inline]
-  fn entity_mut(&mut self) -> &mut Entity {
-    &mut self.data.base
-  }
-}
-
-impl Physics for Shape {
-  #[inline]
-  fn entity(&self) -> &Entity {
-    &self.data.base
-  }
-  #[inline]
-  fn entity_mut(&mut self) -> &mut Entity {
-    &mut self.data.base
-  }
-}

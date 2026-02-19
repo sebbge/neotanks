@@ -1,6 +1,6 @@
 import type {Canvas} from '@/world';
 
-import {Vec2} from '@/types';
+import {Vec2, Rect} from '@/types';
 
 import {HealthBar} from '.';
 
@@ -8,6 +8,7 @@ export interface ShapeState {
   id: number;
   sides: number;
   pos: Vec2;
+  vel: Vec2;
   angle: number;
   radius: number;
   color: string;
@@ -18,6 +19,7 @@ export class Shape implements ShapeState {
   id: number;
   sides: number;
   pos: Vec2;
+  vel: Vec2;
   angle: number;
   radius: number;
   color: string;
@@ -26,10 +28,7 @@ export class Shape implements ShapeState {
   //
   tPos: Vec2;
   tAngle: number;
-  public getVel(): Vec2 {
-    const strength = 8;
-    return new Vec2((this.tPos.x - this.pos.x) * strength, (this.tPos.y - this.pos.y) * strength);
-  }
+  angularVel: number;
 
   //
   public dying: boolean = false;
@@ -38,6 +37,7 @@ export class Shape implements ShapeState {
   constructor(data: ShapeState) {
     this.id = data.id;
     this.pos = new Vec2(data.pos.x, data.pos.y);
+    this.vel = new Vec2(data.vel.x, data.vel.y);
     this.angle = data.angle;
     this.radius = data.radius;
     this.color = data.color;
@@ -47,24 +47,23 @@ export class Shape implements ShapeState {
     //
     this.tPos = new Vec2(data.pos.x, data.pos.y);
     this.tAngle = data.angle;
+    this.vel = new Vec2(0, 0);
+    this.angularVel = 0;
     //
     this.healthBar = new HealthBar(data.health);
   }
 
-  public update(fresh: Shape) {
-    this.tPos = fresh.pos;
-    this.tAngle = fresh.angle;
+  public partialUpdate(fresh: Partial<Shape>, tps: number) {
+    if (fresh.vel !== undefined) this.vel = fresh.vel;
+    if (fresh.pos !== undefined) this.tPos = fresh.pos;
     //
-    this.sides = fresh.sides;
-    this.radius = fresh.radius;
-    this.color = fresh.color;
-    this.health = fresh.health;
-    this.maxHealth = fresh.maxHealth;
-  }
-
-  public partialUpdate(fresh: Partial<Shape>) {
-    if (fresh.pos) this.tPos = fresh.pos;
-    if (fresh.angle !== undefined) this.tAngle = fresh.angle;
+    if (fresh.angle !== undefined) {
+      let angleDiff = fresh.angle - this.tAngle;
+      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+      this.angularVel = angleDiff * tps;
+      this.tAngle = fresh.angle;
+    }
     //
     if (fresh.radius !== undefined) this.radius = fresh.radius;
     if (fresh.color !== undefined) this.color = fresh.color;
@@ -73,25 +72,35 @@ export class Shape implements ShapeState {
     if (fresh.maxHealth !== undefined) this.maxHealth = fresh.maxHealth;
   }
 
-  private interpolate(dt: number, strength: number, angleStrength: number) {
-    const factor = Math.min(1, dt * strength);
-    const angleFactor = Math.min(1, dt * angleStrength);
+  private interpolate(dt: number, smoothing: number, angleSmoothing: number, bounds: Rect | null) {
+    const predictedX = this.tPos.x + this.vel.x * dt;
+    const predictedY = this.tPos.y + this.vel.y * dt;
 
-    this.pos.x += (this.tPos.x - this.pos.x) * factor;
-    this.pos.y += (this.tPos.y - this.pos.y) * factor;
+    const factor = Math.min(1, smoothing * dt);
+    this.pos.x += (predictedX - this.pos.x) * factor;
+    this.pos.y += (predictedY - this.pos.y) * factor;
 
-    let angleDiff = this.tAngle - this.angle;
+    if (bounds) {
+      const clamped = bounds.clampCircle(this.pos, this.radius);
+      this.pos.x = clamped.x;
+      this.pos.y = clamped.y;
+    }
+
+    const predictedAngle = this.tAngle + this.angularVel * dt;
+    let angleDiff = predictedAngle - this.angle;
     while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+    const angleFactor = Math.min(1, angleSmoothing * dt);
     this.angle += angleDiff * angleFactor;
   }
 
-  public render(canvas: Canvas, hitTimer: number | undefined, dt: number) {
+  public render(canvas: Canvas, hitTimer: number | undefined, bounds: Rect | null, dt: number) {
     const ctx = canvas.getCtx();
 
     this.healthBar.update(dt, this.health, this.maxHealth);
 
-    this.interpolate(dt, 8, 5);
+    this.interpolate(dt, 8, 5, bounds);
 
     const screen = canvas.camera.worldToScreen(this.pos);
     const screenRadius = this.radius * canvas.camera.getScale();

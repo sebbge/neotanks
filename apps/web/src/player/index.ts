@@ -37,6 +37,12 @@ export class Player {
   public clearDeath(): void {
     this.death = null;
   }
+
+  public reset(): void {
+    this.id = null;
+    this.tank = null;
+    this.death = null;
+  }
   //
 
   public getTank(): Tank | null {

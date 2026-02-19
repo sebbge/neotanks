@@ -1,8 +1,8 @@
 use super::MessageType;
 use super::tools::{Quant, Varint};
 use engine::{
-  defs::TankDef,
   entity::{Bullet, Shape, Tank},
+  meta::defs::TankDef,
   types::Rect,
 };
 
@@ -129,6 +129,10 @@ impl ServerMessage<'_> {
             let y = Quant::pos_i32(y);
             Varint::write_i32(&mut buf, x);
             Varint::write_i32(&mut buf, y);
+
+            let (vx, vy) = t.vel.split();
+            buf.write_all(&vx.to_le_bytes())?;
+            buf.write_all(&vy.to_le_bytes())?;
           }
           if mask & tank::TANK_F_ANGLE != 0 {
             let a = Quant::angle_u16(*t.i_angle);
@@ -176,6 +180,10 @@ impl ServerMessage<'_> {
             let y = Quant::pos_i32(y);
             Varint::write_i32(&mut buf, x);
             Varint::write_i32(&mut buf, y);
+
+            let (vx, vy) = b.vel.split();
+            buf.write_all(&vx.to_le_bytes())?;
+            buf.write_all(&vy.to_le_bytes())?;
           }
           if mask & bullet::BULLET_F_STATIC != 0 {
             buf.write_all(&b.color.to_le_bytes())?;
@@ -202,6 +210,10 @@ impl ServerMessage<'_> {
             let y = Quant::pos_i32(y);
             Varint::write_i32(&mut buf, x);
             Varint::write_i32(&mut buf, y);
+
+            let (vx, vy) = s.vel.split();
+            buf.write_all(&vx.to_le_bytes())?;
+            buf.write_all(&vy.to_le_bytes())?;
           }
           if mask & shape::SHAPE_F_ANGLE != 0 {
             let a = Quant::angle_u16(*s.angle);
@@ -248,15 +260,7 @@ impl ServerMessage<'_> {
         buf.write_all(&tps.to_le_bytes())?;
       }
 
-      ServerMessage::Death {
-        killer_id,
-        killer_name,
-        victim_id,
-        victim_name,
-        level,
-        score,
-        kills,
-      } => {
+      ServerMessage::Death { killer_id, killer_name, victim_id, victim_name, level, score, kills } => {
         buf.write_all(&[MessageType::Death as u8])?;
         Varint::write_u32(&mut buf, victim_id);
         Varint::write_u32(&mut buf, killer_id);

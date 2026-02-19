@@ -1,15 +1,11 @@
-use super::{ShapeData, ShapeModule};
+use super::{Shape, ShapeData, ShapeModule};
 use crate::entity::Entity;
-use crate::types::{Angle, Incr, Mass};
+use crate::types::{Angle, Incr, RPoly, Vec2};
 
-pub use super::Shape;
-pub use crate::entity::mod_;
-pub use crate::types::{IPoly, RPoly, Vec2};
 pub struct ShapeModel {
   pub name: &'static str,
   pub bbox: RPoly,
   pub color: u32,
-  pub mass: f32,
 
   pub max_health: f32,
   pub damage: f32,
@@ -37,7 +33,6 @@ impl ShapeModel {
           id: 0,
           pos,
           vel: Vec2::from_angle(Angle::random(&mut rng)),
-          mass: Mass::new(self.mass),
           color: self.color,
           health: self.max_health,
           max_health: Incr::new(self.max_health),

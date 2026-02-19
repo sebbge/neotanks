@@ -1,15 +1,12 @@
 use super::{Bullet, BulletData, BulletModule};
-use crate::entity::tank::cannon::Cannon;
-use crate::entity::{Entity, tank::TankData};
-use crate::types::{Incr, Mass, Vec2};
-
-// re-exports
-pub use crate::entity::mod_;
-pub use crate::types::{IPoly, RPoly};
+use crate::entity::{
+  Entity,
+  tank::{TankData, cannon::Cannon},
+};
+use crate::types::{Incr, RPoly, Vec2};
 
 pub struct BulletModel {
   pub bbox: RPoly,
-  pub mass: f32,
   pub health: f32,
   pub speed: f32,
   pub damage: f32,
@@ -33,7 +30,6 @@ impl BulletModel {
     let barrel_width = cannon.mount.bbox.radius;
     bbox.radius *= barrel_width * 0.4;
 
-    let mass = *tank.mass * self.mass;
     let vel = dir * speed + tank.vel * cannon.barrel.vel_inherit_f;
     let push = (7.0 / 3.0 + tank.stats.bullet_damage as f32) * self.damage * self.absorb;
     Bullet {
@@ -42,7 +38,6 @@ impl BulletModel {
           id,
           pos,
           vel,
-          mass: Mass::new(mass),
           color: tank.color,
           health,
           max_health: Incr::new(health),

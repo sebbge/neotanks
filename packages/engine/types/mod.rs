@@ -1,19 +1,6 @@
 mod geo;
 pub use geo::*;
 
-pub struct Mass(f32);
-impl Mass {
-  pub fn new(mass: f32) -> Self {
-    if mass > 0.0 { Self(1.0 / mass) } else { Self(0.0) }
-  }
-}
-impl std::ops::Deref for Mass {
-  type Target = f32;
-  fn deref(&self) -> &Self::Target {
-    &self.0
-  }
-}
-
 #[derive(Default, Clone, Copy)]
 pub struct MouseInput {
   pub pos: Vec2,

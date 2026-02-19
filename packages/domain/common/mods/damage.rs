@@ -1,7 +1,5 @@
-use engine::{
-  entity::{Entity, EntityModule, ModuleAction},
-  types::Incr,
-};
+use engine::meta::common_module::*;
+// ============================= //
 
 #[derive(Default)]
 pub struct BasicDamage;

@@ -1,14 +1,10 @@
-use super::{TankColor, TankFov};
-use engine::entity::bullet::factory::*;
-use engine::entity::tank::factory::*;
-
-use crate::modules::{bullet::Projectile, common::damage::Invincible, tank::BasicMovement};
+use super::*;
+// ============================ //
 
 pub struct ArenaCloser;
 impl TankFactory for ArenaCloser {
   const MODEL: TankModel = TankModel {
     mid: 777,
-    mass: 0.0,
     bbox: RPoly::circle(72.0),
     fov: TankFov::Furthest.scale(),
 
@@ -26,17 +22,15 @@ impl TankFactory for ArenaCloser {
 
       secondary: false,
       bullet: &BulletModel {
-        weak: false,
-        speed: 800.0,
-        speed_f: 0.0,
-        health: 10.0,
-        health_f: 0.0,
-        damage: 300.0,
-        damage_f: 0.0,
-        mass: 1.0,
         bbox: RPoly::circle(32.0),
+        speed: 3.0,
+        health: 2.0,
+        damage: 24.0,
+        lifetime: 999.0,
+        absorb: 1.0,
 
-        modules: &[mod_!(Projectile)],
+        weak: false,
+        modules: &[mod_!(Projectile), mod_!(Penetration { stat_penetration: 0 })],
       },
       pellets: 1,
       spread: 0.0,

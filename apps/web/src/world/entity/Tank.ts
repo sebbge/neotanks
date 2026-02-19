@@ -1,7 +1,7 @@
 import type {Protocol} from '@/controller/Protocol';
 import type {Canvas} from '@/world';
 
-import {Vec2} from '@/types';
+import {Vec2, Rect} from '@/types';
 
 import {HealthBar} from '.';
 
@@ -9,6 +9,7 @@ export interface TankState {
   id: number;
   kindId: number;
   pos: Vec2;
+  vel: Vec2;
   angle: number;
   radius: number;
   fov: number;
@@ -26,6 +27,7 @@ export class Tank implements TankState {
   id: number;
   kindId: number;
   pos: Vec2;
+  vel: Vec2;
   angle: number;
   radius: number;
   fov: number;
@@ -42,10 +44,6 @@ export class Tank implements TankState {
   tPos: Vec2;
   tAngle: number;
   tRecoils: number[];
-  public getVel(): Vec2 {
-    const strength = 8;
-    return new Vec2((this.tPos.x - this.pos.x) * strength, (this.tPos.y - this.pos.y) * strength);
-  }
 
   //
   public dying: boolean = false;
@@ -55,6 +53,7 @@ export class Tank implements TankState {
     this.id = data.id;
     this.kindId = data.kindId;
     this.pos = new Vec2(data.pos.x, data.pos.y);
+    this.vel = new Vec2(data.vel.x, data.vel.y);
     this.angle = data.angle;
     this.radius = data.radius;
     this.fov = data.fov;
@@ -75,23 +74,8 @@ export class Tank implements TankState {
     this.healthBar = new HealthBar(data.health);
   }
 
-  public update(fresh: Tank) {
-    this.tPos = fresh.pos;
-    this.tAngle = fresh.angle;
-    //
-    this.kindId = fresh.kindId;
-    this.radius = fresh.radius;
-    this.tRecoils = [...fresh.recoils];
-    this.health = fresh.health;
-    this.maxHealth = fresh.maxHealth;
-    this.level = fresh.level;
-    this.xp = fresh.xp;
-    this.statPoints = fresh.statPoints;
-    this.color = fresh.color;
-    this.sides = fresh.sides;
-  }
-
   public partialUpdate(fresh: Partial<Tank>) {
+    if (fresh.vel) this.vel = fresh.vel;
     if (fresh.pos) this.tPos = fresh.pos;
     if (fresh.angle !== undefined) this.tAngle = fresh.angle;
     if (fresh.recoils !== undefined) this.tRecoils = [...fresh.recoils];
@@ -108,12 +92,19 @@ export class Tank implements TankState {
     if (fresh.sides !== undefined) this.sides = fresh.sides;
   }
 
-  private interpolate(dt: number, strength: number, angleStrength: number) {
-    const factor = Math.min(1, dt * strength);
-    const angleFactor = Math.min(1, dt * angleStrength);
+  private interpolate(dt: number, smoothing: number, angleSmoothing: number, bounds: Rect | null) {
+    const predictedX = this.tPos.x + this.vel.x * dt;
+    const predictedY = this.tPos.y + this.vel.y * dt;
 
-    this.pos.x += (this.tPos.x - this.pos.x) * factor;
-    this.pos.y += (this.tPos.y - this.pos.y) * factor;
+    const factor = Math.min(1, smoothing * dt);
+    this.pos.x += (predictedX - this.pos.x) * factor;
+    this.pos.y += (predictedY - this.pos.y) * factor;
+
+    if (bounds) {
+      const clamped = bounds.clampCircle(this.pos, this.radius);
+      this.pos.x = clamped.x;
+      this.pos.y = clamped.y;
+    }
 
     for (let i = 0; i < this.recoils.length && i < this.tRecoils.length; i++) {
       this.recoils[i]! += (this.tRecoils[i]! - this.recoils[i]!) * factor;
@@ -122,7 +113,7 @@ export class Tank implements TankState {
     let angleDiff = this.tAngle - this.angle;
     while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-    this.angle += angleDiff * angleFactor;
+    this.angle += angleDiff * Math.min(1, angleSmoothing * dt);
   }
 
   public static draw(
@@ -207,7 +198,7 @@ export class Tank implements TankState {
     ctx.restore();
   }
 
-  public render(canvas: Canvas, def: Protocol.TankDef, dt: number, hitTimer?: number) {
+  public render(canvas: Canvas, def: Protocol.TankDef, hitTimer: number | undefined, bounds: Rect | null, dt: number) {
     const ctx = canvas.getCtx();
     ctx.lineWidth = canvas.camera.lineWidth();
     ctx.lineJoin = 'round';
@@ -215,7 +206,7 @@ export class Tank implements TankState {
 
     this.healthBar.update(dt, this.health, this.maxHealth);
 
-    this.interpolate(dt, 7, 24);
+    this.interpolate(dt, 7, 24, bounds);
 
     const screen = canvas.camera.worldToScreen(this.pos);
     const screenRadius = this.radius * canvas.camera.getScale();

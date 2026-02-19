@@ -3,4 +3,4 @@ pub mod types;
 pub mod world;
 pub use world::Ids;
 
-pub mod defs;
+pub mod meta;

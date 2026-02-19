@@ -2,8 +2,8 @@ use crate::types::{
   MouseInput, {Angle, Radians, Rect, Vec2},
 };
 use crate::{
-  defs::{TankDef, tree::EvolveTree},
   entity::{Bullet, Shape, Tank},
+  meta::{defs::TankDef, tree::EvolveTree},
 };
 
 mod settings;
@@ -26,14 +26,7 @@ pub struct World {
 }
 impl World {
   pub fn new(settings: WorldSettings, bounds: Rect, tree: &'static EvolveTree, ids: Ids) -> Self {
-    Self {
-      settings,
-      bounds,
-      tree,
-      ids,
-      entities: Entities::new(),
-      sim: sim::Sim::new(256.0),
-    }
+    Self { settings, bounds, tree, ids, entities: Entities::new(), sim: sim::Sim::new(256.0) }
   }
 
   fn add_shape(&mut self, mut shape: Shape) {
@@ -95,12 +88,7 @@ impl World {
 
   pub async fn handle(&mut self, cmd: Command) -> Option<WorldEvent> {
     match cmd {
-      Command::Input {
-        id,
-        mov: pos,
-        angle,
-        mouse,
-      } => {
+      Command::Input { id, mov: pos, angle, mouse } => {
         let tank = self.entities.tanks.get_mut(&id)?;
         tank.input(pos, angle, mouse);
       }
@@ -189,35 +177,14 @@ impl World {
 }
 
 pub enum Command {
-  Connect {
-    id: u32,
-  },
-  Add {
-    tank: Tank,
-  },
-  Del {
-    id: u32,
-  },
-  Disconnect {
-    id: u32,
-  },
-  Stat {
-    id: u32,
-    stat: u8,
-  },
-  Evolve {
-    id: u32,
-    mid: u16,
-  },
-  Input {
-    id: u32,
-    mov: Vec2,
-    angle: Angle<Radians>,
-    mouse: MouseInput,
-  },
-  AddShape {
-    shape: Shape,
-  },
+  Connect { id: u32 },
+  Add { tank: Tank },
+  Del { id: u32 },
+  Disconnect { id: u32 },
+  Stat { id: u32, stat: u8 },
+  Evolve { id: u32, mid: u16 },
+  Input { id: u32, mov: Vec2, angle: Angle<Radians>, mouse: MouseInput },
+  AddShape { shape: Shape },
 }
 
 pub enum WorldEvent {
@@ -234,10 +201,7 @@ pub struct IdAllocator {
 }
 impl IdAllocator {
   pub fn new() -> Self {
-    Self {
-      generations: Vec::new(),
-      free_list: VecDeque::new(),
-    }
+    Self { generations: Vec::new(), free_list: VecDeque::new() }
   }
 
   pub fn alloc(&mut self) -> u32 {

@@ -9,10 +9,7 @@ pub struct RPoly {
 impl RPoly {
   const fn new(radius: f32, sides: u8) -> Self {
     assert!(sides >= 3, "a polygon must have at least three sides");
-    Self {
-      radius,
-      sides: Some(sides),
-    }
+    Self { radius, sides: Some(sides) }
   }
 
   pub const fn circle(radius: f32) -> Self {
@@ -43,12 +40,8 @@ pub struct IPoly {
   pub vertices: &'static [Vec2], // [-1, 1]
 }
 impl IPoly {
-  const RECT_VERTS: &[Vec2] = &[
-    Vec2::new(-1.0, -0.43),
-    Vec2::new(1.0, -0.43),
-    Vec2::new(1.0, 0.43),
-    Vec2::new(-1.0, 0.43),
-  ];
+  const RECT_VERTS: &[Vec2] =
+    &[Vec2::new(-1.0, -0.43), Vec2::new(1.0, -0.43), Vec2::new(1.0, 0.43), Vec2::new(-1.0, 0.43)];
 
   const STAR_VERTS: &[Vec2] = &{
     const INNER: f32 = 0.45;
@@ -92,19 +85,13 @@ impl Rect {
   #[inline]
   pub fn square(size: f32) -> Self {
     let h = size / 2.0;
-    Self {
-      min: Vec2::new(-h, -h),
-      max: Vec2::new(h, h),
-    }
+    Self { min: Vec2::new(-h, -h), max: Vec2::new(h, h) }
   }
 
   #[inline]
   pub fn squarec(center: Vec2, size: f32) -> Self {
     let half = Vec2::splat(size * 0.5);
-    Self {
-      min: center - half,
-      max: center + half,
-    }
+    Self { min: center - half, max: center + half }
   }
 
   #[inline]

@@ -11,11 +11,7 @@ pub(super) struct ClientRegistry {
 }
 impl ClientRegistry {
   pub(super) fn new(max_connections: u32, ids: Ids) -> Self {
-    Self {
-      ids,
-      max_connections,
-      conns: RwLock::new(HashMap::new()),
-    }
+    Self { ids, max_connections, conns: RwLock::new(HashMap::new()) }
   }
 
   pub(super) async fn add(&self, tx: Tx) -> Option<u32> {

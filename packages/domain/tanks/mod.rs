@@ -1,3 +1,23 @@
+use crate::bullets::mods::*;
+use crate::common::mods::*;
+use engine::meta::bullet_factory::*;
+use engine::meta::tank_factory::*;
+mod mods;
+use mods::*;
+
+// ============================ //
+/// # classifications
+mod a;
+pub use a::*;
+mod b;
+pub use b::*;
+mod c;
+pub use c::*;
+mod dev;
+pub use dev::*;
+
+// ============================ //
+/// # utils
 #[derive(Clone, Copy)]
 #[repr(u32)]
 #[allow(unused)]
@@ -37,13 +57,3 @@ impl TankFov {
     }
   }
 }
-
-//
-mod basic;
-pub use basic::Basic;
-//mod cell;
-//mod twin;
-// dev
-//mod ac;
-//mod square;
-//pub use {ac::ArenaCloser, basic::Basic, cell::Cell, square::Square, twin::Twin};

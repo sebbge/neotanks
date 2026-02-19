@@ -16,10 +16,7 @@ pub struct Sim {
 
 impl Sim {
   pub fn new(cell_size: f32) -> Self {
-    Self {
-      delta: Delta::new(cell_size),
-      seen_pairs: HashSet::new(),
-    }
+    Self { delta: Delta::new(cell_size), seen_pairs: HashSet::new() }
   }
 
   pub fn simulate(&mut self, dt: f32, ids: &crate::Ids, entities: &mut Entities, bounds: &Rect) {
