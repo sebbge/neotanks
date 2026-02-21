@@ -1,6 +1,8 @@
+.artifact
+node_modules
+target
 .vscode
+
 *.lock
 pnpm-lock.yaml
-target
-node_modules
 dist
