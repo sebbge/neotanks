@@ -26,7 +26,7 @@ impl TankModule for HealthRegen {
     if !tank.is_dead() && tank.base.health < max_hp {
       const TPS: f32 = 25.0; //?tps
 
-      let base = max_hp * (4.0 * (self.stat.value() as f32) + 1.0) / 25000.0;
+      let base = max_hp * (4.0 * (self.stat.value() as f32) + 1.0) / 10000.0;
       let boost = if self.t_regen == 0.0 { max_hp / 250.0 } else { 0.0 };
 
       tank.base.health = (tank.base.health + (base + boost) * dt * TPS).min(max_hp);
@@ -125,11 +125,9 @@ impl TankModule for BulletSpeed {
     self.0.scale(&mut bullet.speed);
 
     use rand::Rng;
-    let random = rand::rng().random_range(0.0..1.0);
-
-    let varied_speed = bullet.speed.actual() + 30.0 - random * bullet.spread;
+    let random = rand::rng().random_range(0.0..1.0) * bullet.spread;
     let dir = bullet.base.vel.normalized();
-    bullet.base.vel = dir * varied_speed;
+    bullet.base.vel = dir * (bullet.speed.actual() + 30.0 - random);
   }
 }
 impl Default for BulletSpeed {
@@ -153,7 +151,6 @@ impl TankModule for BulletPenetration {
   }
 
   fn pre_shoot(&self, _tank: &mut TankData, bullet: &mut BulletData) {
-    println!("{:#?}", bullet.max_health);
     self.0.scale(&mut bullet.max_health);
     bullet.health = bullet.max_health.actual();
   }
@@ -181,8 +178,7 @@ impl TankModule for BulletDamage {
   fn pre_shoot(&self, _tank: &mut TankData, bullet: &mut BulletData) {
     self.0.scale(&mut bullet.damage);
 
-    let s = self.0.value() as f32;
-    bullet.push = bullet.damage.base() / 3.0 * (1.0 + s * self.0.scale) * bullet.absorb;
+    bullet.push = bullet.damage.actual() / 3.0 * bullet.absorb;
   }
 }
 impl Default for BulletDamage {

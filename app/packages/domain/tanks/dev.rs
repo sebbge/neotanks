@@ -10,8 +10,7 @@ impl TankFactory for ArenaCloser {
 
     max_health: 9999.0,
     cadence: 0.4,
-    acceleration: 2.0,
-    max_speed: 33.3,
+    speed: 1.0,
 
     modules: &[mod_!(BasicMovement(false)), mod_!(Invincible)],
     cannons: &[CannonModel {

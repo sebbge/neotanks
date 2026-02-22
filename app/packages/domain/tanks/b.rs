@@ -10,15 +10,14 @@ impl TankFactory for TripleShot {
 
     max_health: 50.0,
     cadence: 0.6,
-    acceleration: 2.55,
-    max_speed: 25.5,
+    speed: 1.0,
 
     modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
     cannons: &[
       CannonModel {
-        dist: Vec2::new(47.5, 0.0),
+        dist: Vec2::new(46.0, 0.0),
         angle_offset: Angle::new(-45.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
 
         secondary: false,
         bullet: &BulletModel {
@@ -36,9 +35,9 @@ impl TankFactory for TripleShot {
         retract: 0.2,
       },
       CannonModel {
-        dist: Vec2::new(47.5, 0.0),
+        dist: Vec2::new(46.0, 0.0),
         angle_offset: Angle::new(45.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
 
         secondary: false,
         bullet: &BulletModel {
@@ -56,9 +55,9 @@ impl TankFactory for TripleShot {
         retract: 0.2,
       },
       CannonModel {
-        dist: Vec2::new(47.5, 0.0),
+        dist: Vec2::new(46.0, 0.0),
         angle_offset: Angle::new(0.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
 
         secondary: false,
         bullet: &BulletModel {
@@ -95,15 +94,14 @@ impl TankFactory for QuadTank {
 
     max_health: 50.0,
     cadence: 0.6,
-    acceleration: 2.55,
-    max_speed: 25.5,
+    speed: 1.0,
 
     modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
     cannons: &[
       CannonModel {
-        dist: Vec2::new(47.5, 0.0),
+        dist: Vec2::new(46.0, 0.0),
         angle_offset: Angle::new(180.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
 
         secondary: false,
         bullet: &BulletModel {
@@ -121,9 +119,9 @@ impl TankFactory for QuadTank {
         retract: 0.2,
       },
       CannonModel {
-        dist: Vec2::new(47.5, 0.0),
+        dist: Vec2::new(46.0, 0.0),
         angle_offset: Angle::new(-90.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
 
         secondary: false,
         bullet: &BulletModel {
@@ -141,9 +139,9 @@ impl TankFactory for QuadTank {
         retract: 0.2,
       },
       CannonModel {
-        dist: Vec2::new(47.5, 0.0),
+        dist: Vec2::new(46.0, 0.0),
         angle_offset: Angle::new(90.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
 
         secondary: false,
         bullet: &BulletModel {
@@ -161,9 +159,9 @@ impl TankFactory for QuadTank {
         retract: 0.2,
       },
       CannonModel {
-        dist: Vec2::new(47.5, 0.0),
+        dist: Vec2::new(46.0, 0.0),
         angle_offset: Angle::new(0.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
 
         secondary: false,
         bullet: &BulletModel {
@@ -200,15 +198,14 @@ impl TankFactory for TriAngle {
 
     max_health: 50.0,
     cadence: 0.6,
-    acceleration: 2.55,
-    max_speed: 25.5,
+    speed: 1.0,
 
     modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
     cannons: &[
       CannonModel {
-        dist: Vec2::new(47.5, 0.0),
+        dist: Vec2::new(46.0, 0.0),
         angle_offset: Angle::new(0.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
 
         secondary: false,
         bullet: &BulletModel {
@@ -228,7 +225,7 @@ impl TankFactory for TriAngle {
       CannonModel {
         dist: Vec2::new(40.0, 0.0),
         angle_offset: Angle::new(210.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
 
         secondary: true,
         bullet: &BulletModel {
@@ -248,7 +245,7 @@ impl TankFactory for TriAngle {
       CannonModel {
         dist: Vec2::new(40.0, 0.0),
         angle_offset: Angle::new(150.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
 
         secondary: true,
         bullet: &BulletModel {
@@ -285,12 +282,11 @@ impl TankFactory for Destroyer {
 
     max_health: 50.0,
     cadence: 2.4,
-    acceleration: 2.55,
-    max_speed: 25.5,
+    speed: 1.0,
 
     modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
     cannons: &[CannonModel {
-      dist: Vec2::new(47.5, 0.0),
+      dist: Vec2::new(46.0, 0.0),
       angle_offset: Angle::new(0.0),
       bbox: IPoly::rectangle(70.0),
 
@@ -338,15 +334,14 @@ impl TankFactory for TwinFlank {
 
     max_health: 50.0,
     cadence: 0.6,
-    acceleration: 2.55,
-    max_speed: 25.5,
+    speed: 1.0,
 
     modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
     cannons: &[
       CannonModel {
-        dist: Vec2::new(47.5, -26.0),
+        dist: Vec2::new(46.0, -26.0),
         angle_offset: Angle::new(0.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
         secondary: false,
         bullet: &TWIN_FLANK_BULLET,
         pellets: 1,
@@ -354,9 +349,9 @@ impl TankFactory for TwinFlank {
         retract: 0.2,
       },
       CannonModel {
-        dist: Vec2::new(47.5, 26.0),
+        dist: Vec2::new(46.0, 26.0),
         angle_offset: Angle::new(0.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
         secondary: true,
         bullet: &TWIN_FLANK_BULLET,
         pellets: 1,
@@ -364,9 +359,9 @@ impl TankFactory for TwinFlank {
         retract: 0.2,
       },
       CannonModel {
-        dist: Vec2::new(47.5, -26.0),
+        dist: Vec2::new(46.0, -26.0),
         angle_offset: Angle::new(180.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
         secondary: false,
         bullet: &TWIN_FLANK_BULLET,
         pellets: 1,
@@ -374,9 +369,9 @@ impl TankFactory for TwinFlank {
         retract: 0.2,
       },
       CannonModel {
-        dist: Vec2::new(47.5, 26.0),
+        dist: Vec2::new(46.0, 26.0),
         angle_offset: Angle::new(180.0),
-        bbox: IPoly::rectangle(42.0),
+        bbox: IPoly::rectangle(49.0),
         secondary: true,
         bullet: &TWIN_FLANK_BULLET,
         pellets: 1,
@@ -403,14 +398,13 @@ impl TankFactory for Assassin {
 
     max_health: 50.0,
     cadence: 1.2,
-    acceleration: 2.55,
-    max_speed: 25.5,
+    speed: 1.0,
 
     modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
     cannons: &[CannonModel {
-      dist: Vec2::new(60.0, 0.0),
+      dist: Vec2::new(46.0, 0.0),
       angle_offset: Angle::new(0.0),
-      bbox: IPoly::rectangle(42.0),
+      bbox: IPoly::rectangle(49.0),
 
       secondary: false,
       bullet: &BulletModel {

@@ -1,13 +1,14 @@
 import {Vec2} from '@/types';
 
+import {SYNC_BASE_FOV, SYNC_READY_FOV} from '@/index';
 export class Camera {
   private canvas: HTMLCanvasElement;
 
   private pos: Vec2 = Vec2.zero();
   private screenSize: Vec2 = Vec2.zero();
 
-  private scale = 0.37;
-  private tScale = 0.37;
+  private scale = SYNC_READY_FOV;
+  private tScale = SYNC_READY_FOV;
   private baseDPR: number;
   private currentZoom: number = 1;
 
@@ -23,7 +24,7 @@ export class Camera {
     this.compensateZoom();
   }
 
-  public lineWidth(px: number = 7): number {
+  public lineWidth(px: number = 8): number {
     return px * this.getScale();
   }
 
@@ -31,7 +32,7 @@ export class Camera {
     return this.scale;
   }
 
-  public follow(dt: number, pos: Vec2, fov: number = 0.6, smooth?: number): void {
+  public follow(dt: number, pos: Vec2, fov: number = SYNC_BASE_FOV, smooth?: number): void {
     let s: number;
 
     if (smooth !== undefined) s = Math.min(Math.max(smooth, 0), 1) || 1;
@@ -40,7 +41,7 @@ export class Camera {
       const dy = pos.y - this.pos.y;
       const dist = Math.hypot(dx, dy);
 
-      if (dist > 1500) s = 1;
+      if (dist > 1000) s = 1;
       else {
         const SMOOTH_RATE = 15;
         s = 1 - Math.exp(-SMOOTH_RATE * dt);
@@ -51,9 +52,13 @@ export class Camera {
     this.pos.y += (pos.y - this.pos.y) * s;
 
     const ZOOM_RATE = 3;
-    this.tScale = fov;
+    this.tScale = fov * this.windowScale();
 
     this.scale += (this.tScale - this.scale) * (1 - Math.exp(-ZOOM_RATE * dt));
+  }
+
+  private windowScale(): number {
+    return Math.max(this.screenSize.y / 1080, this.screenSize.x / 1920);
   }
 
   public getBounds(): {left: number; right: number; top: number; bottom: number} {

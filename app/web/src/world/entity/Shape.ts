@@ -110,14 +110,13 @@ export class Shape implements ShapeState {
 
     ctx.beginPath();
     const sides = this.sides;
-    if (sides === 4) {
-      const half = screenRadius * 0.8;
-      ctx.rect(-half, -half, half * 2, half * 2);
-    } else {
+    if (sides === 4) ctx.rect(-screenRadius, -screenRadius, screenRadius * 2, screenRadius * 2);
+    else {
+      const visualRadius = screenRadius * Math.SQRT2;
       for (let i = 0; i < sides; i++) {
         const angle = (i * Math.PI * 2) / sides - Math.PI / 2;
-        const x = Math.cos(angle) * screenRadius;
-        const y = Math.sin(angle) * screenRadius;
+        const x = Math.cos(angle) * visualRadius;
+        const y = Math.sin(angle) * visualRadius;
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
@@ -144,8 +143,8 @@ export class Shape implements ShapeState {
         this.health,
         this.maxHealth,
         screen.x,
-        screen.y + screenRadius + 8,
-        screenRadius * 1.8,
+        screen.y + screenRadius + 14,
+        screenRadius * 2,
         6
       );
     }

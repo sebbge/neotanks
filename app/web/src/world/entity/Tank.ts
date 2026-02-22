@@ -75,8 +75,8 @@ export class Tank implements TankState {
   }
 
   public partialUpdate(fresh: Partial<Tank>) {
-    if (fresh.vel) this.vel = fresh.vel;
-    if (fresh.pos) this.tPos = fresh.pos;
+    if (fresh.vel !== undefined) this.vel = fresh.vel;
+    if (fresh.pos !== undefined) this.tPos = fresh.pos;
     if (fresh.angle !== undefined) this.tAngle = fresh.angle;
     if (fresh.recoils !== undefined) this.tRecoils = [...fresh.recoils];
     //
@@ -176,7 +176,7 @@ export class Tank implements TankState {
 
     if (def.bbox.sides === 0) ctx.arc(0, 0, radius, 0, Math.PI * 2);
     else if (def.bbox.sides === 4) {
-      const half = radius * 0.8;
+      const half = radius / Math.SQRT2;
       ctx.rect(-half, -half, half * 2, half * 2);
     } else {
       for (let i = 0; i < def.bbox.sides; i++) {

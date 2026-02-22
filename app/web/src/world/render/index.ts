@@ -15,7 +15,7 @@ export class Renderer {
   public canvas: Canvas;
 
   public defs = new Deferred<Protocol.Defs>(null, Err.Render.NoRenderRefs);
-  private gridSize: number = 64;
+  private gridSize: number = 54;
 
   private xpBar: XPBar;
   private statPanel: StatPanel;
@@ -49,7 +49,8 @@ export class Renderer {
     const ctx = this.canvas.getCtx();
     const bounds = this.canvas.camera.getBounds();
 
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.1)';
+    const gridAlpha = Math.min(1, this.canvas.camera.getScale() * 0.1);
+    ctx.strokeStyle = `rgba(0, 0, 0, ${gridAlpha})`;
     ctx.lineWidth = 1;
 
     const startX = Math.floor(bounds.left / this.gridSize) * this.gridSize;
@@ -154,14 +155,13 @@ export class Renderer {
         ctx.beginPath();
 
         const sides = effect.sides || 3;
-        if (sides === 4) {
-          const half = screenRadius * 0.8;
-          ctx.rect(-half, -half, half * 2, half * 2);
-        } else {
+        if (sides === 4) ctx.rect(-screenRadius, -screenRadius, screenRadius * 2, screenRadius * 2);
+        else {
+          const visualRadius = screenRadius * Math.SQRT2;
           for (let i = 0; i < sides; i++) {
             const angle = (i * 2 * Math.PI) / sides - Math.PI / 2;
-            const x = Math.cos(angle) * screenRadius;
-            const y = Math.sin(angle) * screenRadius;
+            const x = Math.cos(angle) * visualRadius;
+            const y = Math.sin(angle) * visualRadius;
             if (i === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }

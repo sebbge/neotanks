@@ -1,4 +1,5 @@
 use super::Vec2;
+use std::f32::consts::FRAC_1_SQRT_2;
 
 #[derive(Clone)]
 #[non_exhaustive]
@@ -16,20 +17,20 @@ impl RPoly {
     Self { radius, sides: None }
   }
 
-  pub const fn triangle(radius: f32) -> Self {
-    Self::new(radius, 3)
+  pub const fn triangle(side: f32) -> Self {
+    Self::new(side * FRAC_1_SQRT_2, 3)
   }
 
-  pub const fn square(radius: f32) -> Self {
-    Self::new(radius, 4)
+  pub const fn square(side: f32) -> Self {
+    Self::new(side * FRAC_1_SQRT_2, 4)
   }
 
-  pub const fn pentagon(radius: f32) -> Self {
-    Self::new(radius, 5)
+  pub const fn pentagon(side: f32) -> Self {
+    Self::new(side * FRAC_1_SQRT_2, 5)
   }
 
-  pub const fn hexagon(radius: f32) -> Self {
-    Self::new(radius, 6)
+  pub const fn hexagon(side: f32) -> Self {
+    Self::new(side * FRAC_1_SQRT_2, 6)
   }
 }
 

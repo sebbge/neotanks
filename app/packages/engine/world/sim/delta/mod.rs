@@ -81,7 +81,8 @@ impl Delta {
 
     let base_width = 1920.0;
     let base_height = 1080.0;
-    let fov = if let Some(tank) = entities.tanks.get(&id) { tank.fov.actual() } else { 1.0 };
+    const SYNC_READY_FOV: f32 = 0.37;
+    let fov = if let Some(tank) = entities.tanks.get(&id) { tank.fov.actual() } else { SYNC_READY_FOV };
 
     let half = Vec2::new((base_width / fov) / 1.5, (base_height / fov) / 1.5);
     let view_rect = Rect::new(camera_pos - half, camera_pos + half);

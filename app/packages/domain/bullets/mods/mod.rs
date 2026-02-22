@@ -5,20 +5,15 @@ use engine::meta::bullet_module::*;
 pub struct Projectile;
 impl BulletModule for Projectile {
   fn on_update(&mut self, bullet: &mut BulletData, dt: f32, _i: &MouseInput, _bounds: &Rect) -> ModuleAction {
-    const BULLET_FRICTION: f32 = 0.1;
+    const BULLET_FRICTION: f32 = 25.0 / 9.0;
+    const REF_TPS: f32 = 25.0;
 
     bullet.vel_apply(dt);
-    bullet.vel.scale(1.0 / (1.0 + BULLET_FRICTION * dt));
-    ModuleAction::Keep
-  }
-}
+    bullet.base.vel.scale(1.0 / (1.0 + BULLET_FRICTION * dt));
 
-#[derive(Default)]
-#[allow(dead_code)]
-pub struct ProjectileNoDecay;
-impl BulletModule for ProjectileNoDecay {
-  fn on_update(&mut self, bullet: &mut BulletData, dt: f32, _i: &MouseInput, _bounds: &Rect) -> ModuleAction {
-    bullet.vel_apply(dt);
+    let dir = bullet.base.vel.normalized();
+    bullet.base.vel.offset(dir * bullet.speed.actual() * 0.1 * dt * REF_TPS);
+
     ModuleAction::Keep
   }
 }

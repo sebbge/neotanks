@@ -20,14 +20,12 @@ impl Sim {
   }
 
   pub fn simulate(&mut self, dt: f32, ids: &crate::Ids, entities: &mut Entities, bounds: &Rect) {
-    let dead_bullets: Vec<u32> =
-      entities.bullets.values().filter(|b| b.is_dead() && b.t_death <= 0.0).map(|b| b.id).collect();
-    let dead_shapes: Vec<u32> =
-      entities.shapes.values().filter(|s| s.is_dead() && s.t_death <= 0.0).map(|s| s.id).collect();
+    let dead_bullets: Vec<u32> = entities.bullets.values().filter(|b| b.is_dead()).map(|b| b.id).collect();
+    let dead_shapes: Vec<u32> = entities.shapes.values().filter(|s| s.is_dead()).map(|s| s.id).collect();
 
     entities.tanks.retain(|_, t| !t.is_dead());
-    entities.shapes.retain(|_, s| !s.is_dead() || s.t_death > 0.0);
-    entities.bullets.retain(|_, b| !b.is_dead() || b.t_death > 0.0);
+    entities.shapes.retain(|_, s| !s.is_dead());
+    entities.bullets.retain(|_, b| !b.is_dead());
 
     {
       let mut alloc = ids.lock().unwrap();

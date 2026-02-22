@@ -5,6 +5,9 @@ import {World} from './world';
 import {Player} from './player';
 import {UI} from './ui';
 
+export const SYNC_BASE_FOV = 0.55;
+export const SYNC_READY_FOV = 0.37;
+
 export class Game {
   private state: Game.State = Game.State.Ready;
 
@@ -143,7 +146,7 @@ export class Game {
     } else if (this.state === Game.State.Ready) {
       this.ui.setVisible(true);
 
-      this.world.spectate(dt, {x: 0, y: 0}, 0.37, 0);
+      this.world.spectate(dt, {x: 0, y: 0}, SYNC_READY_FOV, 0);
       this.world.render.render(this.player, 0, 0, 0, this.world.bounds, dt);
     }
   };

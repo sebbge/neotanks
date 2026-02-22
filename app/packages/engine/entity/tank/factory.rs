@@ -9,8 +9,7 @@ pub struct TankModel {
   pub fov: f32,
   pub cadence: f32,
 
-  pub max_speed: f32,
-  pub acceleration: f32,
+  pub speed: f32,
 
   pub modules: ModuleSet,
   pub cannons: &'static [CannonModel],
@@ -20,6 +19,15 @@ impl TankModel {
     let level_idx = XP_PER_LEVEL.binary_search(&xp).map(|idx| idx + 1).unwrap_or_else(|idx| idx);
     let level = (level_idx as u8).clamp(1, MAX_LEVEL);
     let stat_points = level.saturating_sub(1);
+
+    use std::f32::consts::SQRT_2;
+
+    let mut bbox = self.bbox.clone();
+    match bbox.sides {
+      Some(4) => bbox.radius = SQRT_2 * 32.5,
+      Some(16) => bbox.radius = SQRT_2 * 25.0,
+      _ => {}
+    };
 
     Tank {
       data: TankData {
@@ -31,7 +39,7 @@ impl TankModel {
           health: self.max_health,
           max_health: Incr::new(self.max_health),
           damage: Incr::new(5.0),
-          bbox: self.bbox.clone(),
+          bbox,
           absorb: 1.0,
           push: 8.0,
         },
@@ -40,8 +48,8 @@ impl TankModel {
 
         base_radius: self.bbox.radius,
         fov: Incr::new(self.fov),
-        max_speed: Incr::new(self.max_speed),
-        acceleration: Incr::new(self.acceleration),
+        max_speed: Incr::new(self.speed * 25.5),
+        acceleration: Incr::new(self.speed * 2.55),
         xp,
         level,
         stat_points,

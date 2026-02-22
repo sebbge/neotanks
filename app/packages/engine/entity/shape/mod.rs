@@ -8,8 +8,6 @@ pub struct Shape {
   modules: Vec<Box<dyn ShapeModule>>,
 }
 impl Shape {
-  pub const DEATH_TIMER: f32 = 0.25;
-
   pub fn add_module(&mut self, m: fn() -> Box<dyn ShapeModule>) {
     self.modules.push(m());
   }
@@ -24,8 +22,6 @@ pub struct ShapeData {
   pub spin_speed: f32,             // rad/s
   pub angle: Angle<Radians>,       // visual rotation
   pub drift_angle: Angle<Radians>, // wander dir
-
-  pub(crate) t_death: f32,
 }
 
 //=
@@ -38,14 +34,10 @@ mod traits {
     fn update(&mut self, dt: f32, bounds: &Self::Ctx) {
       self.modules.retain_mut(|m| m.on_update(&mut self.data, dt, bounds).keep());
 
-      const SHAPE_FRICTION: f32 = 2.75;
-      self.base.vel.scale(1.0 / (1.0 + SHAPE_FRICTION * dt));
+      const FRICTION: f32 = 25.0 / 9.0;
+      self.base.vel.scale(1.0 / (1.0 + FRICTION * dt));
 
       self.base.pos = bounds.clamp_circle(self.base.pos, self.base.bbox.radius);
-
-      if self.is_dead() {
-        self.t_death -= dt;
-      }
     }
   }
 

@@ -17,9 +17,6 @@ pub struct BulletModel {
 }
 impl BulletModel {
   pub fn create(&self, tank: &TankData, cannon: &Cannon, id: u32, pos: Vec2, dir: Vec2) -> Bullet {
-    use rand::Rng;
-    let random = rand::rng().random_range(0.0..1.0);
-
     const SPEED_SCALE: f32 = 20.0; //  20u/t : [converted to u/s in vel_apply]
     const DAMAGE_SCALE: f32 = 7.0; //   7u/t : [converted to u/s in Physics trait]
     const HEALTH_SCALE: f32 = 2.0; //   2u/t : [converted to u/s in HealthRegen module]
@@ -31,12 +28,15 @@ impl BulletModel {
 
     let push = (7.0 / 3.0) * self.damage * self.absorb;
 
-    let speed = self.speed * SPEED_SCALE;
-    let damage = self.damage * DAMAGE_SCALE;
-    let health = self.health * HEALTH_SCALE;
+    let speed = Incr::new(self.speed * SPEED_SCALE);
+    let damage = Incr::new(self.damage * DAMAGE_SCALE);
+    let max_health = Incr::new(self.health * HEALTH_SCALE);
     let max_age = self.lifetime * LIFETIME_SCALE;
 
-    let speed = speed + (30.0 - random * cannon.barrel.spread);
+    use rand::Rng;
+    let random = rand::rng().random_range(0.0..1.0) * cannon.barrel.spread;
+    let initial_speed = speed.actual() + 30.0 - random;
+
     Bullet {
       data: BulletData {
         base: Entity {
@@ -45,20 +45,19 @@ impl BulletModel {
           push,
           absorb: self.absorb,
           pos,
-          vel: dir * speed,
+          vel: dir * initial_speed,
           color: tank.color,
-          health,
-          max_health: Incr::new(health),
-          damage: Incr::new(damage),
+          health: max_health.actual(),
+          max_health,
+          damage,
         },
         owner_id: tank.id,
         weak: self.weak,
-        speed: Incr::new(speed),
+        speed,
         spread: cannon.barrel.spread,
 
         age: 0.0,
         max_age,
-        t_death: Bullet::DEATH_TIMER,
       },
       modules: self.modules.iter().map(|m| m()).collect(),
     }

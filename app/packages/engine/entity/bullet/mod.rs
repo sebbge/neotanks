@@ -8,10 +8,6 @@ pub struct Bullet {
   modules: Vec<Box<dyn BulletModule>>,
 }
 impl Bullet {
-  pub const MAX_AGE: f32 = 3.0;
-  //  pub const HIT_TIMER: f32 = 0.075;
-  pub const DEATH_TIMER: f32 = 0.05;
-
   pub fn add_module(&mut self, m: fn() -> Box<dyn BulletModule>) {
     self.modules.push(m());
   }
@@ -27,8 +23,6 @@ pub struct BulletData {
 
   pub age: f32,
   pub(crate) max_age: f32,
-
-  pub(crate) t_death: f32,
 }
 
 //=
@@ -43,10 +37,6 @@ mod traits {
 
       self.modules.retain_mut(|m| m.on_update(&mut self.data, dt, i, bounds).keep());
 
-      if self.is_dead() {
-        self.data.t_death -= dt;
-      }
-
       if self.data.age >= self.data.max_age || !bounds.contains(self.data.pos) {
         self.health = 0.0;
       }
@@ -57,7 +47,6 @@ mod traits {
     fn entity(&self) -> &super::Entity {
       &self.base
     }
-
     fn entity_mut(&mut self) -> &mut super::Entity {
       &mut self.base
     }

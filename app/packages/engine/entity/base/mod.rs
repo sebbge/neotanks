@@ -67,7 +67,6 @@ mod physics {
   pub trait Physics {
     fn entity(&self) -> &super::Entity;
     fn entity_mut(&mut self) -> &mut super::Entity;
-
     fn push(&mut self, impulse: Vec2) {
       self.entity_mut().vel += impulse;
     }
@@ -107,6 +106,7 @@ mod physics {
 
   pub trait CollideWith<T: Physics>: Physics {
     const PAIR_DMG_FACTOR: f32 = 1.0;
+
     fn collide(&mut self, other: &mut T, dt: f32) -> Option<(bool, bool)> {
       if self.entity().id == other.entity().id {
         return None;

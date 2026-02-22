@@ -39,12 +39,14 @@ pub enum TankFov {
 }
 impl TankFov {
   pub const fn scale(&self) -> f32 {
+    const SYNC_BASE_FOV: f32 = 0.55;
+
     match self {
-      Self::Nearest => 0.565,
-      Self::Near => 0.55,
-      Self::Mid => 0.495,
-      Self::Far => 0.44,
-      Self::Furthest => 0.385,
+      Self::Nearest => SYNC_BASE_FOV,
+      Self::Near => 0.495,
+      Self::Mid => 0.44,
+      Self::Far => 0.385,
+      Self::Furthest => 0.33,
     }
   }
   pub fn multiplier(&self) -> f32 {

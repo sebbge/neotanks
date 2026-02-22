@@ -5,7 +5,7 @@ pub struct Square;
 impl ShapeFactory for Square {
   const MODEL: ShapeModel = ShapeModel {
     name: "Square",
-    bbox: RPoly::square(45.0), //? 55 size
+    bbox: RPoly::square(55.0),
     color: ShapeColor::Yellow as u32,
     max_health: 10.0,
     damage: 2.0,

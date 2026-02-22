@@ -41,7 +41,7 @@ export class HealthBar {
 
     if (healthPercent < displayedPercent && this.phase === 'normal') this.phase = 'damage';
 
-    const factor = health <= 0 ? 12 : 5;
+    const factor = health <= 0 ? 12 : 16;
     const smooth = 1 - Math.exp(-dt * factor);
 
     if (this.phase === 'damage') {

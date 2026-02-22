@@ -11,9 +11,9 @@ impl TankModule for BasicMovement {
     const TANK_FRICTION: f32 = 25.0 / 9.0;
     const REF_TPS: f32 = 25.0;
 
+    tank.base.vel.offset(tank.i_dir * tank.acceleration.actual() * dt * REF_TPS);
     tank.base.vel_apply(dt);
     tank.base.vel.scale(1.0 / (1.0 + TANK_FRICTION * dt));
-    tank.base.vel.offset(tank.i_dir * tank.acceleration.actual() * dt * REF_TPS);
 
     if self.0 {
       tank.base.bbox.radius = tank.base_radius + (tank.level as f32 - 1.0) * 0.4;
