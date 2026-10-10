@@ -5,6 +5,11 @@ import {Vec2, Rect} from '@/types';
 
 import {HealthBar} from '.';
 
+export interface TankStat {
+  value: number;
+  max: number;
+}
+
 export interface TankState {
   id: number;
   kindId: number;
@@ -19,6 +24,7 @@ export interface TankState {
   level: number;
   xp: number;
   statPoints: number;
+  stats: TankStat[];
   color: string;
   name: string;
   sides: number;
@@ -37,6 +43,7 @@ export class Tank implements TankState {
   level: number;
   xp: number;
   statPoints: number;
+  stats: TankStat[];
   color: string;
   name: string;
   sides: number;
@@ -63,6 +70,7 @@ export class Tank implements TankState {
     this.level = data.level;
     this.xp = data.xp;
     this.statPoints = data.statPoints;
+    this.stats = [...data.stats];
     this.color = data.color;
     this.name = '';
     this.sides = data.sides;
@@ -88,6 +96,7 @@ export class Tank implements TankState {
     if (fresh.level !== undefined) this.level = fresh.level;
     if (fresh.xp !== undefined) this.xp = fresh.xp;
     if (fresh.statPoints !== undefined) this.statPoints = fresh.statPoints;
+    if (fresh.stats !== undefined) this.stats = [...fresh.stats];
     if (fresh.color !== undefined) this.color = fresh.color;
     if (fresh.sides !== undefined) this.sides = fresh.sides;
   }
@@ -233,6 +242,9 @@ export class Tank implements TankState {
       );
     }
 
-    canvas.drawText(ctx, this.name, screen.x, screen.y + screenRadius + 15, 12, 2, {fontWeight: 'normal'});
+    canvas.drawText(ctx, this.name, screen.x, screen.y + screenRadius + 15, 12, 2, {
+      fontWeight: 'normal',
+      fontFamily: 'Fredoka, Arial',
+    });
   }
 }

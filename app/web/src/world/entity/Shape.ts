@@ -95,7 +95,7 @@ export class Shape implements ShapeState {
     this.angle += angleDiff * angleFactor;
   }
 
-  public render(canvas: Canvas, hitTimer: number | undefined, bounds: Rect | null, dt: number) {
+  public render(canvas: Canvas, hitTimer: number | undefined, bounds: Rect | null, dt: number, dm: boolean) {
     const ctx = canvas.getCtx();
 
     this.healthBar.update(dt, this.health, this.maxHealth);
@@ -129,9 +129,14 @@ export class Shape implements ShapeState {
       color = canvas.blendTo(this.color, '#FF0000', flashIntensity * 0.7);
     }
 
+    // if (dm) ctx.fillStyle = color;
+    // else ctx.fillStyle = color;
     ctx.fillStyle = color;
     ctx.fill();
-    ctx.strokeStyle = canvas.darkenColor(color);
+
+    if (dm) ctx.strokeStyle = canvas.darkenColor(color, 0.7);
+    else ctx.strokeStyle = canvas.darkenColor(color);
+
     ctx.lineWidth = canvas.camera.lineWidth();
     ctx.stroke();
 

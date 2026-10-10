@@ -1,5 +1,6 @@
 import {defineConfig} from 'vite';
 import path from 'path';
+import {apiPlugin} from './api';
 
 export default defineConfig({
   resolve: {
@@ -7,4 +8,5 @@ export default defineConfig({
       '@': path.resolve(__dirname, 'src'),
     },
   },
+  plugins: [apiPlugin()],
 });

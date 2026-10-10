@@ -1,25 +1,23 @@
-use super::Entities;
-use crate::types::Rect;
+use super::{Entities, Step};
 
 mod delta;
 use delta::Delta;
-pub use delta::{BulletUpdate, Death, DeltaSnapshot, FullSnapshot, GridEntity, ShapeUpdate, TankUpdate};
+pub use delta::{BulletUpdate, Cached, Death, DeltaSnapshot, FullSnapshot, GridEntity, ShapeUpdate, TankUpdate};
 
 use std::collections::{HashMap, HashSet};
 
 type Deaths = HashMap<u32, Death>;
 
-pub struct Sim {
+pub(super) struct Sim {
   pub delta: Delta,
   seen_pairs: HashSet<(GridEntity, GridEntity)>,
 }
-
 impl Sim {
-  pub fn new(cell_size: f32) -> Self {
+  pub(super) fn new(cell_size: f32) -> Self {
     Self { delta: Delta::new(cell_size), seen_pairs: HashSet::new() }
   }
 
-  pub fn simulate(&mut self, dt: f32, ids: &crate::Ids, entities: &mut Entities, bounds: &Rect) {
+  pub(super) fn simulate(&mut self, σ: &Step, ids: &crate::Ids, entities: &mut Entities) {
     let dead_bullets: Vec<u32> = entities.bullets.values().filter(|b| b.is_dead()).map(|b| b.id).collect();
     let dead_shapes: Vec<u32> = entities.shapes.values().filter(|s| s.is_dead()).map(|s| s.id).collect();
 
@@ -37,11 +35,11 @@ impl Sim {
       }
     }
 
-    self.collide(entities, dt);
-    self.delta.update_and_refill(ids, entities, bounds, dt);
+    self.collide(entities);
+    self.delta.update_and_refill(σ, ids, entities);
   }
 
-  fn collide(&mut self, entities: &mut Entities, dt: f32) {
+  fn collide(&mut self, entities: &mut Entities) {
     self.seen_pairs.clear();
     let seen = &mut self.seen_pairs;
 
@@ -56,13 +54,13 @@ impl Sim {
           }
 
           match (p1, p2) {
-            (GridEntity::Bullet(b), GridEntity::Shape(s)) => Self::coll_bullet_shape(b, s, entities, dt),
-            (GridEntity::Tank(t), GridEntity::Shape(s)) => Self::coll_tank_shape(t, s, entities, deaths, dt),
-            (GridEntity::Bullet(b), GridEntity::Tank(t)) => Self::coll_bullet_tank(b, t, entities, deaths, dt),
+            (GridEntity::Bullet(b), GridEntity::Shape(s)) => Self::coll_bullet_shape(b, s, entities),
+            (GridEntity::Tank(t), GridEntity::Shape(s)) => Self::coll_tank_shape(t, s, entities, deaths),
+            (GridEntity::Bullet(b), GridEntity::Tank(t)) => Self::coll_bullet_tank(b, t, entities, deaths),
 
-            (GridEntity::Tank(t1), GridEntity::Tank(t2)) => Self::coll_tank_tank(t1, t2, entities, deaths, dt),
-            (GridEntity::Bullet(b1), GridEntity::Bullet(b2)) => Self::coll_bullet_bullet(b1, b2, entities, dt),
-            (GridEntity::Shape(s1), GridEntity::Shape(s2)) => Self::coll_shape_shape(s1, s2, entities, dt),
+            (GridEntity::Tank(t1), GridEntity::Tank(t2)) => Self::coll_tank_tank(t1, t2, entities, deaths),
+            (GridEntity::Bullet(b1), GridEntity::Bullet(b2)) => Self::coll_bullet_bullet(b1, b2, entities),
+            (GridEntity::Shape(s1), GridEntity::Shape(s2)) => Self::coll_shape_shape(s1, s2, entities),
             _ => {}
           }
         }
@@ -70,13 +68,13 @@ impl Sim {
     }
   }
 
-  fn coll_bullet_shape(b_id: u32, s_id: u32, entities: &mut Entities, dt: f32) {
+  fn coll_bullet_shape(b_id: u32, s_id: u32, entities: &mut Entities) {
     use crate::entity::CollideWith;
     let (Some(bullet), Some(shape)) = (entities.bullets.get_mut(&b_id), entities.shapes.get_mut(&s_id)) else {
       return;
     };
 
-    let Some((_, shape_died)) = bullet.collide(shape, dt) else {
+    let Some((_, shape_died)) = bullet.collide(shape) else {
       return;
     };
 
@@ -85,13 +83,13 @@ impl Sim {
     }
   }
 
-  fn coll_tank_shape(t_id: u32, s_id: u32, entities: &mut Entities, deaths: &mut Deaths, dt: f32) {
+  fn coll_tank_shape(t_id: u32, s_id: u32, entities: &mut Entities, deaths: &mut Deaths) {
     use crate::entity::CollideWith;
     let (Some(tank), Some(shape)) = (entities.tanks.get_mut(&t_id), entities.shapes.get_mut(&s_id)) else {
       return;
     };
 
-    let Some((tank_died, shape_died)) = tank.collide(shape, dt) else {
+    let Some((tank_died, shape_died)) = tank.collide(shape) else {
       return;
     };
 
@@ -103,13 +101,13 @@ impl Sim {
     }
   }
 
-  fn coll_bullet_tank(b_id: u32, t_id: u32, entities: &mut Entities, deaths: &mut Deaths, dt: f32) {
+  fn coll_bullet_tank(b_id: u32, t_id: u32, entities: &mut Entities, deaths: &mut Deaths) {
     use crate::entity::CollideWith;
     let (Some(bullet), Some(tank)) = (entities.bullets.get_mut(&b_id), entities.tanks.get_mut(&t_id)) else {
       return;
     };
 
-    let Some((_, tank_died)) = bullet.collide(tank, dt) else {
+    let Some((_, tank_died)) = bullet.collide(tank) else {
       return;
     };
 
@@ -125,14 +123,14 @@ impl Sim {
     }
   }
 
-  fn coll_tank_tank(id1: u32, id2: u32, entities: &mut Entities, deaths: &mut Deaths, dt: f32) {
+  fn coll_tank_tank(id1: u32, id2: u32, entities: &mut Entities, deaths: &mut Deaths) {
     use crate::entity::CollideWith;
 
     let [Some(t1), Some(t2)] = entities.tanks.get_disjoint_mut([&id1, &id2]) else {
       return;
     };
 
-    let Some((t1_died, t2_died)) = t1.collide(t2, dt) else {
+    let Some((t1_died, t2_died)) = t1.collide(t2) else {
       return;
     };
 
@@ -144,20 +142,20 @@ impl Sim {
     }
   }
 
-  fn coll_bullet_bullet(id1: u32, id2: u32, entities: &mut Entities, dt: f32) {
+  fn coll_bullet_bullet(id1: u32, id2: u32, entities: &mut Entities) {
     use crate::entity::CollideWith;
     let [Some(b1), Some(b2)] = entities.bullets.get_disjoint_mut([&id1, &id2]) else {
       return;
     };
 
-    b1.collide(b2, dt);
+    b1.collide(b2);
   }
 
-  fn coll_shape_shape(id1: u32, id2: u32, entities: &mut Entities, dt: f32) {
+  fn coll_shape_shape(id1: u32, id2: u32, entities: &mut Entities) {
     use crate::entity::CollideWith;
     let [Some(s1), Some(s2)] = entities.shapes.get_disjoint_mut([&id1, &id2]) else {
       return;
     };
-    s1.collide(s2, dt);
+    s1.collide(s2);
   }
 }

@@ -1,8 +1,8 @@
-use crate::bullets::mods::*;
-use crate::common::mods::*;
+use super::bullets::mods::*;
+use super::common::mods::*;
 use engine::meta::bullet_factory::*;
 use engine::meta::tank_factory::*;
-mod mods;
+pub mod mods;
 use mods::*;
 
 // ============================ //

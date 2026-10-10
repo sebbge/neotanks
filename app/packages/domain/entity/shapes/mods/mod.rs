@@ -11,26 +11,25 @@ impl Default for Drift {
   }
 }
 impl ShapeModule for Drift {
-  fn on_update(&mut self, shape: &mut ShapeData, dt: f32, _bounds: &Rect) -> ModuleAction {
+  fn on_update(&mut self, shape: &mut ShapeData, σ: &Step) -> ModuleAction {
     use engine::types::{Angle, Vec2};
     use rand::Rng;
 
-    shape.vel_apply(dt);
+    shape.vel_apply(σ);
 
-    let spin = Angle::radians(shape.spin_speed * dt);
+    let spin = Angle::radians(shape.spin_speed * σ.dt);
     shape.angle += spin;
 
-    self.t_drift -= dt;
+    self.t_drift -= σ.dt;
     if self.t_drift <= 0.0 {
       let mut rng = rand::rng();
       shape.drift_angle = Angle::random(&mut rng);
       self.t_drift = rng.random_range(12.0..24.0);
     }
 
-    const REF_TPS: f32 = 25.0;
-    let drift_speed = 25.0 / REF_TPS;
+    const DRIFT_SPEED: f32 = 25.0;
 
-    let delta = Vec2::from_angle_scaled(shape.drift_angle, drift_speed * dt);
+    let delta = Vec2::from_angle_scaled(shape.drift_angle, σ.damp(DRIFT_SPEED));
     shape.base.vel.offset(delta);
 
     ModuleAction::Keep

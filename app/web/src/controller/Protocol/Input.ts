@@ -108,6 +108,12 @@ export class InputPacket {
         fields.level = r.u8();
         fields.xp = r.vu32();
         fields.statPoints = r.u8();
+        const statsCount = r.u8();
+        fields.stats = [];
+        for (let j = 0; j < statsCount; j++) {
+          const statId = r.u8();
+          fields.stats[statId] = {value: r.u8(), max: r.u8()};
+        }
       }
       if (mask & 0x20) {
         fields.maxHealth = r.f32();
@@ -136,6 +142,7 @@ export class InputPacket {
           level: fields.level,
           xp: fields.xp,
           statPoints: fields.statPoints,
+          stats: fields.stats,
           color: fields.color,
           sides: fields.sides,
         });

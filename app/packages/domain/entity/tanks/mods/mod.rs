@@ -3,17 +3,18 @@ use engine::meta::tank_module::*;
 
 mod stats;
 pub use stats::*;
+mod bot;
+pub use bot::*;
 // =========================== //
 
 pub struct BasicMovement(pub bool);
 impl TankModule for BasicMovement {
-  fn on_update(&mut self, tank: &mut TankData, dt: f32) -> ModuleAction {
-    const TANK_FRICTION: f32 = 25.0 / 9.0;
-    const REF_TPS: f32 = 25.0;
+  fn on_update(&mut self, tank: &mut TankData, σ: &Step, _: &Cached) -> ModuleAction {
+    const TANK_FRICTION: f32 = 0.9;
 
-    tank.base.vel.offset(tank.i_dir * tank.acceleration.actual() * dt * REF_TPS);
-    tank.base.vel_apply(dt);
-    tank.base.vel.scale(1.0 / (1.0 + TANK_FRICTION * dt));
+    tank.base.vel.offset(tank.i_dir * σ.per_s(tank.acceleration.actual()));
+    tank.base.vel_apply(σ);
+    tank.base.vel.scale(σ.decay(TANK_FRICTION));
 
     if self.0 {
       tank.base.bbox.radius = tank.base_radius + (tank.level as f32 - 1.0) * 0.4;
@@ -27,7 +28,7 @@ impl TankModule for BasicMovement {
 #[derive(Default)]
 pub struct Upgradable;
 impl TankModule for Upgradable {
-  fn on_update(&mut self, _base: &mut TankData, _dt: f32) -> ModuleAction {
+  fn on_update(&mut self, _base: &mut TankData, _state: &Step, _: &Cached) -> ModuleAction {
     ModuleAction::Keep
   }
 
@@ -37,6 +38,16 @@ impl TankModule for Upgradable {
     {
       data.level += 1;
       data.stat_points += 1;
+    }
+  }
+}
+
+pub struct Recoil(pub f32);
+impl TankModule for Recoil {
+  fn pre_shoot(&self, tank: &mut TankData, bullet: &mut BulletData) {
+    if tank.base.absorb > 0.0 {
+      let recoil = bullet.base.push * tank.base.absorb * self.0;
+      tank.base.vel.offset(-bullet.dir * recoil);
     }
   }
 }

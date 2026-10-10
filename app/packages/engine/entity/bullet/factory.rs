@@ -46,6 +46,7 @@ impl BulletModel {
           absorb: self.absorb,
           pos,
           vel: dir * initial_speed,
+
           color: tank.color,
           health: max_health.actual(),
           max_health,
@@ -54,6 +55,7 @@ impl BulletModel {
         owner_id: tank.id,
         weak: self.weak,
         speed,
+        dir,
         spread: cannon.barrel.spread,
 
         age: 0.0,

@@ -1,7 +1,8 @@
 use super::Entity;
+use crate::world::Step;
 
 pub trait EntityModule: Send + Sync {
-  fn on_update(&mut self, _entity: &mut Entity, _dt: f32) -> ModuleAction {
+  fn on_update(&mut self, _entity: &mut Entity, _σ: &Step) -> ModuleAction {
     ModuleAction::Keep
   }
   fn on_hit(&mut self, _entity: &mut Entity, _damage: f32) {}
@@ -18,7 +19,7 @@ impl ModuleAction {
   }
 }
 
-// module plug-in helper
+// module plug-in helper (wip)
 #[macro_export]
 macro_rules! __mod {
   ($ty:ident { $($field:ident : $value:expr),* $(,)? }) => {

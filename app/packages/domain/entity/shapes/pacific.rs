@@ -6,7 +6,7 @@ impl ShapeFactory for Square {
   const MODEL: ShapeModel = ShapeModel {
     name: "Square",
     bbox: RPoly::square(55.0),
-    color: ShapeColor::Yellow as u32,
+    color: ShapeColor::RedOrange as u32,
     max_health: 10.0,
     damage: 2.0,
     value: 10,
@@ -18,9 +18,8 @@ impl ShapeFactory for Square {
     modules: &[mod_!(Drift), mod_!(BasicDamage)],
   };
 
-  type Params = Vec2;
-  fn spawn(pos: Self::Params) -> Shape {
-    Self::MODEL.create(pos)
+  fn spawn() -> Shape {
+    Self::MODEL.create()
   }
 }
 
@@ -29,7 +28,7 @@ impl ShapeFactory for Triangle {
   const MODEL: ShapeModel = ShapeModel {
     name: "Triangle",
     bbox: RPoly::triangle(55.0),
-    color: ShapeColor::Red as u32,
+    color: ShapeColor::OrangeYellow as u32,
     max_health: 30.0,
     damage: 2.0,
     value: 25,
@@ -41,9 +40,8 @@ impl ShapeFactory for Triangle {
     modules: &[mod_!(Drift), mod_!(BasicDamage)],
   };
 
-  type Params = Vec2;
-  fn spawn(pos: Self::Params) -> Shape {
-    Self::MODEL.create(pos)
+  fn spawn() -> Shape {
+    Self::MODEL.create()
   }
 }
 
@@ -52,7 +50,7 @@ impl ShapeFactory for Pentagon {
   const MODEL: ShapeModel = ShapeModel {
     name: "Pentagon",
     bbox: RPoly::pentagon(75.0),
-    color: ShapeColor::Blue as u32,
+    color: ShapeColor::BluePurple as u32,
     max_health: 100.0,
     damage: 3.0,
     absorb: 0.5,
@@ -64,9 +62,8 @@ impl ShapeFactory for Pentagon {
     modules: &[mod_!(Drift), mod_!(BasicDamage)],
   };
 
-  type Params = Vec2;
-  fn spawn(pos: Self::Params) -> Shape {
-    Self::MODEL.create(pos)
+  fn spawn() -> Shape {
+    Self::MODEL.create()
   }
 }
 
@@ -75,7 +72,7 @@ impl ShapeFactory for Hexagon {
   const MODEL: ShapeModel = ShapeModel {
     name: "Hexagon",
     bbox: RPoly::hexagon(84.0),
-    color: ShapeColor::Purple as u32,
+    color: ShapeColor::PinkRed as u32,
     max_health: 3000.0,
     damage: 5.0,
     value: 1500,
@@ -87,8 +84,7 @@ impl ShapeFactory for Hexagon {
     modules: &[mod_!(Drift), mod_!(BasicDamage)],
   };
 
-  type Params = Vec2;
-  fn spawn(pos: Self::Params) -> Shape {
-    Self::MODEL.create(pos)
+  fn spawn() -> Shape {
+    Self::MODEL.create()
   }
 }

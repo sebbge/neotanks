@@ -31,12 +31,25 @@ export class Canvas {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
-  public darkenColor(hex: string, amount: number = 0.22): string {
-    const num = parseInt(hex.replace('#', ''), 16);
-    const r = Math.max(0, (num >> 16) - Math.floor(255 * amount));
-    const g = Math.max(0, ((num >> 8) & 0xff) - Math.floor(255 * amount));
-    const b = Math.max(0, (num & 0xff) - Math.floor(255 * amount));
-    return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+  public darkenColor(hex: string, intensity: number = 0.75) {
+    hex = hex.replace(/^#/, '');
+    if (hex.length === 3) {
+      hex = hex
+        .split('')
+        .map((c) => c + c)
+        .join('');
+    }
+
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+
+    const toHex = (v: number) =>
+      Math.floor(v * intensity)
+        .toString(16)
+        .padStart(2, '0');
+
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
   }
 
   public blendTo(hex1: string, hex2: string, intensity: number): string {

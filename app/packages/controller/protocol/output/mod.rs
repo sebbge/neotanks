@@ -151,6 +151,12 @@ impl ServerMessage<'_> {
             buf.write_all(&t.level.to_le_bytes())?;
             Varint::write_u32(&mut buf, t.xp);
             buf.write_all(&[t.stat_points])?;
+
+            let stats = t.stats();
+            buf.write_all(&[stats.len().min(255) as u8])?;
+            for (id, value, max) in stats.iter().take(255) {
+              buf.write_all(&[*id, *value, *max])?;
+            }
           }
           if mask & tank::TANK_F_PROPS != 0 {
             buf.write_all(&t.max_health.actual().to_le_bytes())?;

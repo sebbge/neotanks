@@ -20,20 +20,19 @@ pub struct ShapeModel {
   pub modules: &'static [fn() -> Box<dyn ShapeModule>],
 }
 impl ShapeModel {
-  pub fn create(&self, pos: Vec2) -> Shape {
+  pub fn create(&self) -> Shape {
     use rand::Rng;
     let mut rng = rand::rng();
 
     assert!(self.min_speed < self.max_speed, "min_speed ({}) must be < max_speed ({})", self.min_speed, self.max_speed);
-    const REF_TPS: f32 = 25.0;
 
     Shape {
       data: ShapeData {
         name: self.name.to_string(),
         base: Entity {
           id: 0,
-          pos,
-          vel: Vec2::from_angle(Angle::random(&mut rng)) * (1.0 / REF_TPS),
+          pos: Vec2::ZERO,
+          vel: Vec2::from_angle(Angle::random(&mut rng)),
           color: self.color,
           health: self.max_health,
           max_health: Incr::new(self.max_health),
@@ -55,6 +54,5 @@ impl ShapeModel {
 pub trait ShapeFactory {
   const MODEL: ShapeModel;
 
-  type Params;
-  fn spawn(params: Self::Params) -> Shape;
+  fn spawn() -> Shape;
 }

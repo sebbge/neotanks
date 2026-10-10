@@ -1,6 +1,6 @@
 use engine::meta::tree::*;
 
-use crate::tanks::*;
+use super::tanks::*;
 pub static EVOLVE_TREE: EvolveTree = EvolveTree(tanks! {
   // A class (Tier 1 & 2)
   Basic       => { level: 15, to: [Twin, Sniper, MachineGun, FlankGuard] },

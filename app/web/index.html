@@ -5,6 +5,9 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="/vite.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <title>tenks.io</title>
 </head>
 
@@ -12,16 +15,31 @@
   <div id="app"></div>
 
   <div id="ui-overlay">
+
     <div id="join-screen">
-      <h1>tenks.io</h1>
-      <input type="text" id="name-input" placeholder="Enter name..." maxlength="15" />
-      <button id="play-btn">Play</button>
-      <div class="controls-info">
-        <p>WASD to move, Mouse to aim</p>
-        <p>Click to shoot</p>
-        <p>1-8: Upgrade stats</p>
+      <h1>tenks<span class="dot">.</span>io</h1>
+      <p class="tagline">Dominate the arena</p>
+
+      <div class="selector">
+        <div class="select">
+          <p class="title">Region</p>
+          <select id="region-select">
+            <option>Loading...</option>
+          </select>
+        </div>
+
+        <div class="select">
+
+          <p class="title">Gamemode</p>
+          <select id="lobby-select">
+            <option>Loading...</option>
+          </select>
+        </div>
       </div>
-      <div id="status">Connecting...</div>
+
+      <input type="text" id="name-input" placeholder="Enter your name..." maxlength="15" autocomplete="off"
+        spellcheck="false" />
+      <button id="play-btn">Play</button>
     </div>
   </div>
 

@@ -9,8 +9,11 @@ path = "main.rs"
 
 [dependencies]
 controller = { path = "../controller" }
+console = { path = "../console" }
+
 
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 axum = { workspace = true }
 tower-http = { workspace = true }
 futures = { workspace = true }
+dashmap = { workspace = true }

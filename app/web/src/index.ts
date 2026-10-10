@@ -20,8 +20,8 @@ export class Game {
     const canvas = document.createElement('canvas');
     app.appendChild(canvas);
 
-    this.controller = new Controller(this, 'ws://localhost:3001/');
-    this.world = new World(canvas, {tanks: []}); //TODO: render defs cache
+    this.controller = new Controller(this);
+    this.world = new World(canvas, {tanks: []}); //TODO: render defs cache w hash
     this.player = new Player();
     this.player.inputs.setup(this.world.render.canvas, (e) => {
       if (
@@ -41,24 +41,38 @@ export class Game {
       }
     });
 
-    this.ui = new UI(this.controller, this.player.inputs, this.controller.joinGame.bind(this.controller));
+    this.ui = new UI(this.controller, this.player.inputs, this.joinGame.bind(this));
   }
 
   private lastTick = 0;
-  public async start(): Promise<void> {
-    try {
-      await this.controller.connect();
-    } catch (e) {
-      console.warn('could not connect to server');
-    }
+  public start(): void {
     this.lastTick = performance.now();
-    try {
-      this.gameLoop();
-    } catch (e) {
-      console.error(e);
+    this.gameLoop();
+    window.addEventListener('beforeunload', () => this.controller.disconnect());
+  }
+
+  private joinGame(name: string) {
+    const regionUrl = this.ui.getRegionUrl();
+    const lobbyId = this.ui.getLobbyId();
+    if (!regionUrl || !lobbyId) return;
+
+    if (this.controller.isConnected() && this.controller.getUrl() === regionUrl) {
+      this.controller.switchLobby(lobbyId);
+      this.controller.joinGame(name);
+      return;
     }
 
-    window.addEventListener('beforeunload', () => this.controller.disconnect());
+    this.controller.disconnect();
+    this.controller.setUrl(regionUrl);
+    this.controller
+      .connect()
+      .then(() => {
+        this.controller.switchLobby(lobbyId);
+        this.controller.joinGame(name);
+      })
+      .catch(() => {
+        console.warn('could not connect to server');
+      });
   }
 
   // onPacket
@@ -125,7 +139,10 @@ export class Game {
       const localTank = this.player.getTank();
       if (localTank) {
         const input = this.player.buildInput(this.world.render.canvas);
-        if (input) this.controller.input(input);
+        if (input) {
+          if (this.ui.capturesPointer()) input.leftClick = false;
+          this.controller.input(input);
+        }
         this.world.spectate(dt, localTank.pos, localTank.fov);
       } else {
         const death = this.player.getDeath();
@@ -142,7 +159,10 @@ export class Game {
         dt
       );
 
-      if (localTank) this.ui.renderEvolution(this.world.render.canvas, localTank, this.world.render.defs.get(), dt);
+      if (localTank) {
+        this.ui.renderEvolution(this.world.render.canvas, localTank, this.world.render.defs.get(), dt);
+        this.ui.renderStats(this.world.render.canvas, localTank, dt);
+      }
     } else if (this.state === Game.State.Ready) {
       this.ui.setVisible(true);
 

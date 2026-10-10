@@ -1,7 +1,7 @@
 use super::{Angle, Radians};
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Vec2 {
   pub(super) x: f32,
@@ -142,6 +142,6 @@ impl Neg for Vec2 {
   type Output = Self;
 
   fn neg(self) -> Self::Output {
-    Self { x: -self.x, y: -self.x }
+    Self { x: -self.x, y: -self.y }
   }
 }

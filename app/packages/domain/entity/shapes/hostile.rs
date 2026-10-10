@@ -18,8 +18,7 @@ impl ShapeFactory for Crasher {
     modules: &[mod_!(Drift), mod_!(BasicDamage)],
   };
 
-  type Params = Vec2;
-  fn spawn(pos: Self::Params) -> Shape {
-    Self::MODEL.create(pos)
+  fn spawn() -> Shape {
+    Self::MODEL.create()
   }
 }

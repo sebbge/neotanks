@@ -10,6 +10,14 @@ export class Connection {
     private handle: Handler
   ) {}
 
+  public getUrl(): string {
+    return this.url;
+  }
+
+  public setUrl(url: string) {
+    this.url = url;
+  }
+
   public isConnected(): boolean {
     return this.connected;
   }
@@ -17,6 +25,7 @@ export class Connection {
   public async connect(): Promise<boolean> {
     return new Promise((resolve, reject) => {
       this.ws = new WebSocket(this.url);
+      window.__test = this.ws; //DEBUG
       this.ws.binaryType = 'arraybuffer';
 
       let settled = false;
@@ -53,12 +62,20 @@ export class Connection {
 
   private reconnect(): void {
     this.attempts++;
-    setTimeout(() => this.connect(), 3000);
+    setTimeout(() => this.connect().catch(() => {}), 3000);
   }
 
   public send(data: ArrayBufferLike): boolean {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(data);
+      return true;
+    }
+    return false;
+  }
+
+  public sendText(text: string): boolean {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(text);
       return true;
     }
     return false;

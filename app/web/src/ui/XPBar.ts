@@ -23,12 +23,13 @@ export class XPBar {
   public render(canvas: Canvas, tank: Tank, dt: number): void {
     const ctx = canvas.getCtx();
     const canvasD = canvas.getDimensions();
-    const barWidth = 300;
-    const barHeight = 20;
-    const radius = 10;
+    const barWidth = 320;
+    const barHeight = 22;
+    const radius = barHeight / 2;
 
-    const x = (canvasD.width - barWidth) / 2;
-    const y = canvasD.height - 50;
+    const centerX = canvasD.width / 2;
+    const left = centerX - barWidth / 2;
+    const y = canvasD.height - 52;
 
     const xpCurrentLevel = XP_PER_LEVEL[tank.level - 1] ?? 0;
     const xpNextLevel = XP_PER_LEVEL[tank.level] ?? xpCurrentLevel;
@@ -74,21 +75,29 @@ export class XPBar {
         break;
     }
 
-    ctx.fillStyle = '#444';
-    canvas.roundRect(ctx, x, y, barWidth, barHeight, radius);
-    ctx.fill();
+    const clamped = Math.max(0, Math.min(1, this.percent));
 
-    if (this.percent > 0) {
-      ctx.fillStyle = '#FFD700';
-      canvas.roundRect(ctx, x, y, barWidth * this.percent, barHeight, radius);
-      ctx.fill();
+    ctx.save();
+    canvas.roundRect(ctx, left - 1, y - 1, barWidth + 2, barHeight + 2, radius + 1);
+    ctx.clip();
+
+    ctx.fillStyle = '#555';
+    ctx.fillRect(left - 2, y - 2, barWidth + 4, barHeight + 4);
+
+    if (clamped > 0) {
+      ctx.fillStyle = '#FFD780';
+      ctx.fillRect(left, y, barWidth * clamped, barHeight);
     }
 
-    ctx.strokeStyle = '#222';
-    ctx.lineWidth = 2;
-    canvas.roundRect(ctx, x, y, barWidth, barHeight, radius);
+    ctx.restore();
+
+    ctx.strokeStyle = '#444';
+    ctx.lineWidth = 2.5;
+    canvas.roundRect(ctx, left, y, barWidth, barHeight, radius);
     ctx.stroke();
 
-    canvas.drawText(ctx, `Level ${this.level}`, canvasD.width / 2, y + barHeight / 2, 14, 3);
+    canvas.drawText(ctx, `Level ${this.level}`, centerX, y + barHeight / 2, 14, 3, {
+      fontFamily: 'Fredoka, Arial',
+    });
   }
 }

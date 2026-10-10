@@ -19,9 +19,17 @@ export class Controller {
   private pendingInput: Uint8Array | null = null;
   private pendingInputTimer: number | null = null;
 
-  constructor(game: Game, url: string) {
-    this.connection = new Connection(url, (data) => this.onPacket(game, data));
+  constructor(private game: Game) {
+    this.connection = new Connection('', (data) => this.onPacket(game, data));
     this.protocol = new Protocol();
+  }
+
+  public getUrl(): string {
+    return this.connection.getUrl();
+  }
+
+  public setUrl(url: string) {
+    this.connection.setUrl(url);
   }
 
   private onPacket(game: Game, data: ArrayBuffer): void {
@@ -85,6 +93,10 @@ export class Controller {
   }
 
   // output
+  public switchLobby(lobbyId: string) {
+    this.connection.sendText(lobbyId);
+  }
+
   public joinGame(name: string) {
     this.connection.send(this.protocol.out.join({name}));
   }

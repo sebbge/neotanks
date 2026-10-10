@@ -39,7 +39,7 @@ impl Cannon {
     let (dist_fwd, dist_side) = self.mount.dist.split();
     let (dx, dy) = mount_dir.split();
     let world_mount_side = Vec2::new(-dy, dx);
-    let world_spawn = tank.pos + mount_dir * dist_fwd + world_mount_side * dist_side;
+    let world_spawn = tank.pos + mount_dir * dist_fwd * 1.4 + world_mount_side * dist_side;
     let base_shot_angle = tank.i_angle + self.mount.angle_offset;
 
     for i in 0..self.barrel.pellets {
@@ -57,13 +57,6 @@ impl Cannon {
       let dir = Vec2::from_angle(shot_angle).normalized();
 
       let bullet = self.barrel.bullet.create(tank, self, ids.alloc(), world_spawn, dir);
-
-      // TODO: recoil in module
-      if tank.base.absorb > 0.0 {
-        let recoil = bullet.base.push * tank.base.absorb;
-        tank.base.vel.offset(-dir * recoil);
-      }
-
       out.push(bullet);
     }
   }

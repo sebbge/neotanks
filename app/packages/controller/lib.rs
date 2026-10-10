@@ -1,6 +1,8 @@
 mod game;
 mod protocol;
 
-pub use engine::{types::Rect, world::WorldSettings};
-pub use game::{Game, GameHandle, Rate};
-pub use protocol::err_msg;
+pub use game::{Game, GameHandle, Operation, Player, Rate};
+
+pub use domain::entity::evolve_tree::EVOLVE_TREE; //? temp
+pub use domain::world;
+pub use engine::entity::tank::MAX_LEVEL;

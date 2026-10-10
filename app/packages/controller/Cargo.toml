@@ -11,4 +11,5 @@ engine = { path = "../engine" }
 domain = { path = "../domain" }
 
 tokio = { workspace = true }
+dashmap = { workspace = true }
 rand = { workspace = true }

@@ -13,9 +13,11 @@ impl TankFactory for Basic {
     speed: 1.0,
 
     modules: &[
+      // mod_!(BotAI),
       mod_!(BasicMovement(false)),
       mod_!(BasicDamage),
       mod_!(Upgradable),
+      mod_!(Recoil(1.0)),
       //# stats
       mod_!(HealthRegen),
       mod_!(MaxHealth),

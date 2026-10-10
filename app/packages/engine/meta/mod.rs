@@ -21,6 +21,7 @@ pub mod shape_factory {
 mod x_module {
   pub use crate::entity::{EntityModule, ModuleAction};
   pub use crate::types::*;
+  pub use crate::world::Step;
 }
 pub mod common_module {
   pub use super::x_module::*;
@@ -30,6 +31,7 @@ pub mod tank_module {
   pub use super::x_module::*;
   pub use crate::entity::bullet::BulletData;
   pub use crate::entity::tank::{TankData, module::*};
+  pub use crate::world::sim::Cached;
 }
 pub mod bullet_module {
   pub use super::x_module::*;

@@ -19,7 +19,7 @@ type HealtBarPhase = 'normal' | 'damage' | 'recovery';
 export class HealthBar {
   private display: number;
   private phase: HealtBarPhase;
-  private color: string = '#59BD5E';
+  private color: string = '#85E37D'; //TODO: palette
   private healTimer: number = 0;
 
   constructor(display: number) {
@@ -117,8 +117,8 @@ export class HealthBar {
 
     ctx.restore();
 
-    ctx.strokeStyle = '#333';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#444';
+    ctx.lineWidth = 2;
     canvas.roundRect(ctx, left, y, width, height, radius);
     ctx.stroke();
   }

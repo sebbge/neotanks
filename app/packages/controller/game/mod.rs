@@ -1,137 +1,158 @@
-use engine::types::{
-  MouseInput, {Angle, Radians, Vec2},
-};
-use engine::world::{Command, IdAllocator, World, WorldEvent, WorldSettings};
+use engine::types::{Angle, MouseInput, Vec2};
+use engine::world::{World, WorldCommand, WorldEvent};
 
 use crate::protocol::{ClientMessage, ServerMessage};
 use std::sync::{
-  Arc, Mutex,
+  Arc,
   atomic::{AtomicU16, Ordering},
 };
 use tokio::{sync::mpsc, time};
 
-mod clients;
-use clients::{ClientRegistry, Tx};
+pub type GameTx = mpsc::Sender<GameCommand>;
+
+pub enum GameCommand {
+  Connect { player: Player },
+  Disconnect { id: u32 },
+  World(WorldCommand),
+}
+
+mod players;
+pub use players::Player;
+use players::PlayerRegistry;
 
 #[derive(Clone)]
 pub struct GameHandle {
-  pub id: u32,
-  pub tx: mpsc::Sender<Command>,
-  clients: Arc<ClientRegistry>,
+  pub id: String,
+  pub tx: GameTx,
+  players: Arc<PlayerRegistry>,
   tps: Arc<AtomicU16>,
 }
+impl GameHandle {
+  pub fn new<T: World>(game: &Game<T>, tx: GameTx) -> Self {
+    Self { id: game.id.clone(), tx, players: game.players.clone(), tps: game.tps.clone() }
+  }
 
-pub struct Game {
-  clients: Arc<ClientRegistry>,
-  world: World,
+  pub fn tps(&self) -> u16 {
+    self.tps.load(Ordering::Relaxed)
+  }
+
+  pub fn player_count(&self) -> u32 {
+    self.players.count()
+  }
+
+  pub fn player_ids(&self) -> Vec<u32> {
+    self.players.ids()
+  }
+}
+
+pub struct Game<T: World> {
+  pub id: String,
+  world: T,
+  players: Arc<PlayerRegistry>,
   tps: Arc<AtomicU16>,
   tick_count: u32,
   last_tps_time: time::Instant,
 }
-impl Game {
+impl<T: World> Game<T> {
   #[allow(clippy::new_ret_no_self)]
-  pub fn new(settings: WorldSettings, rate: Rate) -> GameHandle {
+  pub fn new(gid: &str, world: T, rate: Rate) -> GameHandle {
     let (tx, rx) = mpsc::channel(32);
 
-    let world_bounds = settings.bounds;
-    let ids = Arc::new(Mutex::new(IdAllocator::new()));
+    let mut game = Self {
+      id: gid.to_string(),
+      world,
+      players: PlayerRegistry::new(200),
+      tps: Arc::new(AtomicU16::new(0)),
+      tick_count: 0,
+      last_tps_time: time::Instant::now(),
+    };
+    let handle = GameHandle::new(&game, tx);
 
-    let clients = Arc::new(ClientRegistry::new(settings.max_players, Arc::clone(&ids)));
-    let tps = Arc::new(AtomicU16::new(0));
-
-    let client_reg = Arc::clone(&clients);
-    let tps_game = Arc::clone(&tps);
     tokio::spawn(async move {
-      let mut game = Self {
-        clients: client_reg,
-        world: World::new(settings, world_bounds, &domain::evolve_tree::EVOLVE_TREE, ids),
-        tps: tps_game,
-        tick_count: 0,
-        last_tps_time: time::Instant::now(),
-      };
       game.run(rx, rate).await;
     });
 
-    GameHandle { id: 0, tx, clients, tps }
+    handle
   }
 
-  async fn run(&mut self, mut rx: mpsc::Receiver<Command>, _rate: Rate) {
+  async fn run(&mut self, mut rx: mpsc::Receiver<GameCommand>, _rate: Rate) {
     let simulation_rate = Rate(25);
     let dt = simulation_rate.dt();
     let mut simulation = simulation_rate.interval(dt);
 
-    let network_rate = Rate(25);
+    let network_rate = Rate(12);
     let mut network = network_rate.interval(network_rate.dt());
 
     loop {
       tokio::select! {
+        biased;
         _ = simulation.tick() => self.simulation_tick(dt).await,
         _ = network.tick() => self.network_tick().await,
-        Some(cmd) = rx.recv() => {
-          if let Some(event) = self.world.handle(cmd).await {
-            self.simulation_tick(dt).await; //TODO: not here
-            match event {
-              WorldEvent::Connect { id } => self.handle_connect(id).await,
-              WorldEvent::Join { id, name, x, y } => self.handle_join(id, name, x, y).await,
-              WorldEvent::Leave { id, name } => self.handle_leave(id, name).await,
-            }
-          }
-        }
+        Some(cmd) = rx.recv() => self.handle_cmd(cmd, dt).await,
       }
     }
   }
 
-  async fn handle_connect(&mut self, id: u32) {
-    let bounds = *self.world.get_bounds();
-    let defs = self.world.get_defs();
-
-    let msg = ServerMessage::Welcome { id, bounds, defs };
-    if let Ok(data) = msg.encode() {
-      self.clients.send_to(id, data).await;
+  async fn handle_cmd(&mut self, cmd: GameCommand, dt: f32) {
+    match cmd {
+      GameCommand::World(cmd) => {
+        if let Some(event) = self.world.get_mut().handle(cmd).await {
+          self.simulation_tick(dt).await; //TODO: not here
+          match event {
+            WorldEvent::Join { id, name, x, y } => self.handle_join(id, name, x, y).await,
+            WorldEvent::Leave { id, name } => self.handle_leave(id, name).await,
+          };
+        }
+      }
+      GameCommand::Connect { player } => self.handle_connect(player),
+      GameCommand::Disconnect { id } => self.handle_disconnect(id),
     }
   }
 
-  async fn handle_join(&mut self, id: u32, name: String, x: f32, y: f32) {
+  fn handle_connect(&mut self, new_player: Player) {
+    let id = new_player.id;
+    if !self.players.add(new_player) {
+      let msg = ServerMessage::Error { message: String::from("Lobby is full") };
+      if let Ok(data) = msg.encode() {
+        self.players.send_to(id, data);
+      }
+      return;
+    };
+
+    let bounds = *self.world.get().get_bounds();
+    let defs = self.world.get().get_defs();
+
+    let msg = ServerMessage::Welcome { id, bounds, defs };
+    if let Ok(data) = msg.encode() {
+      self.players.send_to(id, data);
+    }
+  }
+
+  fn handle_disconnect(&mut self, id: u32) {
+    self.world.get_mut().remove_cache(id);
+    let _player = self.players.remove(id);
+  }
+
+  async fn handle_join(&self, id: u32, name: String, x: f32, y: f32) {
     let msg = ServerMessage::PlayerJoined { id, name, x, y };
     if let Ok(data) = msg.encode() {
-      self.clients.broadcast(data).await;
+      self.players.broadcast(data);
     }
   }
 
   async fn handle_leave(&mut self, id: u32, _name: String) {
+    self.world.get_mut().remove_cache(id);
+
     let msg = ServerMessage::PlayerLeft { id };
     if let Ok(data) = msg.encode() {
-      self.clients.broadcast(data).await;
-    }
-
-    self.world.remove_cache(id);
-  }
-
-  async fn fill_shapes(&mut self) {
-    use domain::shapes;
-    use engine::entity::shape::factory::ShapeFactory;
-    use rand::Rng;
-
-    let deficit = self.world.settings.max_shapes.saturating_sub(self.world.shape_count());
-    for _ in 0..deficit {
-      let rng: f32 = rand::rng().random();
-      let shape = if rng < 0.6 {
-        shapes::Square::spawn(Vec2::ZERO)
-      } else if rng < 0.94 {
-        shapes::Triangle::spawn(Vec2::ZERO)
-      } else if rng < 0.99 {
-        shapes::Pentagon::spawn(Vec2::ZERO)
-      } else {
-        shapes::Hexagon::spawn(Vec2::ZERO)
-      };
-
-      let _ = self.world.handle(Command::AddShape { shape }).await;
+      self.players.broadcast(data);
     }
   }
 
   async fn simulation_tick(&mut self, dt: f32) {
-    self.fill_shapes().await;
-    self.world.simulate(dt);
+    let world = self.world.get_mut();
+    world.fill_shapes().await;
+    world.simulate(dt);
 
     self.tick_count += 1;
     let elapsed = self.last_tps_time.elapsed().as_secs_f32();
@@ -144,9 +165,20 @@ impl Game {
   }
 
   async fn network_tick(&mut self) {
-    let player_ids = self.clients.get_player_ids().await;
-    for player_id in player_ids {
-      let (delta, death) = self.world.build_delta(player_id);
+    let world = self.world.get_mut();
+
+    //TODO: clean this (bot world cache)
+    {
+      use std::collections::HashSet;
+      let player_set: HashSet<u32> = self.players.ids().into_iter().collect();
+      let bot_ids: Vec<u32> = world.tank_ids().into_iter().filter(|id| !player_set.contains(id)).collect();
+      for bot_id in bot_ids {
+        world.build_delta(bot_id);
+      }
+    }
+
+    for player_id in self.players.ids() {
+      let (delta, death) = world.build_delta(player_id);
 
       let msg = ServerMessage::Delta {
         tanks_updated: delta.tanks,
@@ -158,13 +190,13 @@ impl Game {
       };
 
       if let Ok(data) = msg.encode() {
-        self.clients.send_to(player_id, data).await;
+        self.players.send_to(player_id, data);
       }
 
       // TODO: clean this
       if let Some(d) = death
         && let Some((killer_id, killer_name, victim_id, victim_name, victim_level, victim_xp, victim_kills)) =
-          self.world.resolve_death(d)
+          world.resolve_death(d)
       {
         let msg = ServerMessage::Death {
           killer_id,
@@ -176,7 +208,7 @@ impl Game {
           kills: victim_kills,
         };
         if let Ok(data) = msg.encode() {
-          self.clients.broadcast(data).await;
+          self.players.broadcast(data);
         }
       }
     }
@@ -184,74 +216,51 @@ impl Game {
 }
 
 //
+
 impl GameHandle {
-  pub async fn connect(&self, tx: Tx) -> Option<u32> {
-    let id = self.clients.add(tx).await?;
-    self.tx.send(Command::Connect { id }).await.ok()?;
-    Some(id)
-  }
-
-  pub async fn disconnect(&self, id: u32) {
-    let _ = self.tx.send(Command::Disconnect { id }).await;
-    self.clients.remove(id).await;
-  }
-
-  pub async fn is_full(&self) -> bool {
-    self.clients.is_full().await
-  }
-
-  pub async fn player_count(&self) -> u32 {
-    self.clients.count().await
-  }
-
-  pub async fn handle(&self, player_id: u32, data: &[u8]) {
+  pub async fn handle(&self, id: u32, data: &[u8]) {
     if let Ok(msg) = ClientMessage::decode(data) {
       match msg {
-        ClientMessage::Join { name } => self.add_player(player_id, name).await,
-        ClientMessage::Leave => self.remove_player(player_id).await,
+        ClientMessage::Join { name } => {
+          if let Some(tank) = domain::entity::evolve_tree::EVOLVE_TREE.spawn(id, 0, Vec2::ZERO, name) {
+            //  tank.add_module(|| Box::new(domain::entity::tanks::mods::BotAI::default()));
+            self.tx.send(GameCommand::World(WorldCommand::Add { tank })).await.unwrap();
+          }
+        }
+        ClientMessage::Leave => {
+          let _ = self.tx.send(GameCommand::World(WorldCommand::Del { id })).await;
+        }
         ClientMessage::Input { x, y, ma, ml, mr, mx, my } => {
           let mov = Vec2::new(x, y);
-          let t_angle = Angle::radians(ma);
+          let angle = Angle::radians(ma);
           let mouse = MouseInput { left: ml, right: mr, pos: Vec2::new(mx, my) };
-          self.update_player_input(player_id, mov, t_angle, mouse).await;
+          let _ = self.tx.send(GameCommand::World(WorldCommand::Input { id, mov, angle, mouse })).await;
         }
-        ClientMessage::Upgrade { stat: stat_index } => {
-          self.upgrade_stat(player_id, stat_index).await;
+        ClientMessage::Upgrade { stat } => {
+          let _ = self.tx.send(GameCommand::World(WorldCommand::Stat { id, stat })).await;
         }
-        ClientMessage::Evolve { mid } => self.evolve(player_id, mid).await,
+        ClientMessage::Evolve { mid } => {
+          let _ = self.tx.send(GameCommand::World(WorldCommand::Evolve { id, mid })).await;
+        }
         ClientMessage::Ping => {
           let tps = self.tps.load(Ordering::Relaxed);
-          let msg = ServerMessage::Pong { id: player_id, tps };
+          let msg = ServerMessage::Pong { id, tps };
           if let Ok(data) = msg.encode() {
-            self.clients.send_to(player_id, data).await;
+            self.players.send_to(id, data);
           }
         }
       }
     }
   }
 
-  async fn add_player(&self, id: u32, name: String) {
-    if self.clients.has(id).await
-      && let Some(tank) = domain::evolve_tree::EVOLVE_TREE.spawn(id, 0, Vec2::ZERO, name)
-    {
-      self.tx.send(Command::Add { tank }).await.unwrap();
-    }
+  pub async fn connect(&self, client: impl Into<Player>) {
+    let player = client.into();
+    println!("@{} -> {}", player.id, self.id);
+    self.tx.send(GameCommand::Connect { player }).await.unwrap();
   }
 
-  async fn remove_player(&self, id: u32) {
-    let _ = self.tx.send(Command::Del { id }).await;
-  }
-
-  async fn upgrade_stat(&self, id: u32, stat: u8) {
-    let _ = self.tx.send(Command::Stat { id, stat }).await;
-  }
-
-  async fn evolve(&self, id: u32, mid: u16) {
-    let _ = self.tx.send(Command::Evolve { id, mid }).await;
-  }
-
-  async fn update_player_input(&self, id: u32, mov: Vec2, angle: Angle<Radians>, mouse: MouseInput) {
-    let _ = self.tx.send(Command::Input { id, mov, angle, mouse }).await;
+  pub async fn disconnect(&self, id: u32) {
+    self.tx.send(GameCommand::Disconnect { id }).await.unwrap();
   }
 }
 
@@ -267,5 +276,26 @@ impl Rate {
 
   pub fn interval(&self, dt: f32) -> time::Interval {
     time::interval(time::Duration::from_secs_f32(dt))
+  }
+}
+
+pub enum Operation {
+  //SummonTank { mid: u32, pos: Option<Vec2> },
+  SummonBot { id: u32 },
+  SetLevel { id: u32, level: u8 },
+}
+impl GameHandle {
+  pub async fn op(&self, op: Operation) {
+    match op {
+      Operation::SummonBot { id } => {
+        if let Some(mut bot) = domain::entity::evolve_tree::EVOLVE_TREE.spawn(id, 0, Vec2::ZERO, String::from("Bot")) {
+          bot.prepend_module(|| Box::new(domain::entity::tanks::mods::BotAI::default()));
+          self.tx.send(GameCommand::World(WorldCommand::Add { tank: bot })).await.unwrap();
+        }
+      }
+      Operation::SetLevel { id, level } => {
+        let _ = self.tx.send(GameCommand::World(WorldCommand::SetLevel { id, level })).await;
+      }
+    }
   }
 }

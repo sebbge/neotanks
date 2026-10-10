@@ -4,161 +4,162 @@ import type {Canvas} from '@/world/render';
 import type {Inputs} from '@/player';
 
 import {Tank} from '@/world/entity';
-export class EvolutionUI {
-  private size = 120;
-  private gap = 10;
-  private padding = 32;
 
-  private offset = -100;
-  private targetOffset = -100;
-  private animSpeed = 250;
+const CARD_COLORS = ['#A8D4F7', '#F7A8B8', '#A8F7C9', '#F7E8A8', '#C9A8F7', '#F7B8A8', '#A8E8F7', '#B8A8F7'];
+
+export class EvolutionUI {
+  private size = 76;
+  private gap = 8;
+  private margin = 16;
+  private radius = 10;
+  private headerH = 24;
+
+  private progress = 0;
+  private animSmoothing = 10;
+  private spin = 0;
+  private spinSpeed = 1.2;
+
+  private shown: number[] = [];
+  private shownKey = '';
+  private hoverAnim: number[] = [];
+  private hovered = -1;
+  private reachCache = new Map<number, number>();
 
   constructor(
     private controller: Controller,
     private inputs: Inputs
   ) {}
 
+  public capturesPointer(): boolean {
+    return this.hovered !== -1;
+  }
+
   public render(canvas: Canvas, tank: Tank, defs: Protocol.Defs, dt: number) {
-    canvas.getElement().style = 'cursor:crosshair;';
-    let shouldShow = false;
+    canvas.getElement().style.cursor = 'crosshair';
+    this.hovered = -1;
 
     const currentDef = defs.tanks.find((t) => t.mId === tank.kindId);
-    if (currentDef) {
-      const availableCount = currentDef.to.filter((e) => tank.level >= e.level).length;
-      if (availableCount > 0) shouldShow = true;
+    const available = currentDef ? currentDef.to.filter((e) => tank.level >= e.level).map((e) => e.mId) : [];
+    const key = available.join(',');
+
+    if (key !== this.shownKey && (this.progress === 0 || this.shown.length === 0)) {
+      this.shown = available;
+      this.shownKey = key;
+      this.hoverAnim = available.map(() => 0);
     }
 
-    this.targetOffset = shouldShow ? 0 : -(this.size + this.padding * 2);
-    if (Math.abs(this.offset - this.targetOffset) > 0.1) {
-      const diff = this.targetOffset - this.offset;
-      const step = this.animSpeed * dt;
+    const active = key === this.shownKey && this.shown.length > 0;
+    const target = active ? 1 : 0;
+    this.progress += (target - this.progress) * Math.min(1, this.animSmoothing * dt);
+    if (Math.abs(target - this.progress) < 0.002) this.progress = target;
 
-      if (Math.abs(diff) < step) this.offset = this.targetOffset;
-      else this.offset += Math.sign(diff) * step;
-    }
+    this.spin = (this.spin + this.spinSpeed * dt) % (Math.PI * 2);
 
-    if (this.offset <= -(this.size + this.padding * 2)) return;
+    if (this.progress === 0 || this.shown.length === 0) return;
 
-    if (!currentDef) return;
-    const available = currentDef.to.filter((e) => tank.level >= e.level);
-    if (available.length === 0 && shouldShow) return;
+    const {size, gap} = this;
+    const cols = Math.ceil(Math.sqrt(this.shown.length));
+    const rows = Math.ceil(this.shown.length / cols);
+    const gridW = cols * size + (cols - 1) * gap;
+    const gridH = rows * size + (rows - 1) * gap;
+
+    const {height} = canvas.getDimensions();
+    const startX = this.margin - (1 - this.progress) * (this.margin + gridW + 24);
+    const startY = height / 2 - (gridH + this.headerH) / 2 + this.headerH;
+    const interactive = active && this.progress > 0.9;
 
     const ctx = canvas.getCtx();
-    const startX = this.padding + this.offset;
-    const startY = this.padding;
-
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    available.forEach((evo, index) => {
-      const evoDef = defs.tanks.find((t) => t.mId === evo.mId);
+    canvas.drawText(
+      ctx,
+      'Evolve',
+      startX + 2,
+      startY - this.headerH / 2,
+      16,
+      4,
+      {fontFamily: 'Fredoka, Arial', fontWeight: 'bold', textAlign: 'left'},
+      '#FFD780',
+      '#000'
+    );
+
+    const mx = this.inputs.mousePos.x;
+    const my = this.inputs.mousePos.y;
+    const hoverSmoothing = Math.min(1, 14 * dt);
+
+    this.shown.forEach((mId, index) => {
+      const evoDef = defs.tanks.find((t) => t.mId === mId);
       if (!evoDef) return;
 
-      const x = startX;
-      const y = startY + index * (this.size + this.gap);
+      const x = startX + (index % cols) * (size + gap);
+      const y = startY + Math.floor(index / cols) * (size + gap);
 
-      const mx = this.inputs.mousePos.x;
-      const my = this.inputs.mousePos.y;
-      const hover = mx >= x && mx <= x + this.size && my >= y && my <= y + this.size;
-
+      const hover = interactive && mx >= x && mx <= x + size && my >= y && my <= y + size;
       if (hover) {
-        canvas.getElement().style = 'cursor:pointer;';
+        this.hovered = index;
+        canvas.getElement().style.cursor = 'pointer';
         if (this.inputs.leftClick) {
-          this.controller.evolve(evo.mId);
+          this.controller.evolve(mId);
           this.inputs.leftClick = false;
         }
       }
 
-      ctx.fillStyle = hover ? '#bdc3c7' : '#95a5a6';
-      canvas.roundRect(ctx, x, y, this.size, this.size, 5);
+      const h = (this.hoverAnim[index] ?? 0) + ((hover ? 1 : 0) - (this.hoverAnim[index] ?? 0)) * hoverSmoothing;
+      this.hoverAnim[index] = h;
+
+      const baseColor = CARD_COLORS[index % CARD_COLORS.length]!;
+      const color = canvas.blendTo(baseColor, '#ffffff', h * 0.3);
+      const scale = 1 + h * 0.06;
+      const cx = x + size / 2;
+      const cy = y + size / 2;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      const half = size / 2;
+      canvas.roundRect(ctx, -half, -half, size, size, this.radius);
+      ctx.fillStyle = color;
       ctx.fill();
 
-      ctx.strokeStyle = hover ? '#fff' : '#333';
-      ctx.lineWidth = 2;
+      ctx.save();
+      canvas.roundRect(ctx, -half, -half, size, size, this.radius);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.fillRect(-half, -half, size, size * 0.45);
+      ctx.restore();
+
+      ctx.strokeStyle = canvas.darkenColor(baseColor, 0.6);
+      ctx.lineWidth = 3;
+      canvas.roundRect(ctx, -half, -half, size, size, this.radius);
       ctx.stroke();
 
-      const iconSize = this.size * 0.55;
-      this.drawTankIcon(canvas, ctx, evoDef, x + this.size / 2, y + this.size / 2, iconSize / 2, tank.color);
+      const tankRadius = Math.min(size * 0.24, (half - 8) / this.getReach(evoDef));
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      Tank.draw(ctx, evoDef, 0, 0, tankRadius, this.spin, tank.color, undefined, (c) => canvas.darkenColor(c));
+
+      ctx.restore();
     });
 
     ctx.restore();
   }
 
-  private drawTankIcon(
-    canvas: Canvas,
-    ctx: CanvasRenderingContext2D,
-    def: Protocol.TankDef,
-    x: number,
-    y: number,
-    radius: number,
-    color: string
-  ) {
-    ctx.lineWidth = 2;
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
+  private getReach(def: Protocol.TankDef): number {
+    const cached = this.reachCache.get(def.mId);
+    if (cached !== undefined) return cached;
 
-    const angle = -Math.PI / 4;
-    const offset = this.getVisualOffset(def, radius, angle);
-
-    Tank.draw(ctx, def, x - offset.x, y - offset.y, radius, angle, color, undefined, (c) => canvas.darkenColor(c));
-  }
-
-  private getVisualOffset(def: Protocol.TankDef, radius: number, angle: number): {x: number; y: number} {
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-
-    const addPoint = (x: number, y: number) => {
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    };
-
-    if (def.bbox.sides === 4) {
-      const half = radius * 0.8;
-      const pts = [
-        {x: -half, y: -half},
-        {x: half, y: -half},
-        {x: half, y: half},
-        {x: -half, y: half},
-      ];
-      for (const p of pts) {
-        const rx = p.x * Math.cos(angle) - p.y * Math.sin(angle);
-        const ry = p.x * Math.sin(angle) + p.y * Math.cos(angle);
-        addPoint(rx, ry);
-      }
-    } else {
-      addPoint(-radius, -radius);
-      addPoint(radius, radius);
-    }
-
+    let reach = 1;
     for (const c of def.cannons) {
-      const polyRadius = c.bbox.radius * (radius / def.bbox.radius);
-      const ang = angle + c.angleOffset;
-      const cos = Math.cos(ang);
-      const sin = Math.sin(ang);
-
-      const dx = c.dist.x * radius;
-      const dy = c.dist.y * radius;
-
-      if (c.bbox.vertices.length > 0) {
-        for (const v of c.bbox.vertices) {
-          const vx = v.x * polyRadius + dx;
-          const vy = v.y * polyRadius + dy;
-          const wx = vx * cos - vy * sin;
-          const wy = vx * sin + vy * cos;
-          addPoint(wx, wy);
-        }
+      const polyScale = c.bbox.radius / def.bbox.radius;
+      for (const v of c.bbox.vertices) {
+        reach = Math.max(reach, Math.hypot(c.dist.x + v.x * polyScale, c.dist.y + v.y * polyScale));
       }
     }
 
-    if (minX === Infinity) return {x: 0, y: 0};
-
-    return {
-      x: (minX + maxX) / 2,
-      y: (minY + maxY) / 2,
-    };
+    this.reachCache.set(def.mId, reach);
+    return reach;
   }
 }

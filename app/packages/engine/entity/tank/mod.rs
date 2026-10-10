@@ -76,6 +76,14 @@ impl Tank {
     }
   }
 
+  pub(crate) fn set_level(&mut self, level: u8) {
+    let level = level.clamp(1, MAX_LEVEL);
+    let spent: u32 = self.stats().iter().map(|&(_, value, _)| value as u32).sum();
+    self.xp = XP_PER_LEVEL[level as usize - 1];
+    self.level = level;
+    self.stat_points = (level as u32 - 1).saturating_sub(spent) as u8;
+  }
+
   #[inline]
   pub fn cannons(&self) -> &[cannon::Cannon] {
     &self.cannons
@@ -86,7 +94,7 @@ impl Tank {
       return false;
     }
     let upgraded = self.modules.iter_mut().any(|m| {
-      if m.stat_id() == Some(stat_index) {
+      if m.stat_id() == Some(stat_index) && m.stat_get() < m.stat_max() {
         m.stat_upgrade();
         true
       } else {
@@ -98,10 +106,28 @@ impl Tank {
     }
     upgraded
   }
+
+  pub fn stats(&self) -> Vec<(u8, u8, u8)> {
+    self.modules.iter().filter_map(|m| Some((m.stat_id()?, m.stat_get()?, m.stat_max()?))).collect()
+  }
+
+  pub(crate) fn inherit_stats(&mut self, stats: &[(u8, u8, u8)]) {
+    for m in &mut self.modules {
+      let Some(id) = m.stat_id() else { continue };
+      let Some(&(_, value, _)) = stats.iter().find(|(sid, _, _)| *sid == id) else { continue };
+      for _ in 0..value {
+        m.stat_upgrade();
+      }
+    }
+  }
 }
 impl Tank {
   pub fn add_module(&mut self, m: fn() -> Box<dyn TankModule>) {
     self.modules.push(m());
+  }
+
+  pub fn prepend_module(&mut self, m: fn() -> Box<dyn TankModule>) {
+    self.modules.insert(0, m());
   }
 }
 
@@ -140,21 +166,21 @@ pub struct TankData {
 // =
 mod traits {
   use crate::entity::*;
-  use crate::types::Rect;
+  use crate::world::{Step, sim::Cached};
 
   impl Updatable for Tank {
-    type Ctx = Rect;
-    fn update(&mut self, dt: f32, bounds: &Self::Ctx) {
-      self.cooldown1 = (self.cooldown1 - dt).max(0.0);
-      self.t_shoot = (self.t_shoot - dt).max(0.0);
-      self.t_invulnerable = (self.t_invulnerable - dt).max(0.0);
+    type Ctx = Cached;
+    fn update(&mut self, σ: &Step, world: &Self::Ctx) {
+      self.cooldown1 = (self.cooldown1 - σ.dt).max(0.0);
+      self.t_shoot = (self.t_shoot - σ.dt).max(0.0);
+      self.t_invulnerable = (self.t_invulnerable - σ.dt).max(0.0);
 
-      self.modules.retain_mut(|m| m.on_update(&mut self.data, dt).keep());
+      self.modules.retain_mut(|m| m.on_update(&mut self.data, σ, world).keep());
 
-      self.pos = bounds.clamp_circle(self.pos, self.bbox.radius + 1.0);
+      self.pos = σ.bounds.clamp_circle(self.pos, self.bbox.radius + 1.0);
 
       for c in &mut self.cannons {
-        c.update(dt);
+        c.update(σ.dt);
       }
     }
   }
@@ -193,6 +219,7 @@ pub mod module {
   use super::TankData;
   use crate::entity::bullet::BulletData;
   use crate::entity::{EntityModule, ModuleAction};
+  use crate::world::{Step, sim::Cached};
 
   pub type ModuleSet = &'static [fn() -> Box<dyn TankModule>];
 
@@ -203,10 +230,13 @@ pub mod module {
     fn stat_get(&self) -> Option<u8> {
       None
     }
+    fn stat_max(&self) -> Option<u8> {
+      None
+    }
     fn stat_upgrade(&mut self) {}
     fn pre_shoot(&self, _tank: &mut TankData, _bullet: &mut BulletData) {}
 
-    fn on_update(&mut self, _tank: &mut TankData, _dt: f32) -> ModuleAction {
+    fn on_update(&mut self, _tank: &mut TankData, _σ: &Step, _world: &Cached) -> ModuleAction {
       ModuleAction::Keep
     }
     fn on_hit(&mut self, _tank: &mut TankData, _damage: f32) {}
@@ -214,8 +244,8 @@ pub mod module {
   }
 
   impl<T: EntityModule> TankModule for T {
-    fn on_update(&mut self, base: &mut TankData, dt: f32) -> ModuleAction {
-      self.on_update(&mut base.base, dt)
+    fn on_update(&mut self, base: &mut TankData, σ: &Step, _world: &Cached) -> ModuleAction {
+      self.on_update(&mut base.base, σ)
     }
     fn on_hit(&mut self, base: &mut TankData, damage: f32) {
       self.on_hit(&mut base.base, damage);

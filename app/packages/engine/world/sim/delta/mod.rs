@@ -1,4 +1,4 @@
-use super::Entities;
+use super::{Entities, Step};
 use crate::{
   entity::{Bullet, Shape, Tank},
   types::{Rect, Vec2},
@@ -12,6 +12,7 @@ use grid::SpatialGrid;
 
 mod cache;
 use cache::Cache;
+pub use cache::Cached;
 
 mod update;
 pub use update::{BulletUpdate, ShapeUpdate, TankUpdate};
@@ -30,7 +31,7 @@ impl Delta {
     Self { grid: SpatialGrid::new(cell_size), deaths: Deaths::default(), cache: Cache::default() }
   }
 
-  pub fn update_and_refill(&mut self, ids: &crate::Ids, entities: &mut Entities, bounds: &Rect, dt: f32) {
+  pub fn update_and_refill(&mut self, σ: &Step, ids: &crate::Ids, entities: &mut Entities) {
     use crate::entity::Updatable;
 
     self.grid.clear();
@@ -39,7 +40,8 @@ impl Delta {
       let tanks = &mut entities.tanks;
       let bullets = &mut entities.bullets;
       for tank in tanks.values_mut() {
-        tank.update(dt, bounds);
+        let cached = self.cache.entry(tank.id).or_default();
+        tank.update(σ, cached);
         self.grid.add_tank(tank.id, tank.pos, tank.bbox.radius);
         for bullet in tank.shoot(ids) {
           bullets.insert(bullet.id, bullet);
@@ -54,12 +56,12 @@ impl Delta {
       }
 
       let i = owner.map(|t| t.i_mouse).unwrap_or_default();
-      bullet.update(dt, &(i, *bounds));
+      bullet.update(σ, &i);
       self.grid.add_bullet(bullet.id, bullet.pos, bullet.bbox.radius);
     }
 
     for shape in entities.shapes.values_mut() {
-      shape.update(dt, bounds);
+      shape.update(σ, &());
       self.grid.add_shape(shape.id, shape.pos, shape.bbox.radius);
     }
   }
@@ -155,10 +157,12 @@ impl Delta {
         level: t.level,
         xp: t.xp,
         stat_points: t.stat_points,
+        stats: t.stats(),
         model: t.mid,
         color: t.color,
         radius: t.bbox.radius,
         sides,
+        //
       };
 
       let mut set: u8 = 0;
@@ -193,7 +197,11 @@ impl Delta {
             set_bit(&mut set, TankUpdate::Health as u8);
           }
 
-          if cur.level != prev.level || cur.xp != prev.xp || cur.stat_points != prev.stat_points {
+          if cur.level != prev.level
+            || cur.xp != prev.xp
+            || cur.stat_points != prev.stat_points
+            || cur.stats != prev.stats
+          {
             set_bit(&mut set, TankUpdate::Progress as u8);
           }
 
@@ -241,7 +249,15 @@ impl Delta {
 
       let (x, y) = b.pos.split();
       let sides = b.bbox.sides.unwrap_or_default();
-      let cur = cache::CachedBullet { x, y, color: b.color, radius: b.bbox.radius, sides, owner_id: b.owner_id };
+      let cur = cache::CachedBullet {
+        x,
+        y,
+        color: b.color,
+        radius: b.bbox.radius,
+        sides,
+        owner_id: b.owner_id,
+        damage: b.damage.actual(),
+      };
 
       let mut set: u8 = 0;
       match cache.bullets.get(&id) {
@@ -303,6 +319,8 @@ impl Delta {
         color: s.color,
         radius: s.bbox.radius,
         sides,
+        //
+        xp: s.xp,
       };
 
       let mut set: u8 = 0;

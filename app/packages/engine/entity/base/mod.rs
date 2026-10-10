@@ -1,4 +1,7 @@
-use crate::types::{Incr, RPoly, Vec2};
+use crate::{
+  types::{Incr, RPoly, Vec2},
+  world::Step,
+};
 
 #[non_exhaustive]
 pub struct Entity {
@@ -48,20 +51,17 @@ impl Entity {
   }
 
   #[inline]
-  pub fn vel_apply(&mut self, dt: f32) {
-    self.pos += self.vel * (dt * physics::REF_TPS);
+  pub fn vel_apply(&mut self, σ: &Step) {
+    self.pos += σ.per_s(self.vel);
   }
 }
 
 mod physics {
-
-  use crate::types::Vec2;
-
-  pub const REF_TPS: f32 = 25.0;
+  use crate::{types::Vec2, world::Step};
 
   pub trait Updatable {
     type Ctx;
-    fn update(&mut self, dt: f32, ctx: &Self::Ctx);
+    fn update(&mut self, σ: &Step, ctx: &Self::Ctx);
   }
 
   pub trait Physics {
@@ -84,10 +84,8 @@ mod physics {
       other.push(dir * kb_other);
     }
 
-    fn damage(&mut self, other: &mut impl Physics, pair_factor: f32, dt: f32) {
+    fn damage(&mut self, other: &mut impl Physics, pair_factor: f32) {
       if pair_factor > 0.0 {
-        // HP-based, dt*REF_TPS for tickrate independence
-        let dmg_scale = dt * REF_TPS;
         let d_to_self = other.entity().damage.actual() * pair_factor;
         let d_to_other = self.entity().damage.actual() * pair_factor;
         let self_hp = self.entity().health;
@@ -97,8 +95,8 @@ mod physics {
           let ratio = (1.0 - self_hp / d_to_self).max(1.0 - other_hp / d_to_other);
           let f = (1.0 - ratio).clamp(0.0, 1.0);
 
-          self.hit(d_to_self * dmg_scale * f);
-          other.hit(d_to_other * dmg_scale * f);
+          self.hit(d_to_self * f);
+          other.hit(d_to_other * f);
         }
       }
     }
@@ -107,7 +105,7 @@ mod physics {
   pub trait CollideWith<T: Physics>: Physics {
     const PAIR_DMG_FACTOR: f32 = 1.0;
 
-    fn collide(&mut self, other: &mut T, dt: f32) -> Option<(bool, bool)> {
+    fn collide(&mut self, other: &mut T) -> Option<(bool, bool)> {
       if self.entity().id == other.entity().id {
         return None;
       }
@@ -119,7 +117,7 @@ mod physics {
       }
 
       self.knockback(other);
-      self.damage(other, Self::PAIR_DMG_FACTOR, dt);
+      self.damage(other, Self::PAIR_DMG_FACTOR);
 
       Some((self.entity().is_dead(), other.entity().is_dead()))
     }

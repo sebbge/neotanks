@@ -47,7 +47,3 @@ impl MessageType {
     }
   }
 }
-
-pub fn err_msg(msg: &str) -> ServerMessage<'_> {
-  ServerMessage::Error { message: msg.to_string() }
-}

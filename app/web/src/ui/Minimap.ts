@@ -4,8 +4,9 @@ import type {Tank} from '@/world/entity';
 
 export class Minimap {
   private readonly size = 175;
-  private readonly margin = 12;
+  private readonly margin = 14;
   private readonly padding = 2;
+  private readonly radius = 10;
 
   public render(canvas: Canvas, tank: Tank, bounds: Rect): void {
     const ctx = canvas.getCtx();
@@ -15,12 +16,16 @@ export class Minimap {
     const outerY = dim.height - this.size - this.margin;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(205, 205, 205, 0.8)';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.rect(outerX, outerY, this.size, this.size);
+
+    // bg
+    ctx.fillStyle = 'rgba(242, 240, 235, 0.82)';
+    canvas.roundRect(ctx, outerX, outerY, this.size, this.size, this.radius);
     ctx.fill();
+
+    // border
+    ctx.strokeStyle = '#555';
+    ctx.lineWidth = 2.5;
+    canvas.roundRect(ctx, outerX, outerY, this.size, this.size, this.radius);
     ctx.stroke();
 
     const mapX = outerX + this.padding;
@@ -48,6 +53,7 @@ export class Minimap {
 
     ctx.fillStyle = tank.color;
     ctx.fill();
+    console.log(canvas.darkenColor('85e37d'));
     ctx.strokeStyle = canvas.darkenColor(tank.color);
     ctx.lineWidth = 1.5;
     ctx.stroke();

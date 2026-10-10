@@ -1,76 +1,72 @@
-mod handler;
-
-use controller::{Game, GameHandle, Rate, Rect, WorldSettings};
-
-use axum::{Router, routing::get};
-use std::{collections::HashMap, sync::Arc};
-use tokio::{net::TcpListener, sync::RwLock};
+use axum::extract::{Path, State, ws::WebSocketUpgrade};
+use axum::{response::Response, routing};
+use dashmap::DashMap;
+use std::sync::{Arc, atomic::AtomicU32};
+use tokio::net::TcpListener;
 use tower_http::cors::CorsLayer;
 
-pub struct Games {
-  rooms: RwLock<HashMap<String, GameHandle>>,
-  lobbies: RwLock<HashMap<String, GameHandle>>,
-}
-impl Games {
-  // public lobbies
-  pub async fn create_lobby(&self, lobby_id: &str) -> GameHandle {
-    let world_settings = WorldSettings { max_players: 50, bounds: Rect::square(22300.0), max_shapes: 1000 };
-    let game = Game::new(world_settings, Rate::normal());
-    self.lobbies.write().await.insert(lobby_id.to_string(), game.clone());
-    game
-  }
+use controller::{Game, GameHandle, Rate, world::World};
 
-  pub async fn get_lobby(&self, lobby_id: &str) -> Option<GameHandle> {
-    self.lobbies.read().await.get(lobby_id).cloned()
-  }
+mod client;
+use client::Client;
 
-  #[allow(dead_code)]
-  pub async fn list(&self) -> Vec<(String, u32)> {
-    let lobbies = self.lobbies.read().await;
-    let mut result = Vec::new();
-
-    for (id, lobby) in lobbies.iter() {
-      result.push((id.clone(), lobby.player_count().await));
-    }
-
-    result
-  }
-
-  // private rooms
-  pub async fn get_room(&self, room_id: &str) -> Option<GameHandle> {
-    self.rooms.read().await.get(room_id).cloned()
-  }
-
-  #[allow(dead_code)]
-  pub async fn create_room(&self, room_id: &str) -> GameHandle {
-    let world_settings = WorldSettings { max_players: 50, bounds: Rect::square(4166.0), max_shapes: 1000 };
-    let game = Game::new(world_settings, Rate::normal());
-    self.rooms.write().await.insert(room_id.to_string(), game.clone());
-    game
-  }
+pub struct InnerServer {
+  ids: AtomicU32,
+  pub(super) clients: DashMap<u32, Client>,
+  pub(super) games: DashMap<String, GameHandle>,
 }
 
 #[derive(Clone)]
-pub struct Server(Arc<Games>);
+pub struct Server(Arc<InnerServer>);
 impl Server {
-  pub fn new() -> Self {
-    Self(Arc::new(Games { rooms: RwLock::new(HashMap::new()), lobbies: RwLock::new(HashMap::new()) }))
+  pub(super) fn new() -> Self {
+    Self(Arc::new(InnerServer { clients: DashMap::new(), games: DashMap::new(), ids: AtomicU32::new(1) }))
   }
 
-  pub async fn run(self, port: u16) {
-    let service = Router::new()
-      .route("/", get(handler::auto))
-      .route("/lobby/{id}", get(handler::lobby))
-      .route("/room/{id}", get(handler::room))
+  pub(super) async fn run(self, port: u16) {
+    let service = axum::Router::new()
+      .route("/", routing::get(Self::on_conn))
+      .route("/{gid}", routing::get(Self::on_conn))
       .layer(CorsLayer::permissive())
       .with_state(self);
     let listener = TcpListener::bind(format!("0.0.0.0:{}", port)).await.unwrap();
-
     axum::serve(listener, service).await.unwrap();
   }
+
+  async fn on_conn(ws: WebSocketUpgrade, gid: Option<Path<String>>, State(server): State<Server>) -> Response {
+    println!("test");
+    let gid = gid.map(|Path(g)| g);
+    ws.on_upgrade(move |socket| Client::dispatch(socket, gid, server))
+  }
+
+  fn connect(&self, client: &Client) {
+    println!("@{} Connected", client.id);
+    self.clients.insert(client.id, client.clone());
+  }
+
+  async fn disconnect(&self, cid: u32) {
+    if let Some((_, client)) = self.clients.remove(&cid) {
+      println!("@{} Disconnected", client.id);
+      if let Some(game) = client.game {
+        game.disconnect(client.id).await;
+      }
+    }
+  }
 }
+
+impl Server {
+  pub fn client_id(&self) -> u32 {
+    self.ids.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+  }
+
+  pub fn create_game(&self, gid: &str, world: impl World, rate: Rate) {
+    let game = Game::new(gid, world, rate);
+    self.games.insert(game.id.clone(), game);
+  }
+}
+
 impl std::ops::Deref for Server {
-  type Target = Games;
+  type Target = InnerServer;
   fn deref(&self) -> &Self::Target {
     &self.0
   }

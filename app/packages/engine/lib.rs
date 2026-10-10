@@ -1,3 +1,5 @@
+#![allow(mixed_script_confusables)]
+
 pub mod entity;
 pub mod types;
 pub mod world;

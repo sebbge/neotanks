@@ -14,22 +14,24 @@ impl TankModule for HealthRegen {
     Some(self.stat.value())
   }
 
+  fn stat_max(&self) -> Option<u8> {
+    Some(self.stat.max)
+  }
+
   fn stat_upgrade(&mut self) {
     self.stat.upgrade();
   }
 
-  fn on_update(&mut self, tank: &mut TankData, dt: f32) -> ModuleAction {
-    self.t_regen = (self.t_regen - dt).max(0.0);
+  fn on_update(&mut self, tank: &mut TankData, σ: &Step, _: &Cached) -> ModuleAction {
+    self.t_regen = (self.t_regen - σ.dt).max(0.0);
 
     let max_hp = tank.base.max_health.actual();
 
     if !tank.is_dead() && tank.base.health < max_hp {
-      const TPS: f32 = 25.0; //?tps
-
       let base = max_hp * (4.0 * (self.stat.value() as f32) + 1.0) / 10000.0;
       let boost = if self.t_regen == 0.0 { max_hp / 250.0 } else { 0.0 };
 
-      tank.base.health = (tank.base.health + (base + boost) * dt * TPS).min(max_hp);
+      tank.base.health = (tank.base.health + σ.per_s(base + boost)).min(max_hp);
     }
 
     ModuleAction::Keep
@@ -57,11 +59,15 @@ impl TankModule for MaxHealth {
     Some(self.0.value())
   }
 
+  fn stat_max(&self) -> Option<u8> {
+    Some(self.0.max)
+  }
+
   fn stat_upgrade(&mut self) {
     self.0.upgrade();
   }
 
-  fn on_update(&mut self, tank: &mut TankData, _dt: f32) -> ModuleAction {
+  fn on_update(&mut self, tank: &mut TankData, _σ: &Step, _: &Cached) -> ModuleAction {
     let prev = tank.base.max_health.actual();
     let level_bonus = 2.0 * (tank.level as f32 - 1.0);
     tank.base.max_health.set(tank.base.max_health.base() + level_bonus + self.0.value() as f32 * self.0.scale);
@@ -92,11 +98,15 @@ impl TankModule for BodyDamage {
     Some(self.0.value())
   }
 
+  fn stat_max(&self) -> Option<u8> {
+    Some(self.0.max)
+  }
+
   fn stat_upgrade(&mut self) {
     self.0.upgrade();
   }
 
-  fn on_update(&mut self, tank: &mut TankData, _dt: f32) -> ModuleAction {
+  fn on_update(&mut self, tank: &mut TankData, _σ: &Step, _: &Cached) -> ModuleAction {
     self.0.apply_to(&mut tank.base.damage);
     ModuleAction::Keep
   }
@@ -115,6 +125,10 @@ impl TankModule for BulletSpeed {
 
   fn stat_get(&self) -> Option<u8> {
     Some(self.0.value())
+  }
+
+  fn stat_max(&self) -> Option<u8> {
+    Some(self.0.max)
   }
 
   fn stat_upgrade(&mut self) {
@@ -146,6 +160,10 @@ impl TankModule for BulletPenetration {
     Some(self.0.value())
   }
 
+  fn stat_max(&self) -> Option<u8> {
+    Some(self.0.max)
+  }
+
   fn stat_upgrade(&mut self) {
     self.0.upgrade();
   }
@@ -169,6 +187,10 @@ impl TankModule for BulletDamage {
 
   fn stat_get(&self) -> Option<u8> {
     Some(self.0.value())
+  }
+
+  fn stat_max(&self) -> Option<u8> {
+    Some(self.0.max)
   }
 
   fn stat_upgrade(&mut self) {
@@ -197,11 +219,15 @@ impl TankModule for Reload {
     Some(self.0.value())
   }
 
+  fn stat_max(&self) -> Option<u8> {
+    Some(self.0.max)
+  }
+
   fn stat_upgrade(&mut self) {
     self.0.upgrade();
   }
 
-  fn on_update(&mut self, tank: &mut TankData, _dt: f32) -> ModuleAction {
+  fn on_update(&mut self, tank: &mut TankData, _σ: &Step, _: &Cached) -> ModuleAction {
     tank.cadence.set(tank.cadence.base() * self.0.scale.powi(self.0.value() as i32));
     ModuleAction::Keep
   }
@@ -222,11 +248,15 @@ impl TankModule for MovementSpeed {
     Some(self.0.value())
   }
 
+  fn stat_max(&self) -> Option<u8> {
+    Some(self.0.max)
+  }
+
   fn stat_upgrade(&mut self) {
     self.0.upgrade();
   }
 
-  fn on_update(&mut self, tank: &mut TankData, _dt: f32) -> ModuleAction {
+  fn on_update(&mut self, tank: &mut TankData, _σ: &Step, _: &Cached) -> ModuleAction {
     let stat_mult = self.0.scale.powi(self.0.value() as i32);
     let level_div = 1.015_f32.powi(tank.level as i32 - 1);
     tank.acceleration.set(tank.acceleration.base() * stat_mult / level_div);

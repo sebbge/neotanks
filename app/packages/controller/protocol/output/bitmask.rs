@@ -1,5 +1,5 @@
 pub mod tank {
-  use engine::world::TankUpdate;
+  use engine::world::sim::TankUpdate;
 
   pub const TANK_F_POS: u8 = 1 << 0;
   pub const TANK_F_ANGLE: u8 = 1 << 1;
@@ -40,7 +40,7 @@ pub mod tank {
 }
 
 pub mod bullet {
-  use engine::world::BulletUpdate;
+  use engine::world::sim::BulletUpdate;
 
   pub const BULLET_F_POS: u8 = 1 << 0;
   pub const BULLET_F_STATIC: u8 = 1 << 1;
@@ -61,7 +61,7 @@ pub mod bullet {
 }
 
 pub mod shape {
-  use engine::world::ShapeUpdate;
+  use engine::world::sim::ShapeUpdate;
 
   pub const SHAPE_F_POS: u8 = 1 << 0;
   pub const SHAPE_F_ANGLE: u8 = 1 << 1;

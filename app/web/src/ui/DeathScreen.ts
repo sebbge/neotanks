@@ -8,65 +8,165 @@ export class DeathScreen {
     const centerX = canvasD.width / 2;
     const centerY = canvasD.height / 2;
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    // dim overlay
+    ctx.fillStyle = 'rgba(20, 20, 30, 0.5)';
     ctx.fillRect(0, 0, canvasD.width, canvasD.height);
 
-    const panelWidth = 500;
+    const panelWidth = 420;
     const panelHeight = 280;
     const panelX = centerX - panelWidth / 2;
     const panelY = centerY - panelHeight / 2;
+    const radius = 14;
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-    ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
+    // panel bg
+    ctx.fillStyle = '#F2F0EB';
+    canvas.roundRect(ctx, panelX, panelY, panelWidth, panelHeight, radius);
+    ctx.fill();
 
-    ctx.fillStyle = '#c0c0c0';
-    ctx.font = '32px Ubuntu, Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('You were destroyed', centerX, panelY + 50);
+    // panel shadow
+    ctx.shadowColor = 'rgba(0,0,0,0.2)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 6;
+    canvas.roundRect(ctx, panelX, panelY, panelWidth, panelHeight, radius);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
 
+    // panel border
     ctx.strokeStyle = '#555';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(panelX + 50, panelY + 80);
-    ctx.lineTo(panelX + panelWidth - 50, panelY + 80);
+    ctx.lineWidth = 3;
+    canvas.roundRect(ctx, panelX, panelY, panelWidth, panelHeight, radius);
     ctx.stroke();
 
-    ctx.fillStyle = '#999';
-    ctx.font = '16px Ubuntu, Arial, sans-serif';
-    ctx.fillText('by', centerX, panelY + 105);
-    ctx.fillStyle = '#fff';
-    ctx.font = '22px Ubuntu, Arial, sans-serif';
-    ctx.fillText(death.killerName, centerX, panelY + 130);
+    // title
+    canvas.drawText(
+      ctx,
+      'You were destroyed',
+      centerX,
+      panelY + 48,
+      26,
+      3,
+      {fontFamily: 'Fredoka, Arial', fontWeight: 'bold'},
+      '#F77D7D',
+      '#444'
+    );
 
-    const statsStartY = panelY + 170;
-    const statHeight = 25;
+    // divider
+    ctx.strokeStyle = '#ddd';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(panelX + 40, panelY + 72);
+    ctx.lineTo(panelX + panelWidth - 40, panelY + 72);
+    ctx.stroke();
 
-    ctx.fillStyle = '#999';
-    ctx.font = '14px Ubuntu, Arial, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText('Final Score:', centerX - 10, statsStartY);
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'left';
-    ctx.fillText(death.score.toLocaleString(), centerX + 10, statsStartY);
+    // killed by
+    canvas.drawText(
+      ctx,
+      'by',
+      centerX,
+      panelY + 96,
+      13,
+      1.5,
+      {fontFamily: 'Fredoka, Arial', fontWeight: 'normal'},
+      '#aaa',
+      '#f5f5f0'
+    );
+    canvas.drawText(
+      ctx,
+      death.killerName,
+      centerX,
+      panelY + 120,
+      20,
+      2.5,
+      {fontFamily: 'Fredoka, Arial', fontWeight: 'bold'},
+      '#555',
+      '#eee'
+    );
 
-    ctx.fillStyle = '#999';
-    ctx.textAlign = 'right';
-    ctx.fillText('Level Achieved:', centerX - 10, statsStartY + statHeight);
-    ctx.fillStyle = '#FFD34E';
-    ctx.textAlign = 'left';
-    ctx.fillText(`${death.level}`, centerX + 10, statsStartY + statHeight);
+    // stats
+    const statsY = panelY + 158;
+    const statGap = 30;
 
-    ctx.fillStyle = '#999';
-    ctx.textAlign = 'right';
-    ctx.fillText('Tanks Destroyed:', centerX - 10, statsStartY + statHeight * 2);
-    ctx.fillStyle = '#00B2E1';
-    ctx.textAlign = 'left';
-    ctx.fillText(`${death.kills}`, centerX + 10, statsStartY + statHeight * 2);
+    canvas.drawText(
+      ctx,
+      'Final Score',
+      centerX - 8,
+      statsY,
+      12,
+      1.5,
+      {textAlign: 'right', fontFamily: 'Fredoka, Arial', fontWeight: 'normal'},
+      '#999',
+      '#f5f5f0'
+    );
+    canvas.drawText(
+      ctx,
+      death.score.toLocaleString(),
+      centerX + 8,
+      statsY,
+      13,
+      1.5,
+      {textAlign: 'left', fontFamily: 'Fredoka, Arial', fontWeight: 'bold'},
+      '#555',
+      '#eee'
+    );
 
-    ctx.fillStyle = '#888';
-    ctx.font = '14px Ubuntu, Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Press ENTER to respawn', centerX, panelY + panelHeight - 20);
+    canvas.drawText(
+      ctx,
+      'Level Achieved',
+      centerX - 8,
+      statsY + statGap,
+      12,
+      1.5,
+      {textAlign: 'right', fontFamily: 'Fredoka, Arial', fontWeight: 'normal'},
+      '#999',
+      '#f5f5f0'
+    );
+    canvas.drawText(
+      ctx,
+      `${death.level}`,
+      centerX + 8,
+      statsY + statGap,
+      13,
+      1.5,
+      {textAlign: 'left', fontFamily: 'Fredoka, Arial', fontWeight: 'bold'},
+      '#FFD780',
+      '#888'
+    );
+
+    canvas.drawText(
+      ctx,
+      'Tanks Destroyed',
+      centerX - 8,
+      statsY + statGap * 2,
+      12,
+      1.5,
+      {textAlign: 'right', fontFamily: 'Fredoka, Arial', fontWeight: 'normal'},
+      '#999',
+      '#f5f5f0'
+    );
+    canvas.drawText(
+      ctx,
+      `${death.kills}`,
+      centerX + 8,
+      statsY + statGap * 2,
+      13,
+      1.5,
+      {textAlign: 'left', fontFamily: 'Fredoka, Arial', fontWeight: 'bold'},
+      '#A8D4F7',
+      '#668'
+    );
+
+    canvas.drawText(
+      ctx,
+      'Press ENTER to respawn',
+      centerX,
+      panelY + panelHeight - 24,
+      12,
+      1.5,
+      {fontFamily: 'Fredoka, Arial', fontWeight: 'normal'},
+      '#bbb',
+      '#f5f5f0'
+    );
   }
 }

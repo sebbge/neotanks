@@ -17,6 +17,7 @@ pub struct ModelNode {
   pub spawn_from: fn(prev: &TankData) -> Tank,
 }
 
+#[derive(Clone, Copy)]
 pub struct EvolveTree(pub &'static [ModelNode]);
 impl EvolveTree {
   fn def(&self, node: &ModelNode) -> TankDef {

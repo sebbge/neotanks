@@ -21,6 +21,7 @@ pub struct CachedTank {
   pub level: u8,
   pub xp: u32,
   pub stat_points: u8,
+  pub stats: Vec<(u8, u8, u8)>,
 
   pub color: u32,
   pub radius: f32,
@@ -34,6 +35,8 @@ pub struct CachedBullet {
   pub radius: f32,
   pub sides: u8,
   pub owner_id: u32,
+  //
+  pub damage: f32,
 }
 
 pub struct CachedShape {
@@ -45,4 +48,6 @@ pub struct CachedShape {
   pub color: u32,
   pub radius: f32,
   pub sides: u8,
+  //
+  pub xp: u32,
 }

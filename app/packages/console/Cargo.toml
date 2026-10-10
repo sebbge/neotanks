@@ -1,0 +1,10 @@
+[package]
+name = "console"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+tokio = { workspace = true, features = ["io-std"] }

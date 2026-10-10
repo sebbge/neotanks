@@ -5,7 +5,7 @@ import {Rect} from '@/types';
 
 import type {Entities} from '@/world/entity';
 
-import {XPBar, StatPanel, Leaderboard, DeathScreen, GameStats, Minimap} from '@/ui';
+import {XPBar, Leaderboard, DeathScreen, GameStats, Minimap} from '@/ui';
 
 import {Canvas} from './canvas';
 import {Player} from '@/player';
@@ -15,16 +15,16 @@ export class Renderer {
   public canvas: Canvas;
 
   public defs = new Deferred<Protocol.Defs>(null, Err.Render.NoRenderRefs);
-  private gridSize: number = 54;
+  private gridSize: number = 112;
 
   private xpBar: XPBar;
-  private statPanel: StatPanel;
   private leaderboard: Leaderboard;
   private deathScreen: DeathScreen;
   private gameStats: GameStats;
   private minimap: Minimap;
 
-  private readonly DEBUG_MODE: boolean = true;
+  private readonly DEBUG_MODE: boolean = false; //DEBUG
+  private readonly DEBUG_DARKTHEME: boolean = false; //DEBUG
 
   public updateDefs(defs: Protocol.Defs) {
     this.defs.set(defs);
@@ -34,7 +34,6 @@ export class Renderer {
     this.canvas = new Canvas(canvas);
     this.defs.set(defs);
     this.xpBar = new XPBar(0);
-    this.statPanel = new StatPanel();
     this.leaderboard = new Leaderboard();
     this.deathScreen = new DeathScreen();
     this.gameStats = new GameStats();
@@ -48,15 +47,23 @@ export class Renderer {
   public grid(): void {
     const ctx = this.canvas.getCtx();
     const bounds = this.canvas.camera.getBounds();
+    let canvasD = this.canvas.getDimensions();
 
-    const gridAlpha = Math.min(1, this.canvas.camera.getScale() * 0.1);
-    ctx.strokeStyle = `rgba(0, 0, 0, ${gridAlpha})`;
+    // default:  '#cdcdcd';
+    // blueish: '#c4c4cd'
+    // redish:  '#cdc4c4'
+    if (this.DEBUG_DARKTHEME) ctx.fillStyle = '#36363b';
+    else ctx.fillStyle = '#c4c4cd'; //
+    //ctx.fillStyle = '#cdcdcd';
+    ctx.fillRect(0, 0, canvasD.width, canvasD.height);
+
+    const gridAlpha = Math.min(1, this.canvas.camera.getScale() * 0.2);
+    if (this.DEBUG_DARKTHEME) ctx.strokeStyle = `rgba(255, 255, 255, ${gridAlpha})`;
+    else ctx.strokeStyle = `rgba(0, 0, 0, ${gridAlpha})`;
     ctx.lineWidth = 1;
 
     const startX = Math.floor(bounds.left / this.gridSize) * this.gridSize;
     const startY = Math.floor(bounds.top / this.gridSize) * this.gridSize;
-
-    let canvasD = this.canvas.getDimensions();
 
     for (let x = startX; x <= bounds.right; x += this.gridSize) {
       const screen = this.canvas.camera.worldToScreen({x, y: 0});
@@ -93,29 +100,26 @@ export class Renderer {
     const ctx = this.canvas.getCtx();
 
     for (const shape of this.entities.shapes.values()) {
-      if (this.DEBUG_MODE) {
-        // this.debug__showHitbox(ctx, shape);
-      }
-
       const hitTimer = this.entities.shapeHitTimers.get(shape.id);
-      shape.render(this.canvas, hitTimer, bounds, dt);
+      shape.render(this.canvas, hitTimer, bounds, dt, this.DEBUG_DARKTHEME);
+      if (this.DEBUG_MODE) {
+        this.debug__showHitbox(ctx, shape);
+      }
     }
     for (const bullet of this.entities.bullets.values()) {
+      bullet.render(this.canvas, dt);
       if (this.DEBUG_MODE) {
         this.debug__showHitbox(ctx, bullet);
       }
-
-      bullet.render(this.canvas, dt);
     }
     for (const tank of this.entities.tanks.values()) {
-      if (this.DEBUG_MODE) {
-        this.debug__showHitbox(ctx, tank);
-      }
-
       const tankDef = this.defs.get().tanks.find((d) => d.mId === tank.kindId);
       const hitTimer = this.entities.tankHitTimers.get(tank.id);
       if (tankDef) tank.render(this.canvas, tankDef, hitTimer, bounds, dt);
       else console.warn('No tank def');
+      if (this.DEBUG_MODE) {
+        this.debug__showHitbox(ctx, tank);
+      }
     }
   }
 
@@ -126,7 +130,7 @@ export class Renderer {
     ctx.save();
     ctx.beginPath();
     ctx.arc(screen.x, screen.y, screenRadius, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0, 255, 0, 0.3)';
+    ctx.fillStyle = 'rgba(0, 255, 0, 0.6)';
     ctx.fill();
     ctx.restore();
   }
@@ -250,7 +254,6 @@ export class Renderer {
     const localDeath = player.getDeath();
     if (localTank) {
       this.xpBar.render(this.canvas, localTank, dt);
-      if (localTank.statPoints > 0) this.statPanel.render(this.canvas, localTank);
     } else if (localDeath) {
       let killer = this.entities.tanks.get(localDeath.killerId);
       this.deathScreen.render(this.canvas, localDeath);
@@ -262,7 +265,9 @@ export class Renderer {
       bullets: this.entities.bullets.size,
       shapes: this.entities.shapes.size,
     };
-    const fps = dt > 0 ? 1 / dt : 0;
+    let fps = 60;
+    fps += ((dt > 0 ? 1 / dt : 0) - fps) * 0.1;
+
     this.gameStats.render(this.canvas, latency, counts, avgPacketSize, tps, fps, player);
     this.leaderboard.render(this.canvas, Array.from(this.entities.tanks.values()), localTank?.id || -1);
     if (localTank && bounds) this.minimap.render(this.canvas, localTank, bounds);
