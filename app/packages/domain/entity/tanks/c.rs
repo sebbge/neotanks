@@ -1,117 +1,28 @@
 use super::*;
 // ============================ //
 
-const OCTO_BULLET: BulletModel = BulletModel {
-  bbox: RPoly::circle(1.0),
-  speed: 1.0,
-  health: 1.0,
-  damage: 0.65,
-  lifetime: 1.0,
-  absorb: 1.0,
-  weak: false,
-  modules: &[mod_!(Projectile)],
-};
-
 pub struct OctoTank;
+impl OctoTank {
+  const BULLET: BulletModel = BulletModel { damage: 0.65, ..Standard::BULLET };
+
+  const fn cannon(angle: f32, secondary: bool) -> CannonModel {
+    CannonModel { bullet: &Self::BULLET, secondary, ..Standard::aimed(angle) }
+  }
+}
 impl TankFactory for OctoTank {
   const MODEL: TankModel = TankModel {
     mid: 5,
-    bbox: RPoly::circle(50.0),
-    fov: TankFov::Nearest.scale(),
-
-    max_health: 50.0,
-    cadence: 0.6,
-    speed: 1.0,
-
-    modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
+    traits: TankTraits::PLAYABLE.tagged(role::FLANK.with(role::SPRAY)),
     cannons: &[
-      CannonModel {
-        dist: Vec2::new(46.0, 0.0),
-        angle_offset: Angle::new(-45.0),
-        bbox: IPoly::rectangle(49.0),
-        secondary: true,
-        bullet: &OCTO_BULLET,
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
-      CannonModel {
-        dist: Vec2::new(46.0, 0.0),
-        angle_offset: Angle::new(45.0),
-        bbox: IPoly::rectangle(49.0),
-        secondary: true,
-        bullet: &OCTO_BULLET,
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
-      CannonModel {
-        dist: Vec2::new(46.0, 0.0),
-        angle_offset: Angle::new(-135.0),
-        bbox: IPoly::rectangle(49.0),
-        secondary: true,
-        bullet: &OCTO_BULLET,
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
-      CannonModel {
-        dist: Vec2::new(46.0, 0.0),
-        angle_offset: Angle::new(135.0),
-        bbox: IPoly::rectangle(49.0),
-        secondary: true,
-        bullet: &OCTO_BULLET,
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
-      CannonModel {
-        dist: Vec2::new(46.0, 0.0),
-        angle_offset: Angle::new(180.0),
-        bbox: IPoly::rectangle(49.0),
-        secondary: false,
-        bullet: &OCTO_BULLET,
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
-      CannonModel {
-        dist: Vec2::new(46.0, 0.0),
-        angle_offset: Angle::new(-90.0),
-        bbox: IPoly::rectangle(49.0),
-        secondary: false,
-        bullet: &OCTO_BULLET,
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
-      CannonModel {
-        dist: Vec2::new(46.0, 0.0),
-        angle_offset: Angle::new(90.0),
-        bbox: IPoly::rectangle(49.0),
-        secondary: false,
-        bullet: &OCTO_BULLET,
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
-      CannonModel {
-        dist: Vec2::new(46.0, 0.0),
-        angle_offset: Angle::new(0.0),
-        bbox: IPoly::rectangle(49.0),
-        secondary: false,
-        bullet: &OCTO_BULLET,
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
+      Self::cannon(-45.0, true),
+      Self::cannon(45.0, true),
+      Self::cannon(-135.0, true),
+      Self::cannon(135.0, true),
+      Self::cannon(180.0, false),
+      Self::cannon(-90.0, false),
+      Self::cannon(90.0, false),
+      Self::cannon(0.0, false),
     ],
+    ..Standard::TANK
   };
-
-  fn spawn(tid: u32, pos: Vec2, name: String) -> Tank {
-    use rand::Rng;
-    let mut rng = rand::rng();
-    let color = [TankColor::Red, TankColor::Green, TankColor::Blue, TankColor::Purple][rng.random_range(0..4)] as u32;
-    Self::MODEL.create(tid, pos, name, color, 0)
-  }
 }

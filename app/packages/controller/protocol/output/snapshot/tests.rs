@@ -1,27 +1,15 @@
 use super::replicate::Replicate;
 use super::track::{Eps, Track};
-use super::view::{Record, SelfSent};
+use super::view::{Focus, Record, SelfSent};
 use super::*;
 use crate::protocol::{quant::Quant, wire::Reader};
-use domain::entity::evolve_tree::EVOLVE_TREE;
 use domain::entity::tanks::mods::BotAI;
-use domain::world::{FreeForAll, spawn_shape};
-use engine::world::{View, World, WorldCommand};
+use domain::modes::FFA;
+use engine::world::{View, WorldCommand};
 use rustc_hash::FxHashMap;
-use std::future::Future;
-use std::pin::pin;
-use std::task::{Context, Poll, Waker};
 
 const DT: f32 = 1.0 / 25.0;
 const PLAYER: u32 = 1;
-
-fn block_on<F: Future>(f: F) -> F::Output {
-  let mut f = pin!(f);
-  match f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-    Poll::Ready(v) => v,
-    Poll::Pending => panic!("world futures must not suspend"),
-  }
-}
 
 #[derive(Clone, Debug, PartialEq)]
 struct Mirror {
@@ -37,7 +25,10 @@ struct Mirror {
 struct Client {
   slots: FxHashMap<u32, Mirror>,
   self_slot: Option<u32>,
-  progress: Option<(u8, u32, u8)>,
+  focus: Option<Focus>,
+  vitals: Option<[u32; 4]>,
+  radar: Vec<[u8; 2]>,
+  progress: Option<(u8, u32, u8, u32)>,
   stats: Vec<(u8, u8, u8)>,
   fov: Option<u32>,
   flags: u8,
@@ -79,13 +70,13 @@ impl Client {
           match kind {
             Tank::KIND => {
               m.mid = r.var_u32().unwrap() as u16;
-              r.u24().unwrap();
+              r.paint().unwrap();
               r.str8().unwrap();
             }
             Shape::KIND | Bullet::KIND => {
               r.u8().unwrap();
               r.var_u32().unwrap();
-              r.u24().unwrap();
+              r.paint().unwrap();
             }
             _ => panic!("unknown kind {kind}"),
           }
@@ -123,6 +114,7 @@ impl Client {
         }
         if mask & Record::F_MODEL != 0 {
           m.mid = r.var_u32().unwrap() as u16;
+          r.paint().unwrap();
         }
       }
     }
@@ -132,8 +124,11 @@ impl Client {
       if mask & SelfSent::S_SLOT != 0 {
         self.self_slot = r.var_u32().unwrap().checked_sub(1);
       }
+      if mask & SelfSent::S_FOCUS != 0 {
+        self.focus = Focus::decode(r.var_u32().unwrap());
+      }
       if mask & SelfSent::S_PROGRESS != 0 {
-        self.progress = Some((r.u8().unwrap(), r.var_u32().unwrap(), r.u8().unwrap()));
+        self.progress = Some((r.u8().unwrap(), r.var_u32().unwrap(), r.u8().unwrap(), r.var_u32().unwrap()));
       }
       if mask & SelfSent::S_STATS != 0 {
         let n = r.u8().unwrap();
@@ -141,6 +136,13 @@ impl Client {
       }
       if mask & SelfSent::S_VIEW != 0 {
         self.fov = Some(r.var_u32().unwrap());
+      }
+      if mask & SelfSent::S_VITALS != 0 {
+        self.vitals = Some([r.var_u32().unwrap(), r.var_u32().unwrap(), r.var_u32().unwrap(), r.var_u32().unwrap()]);
+      }
+      if mask & SelfSent::S_RADAR != 0 {
+        let n = r.var_u32().unwrap();
+        self.radar = (0..n).map(|_| [r.u8().unwrap(), r.u8().unwrap()]).collect();
       }
     }
 
@@ -152,7 +154,7 @@ fn kind_of(key: GridEntity) -> u8 {
   match key {
     GridEntity::Tank(_) => Tank::KIND,
     GridEntity::Shape(_) => Shape::KIND,
-    GridEntity::Bullet(_) => Bullet::KIND,
+    GridEntity::Bullet(_) | GridEntity::Base(_) => Bullet::KIND,
   }
 }
 
@@ -160,27 +162,28 @@ fn eps_of(key: GridEntity) -> &'static Eps {
   match key {
     GridEntity::Tank(_) => &Tank::EPS,
     GridEntity::Shape(_) => &Shape::EPS,
-    GridEntity::Bullet(_) => &Bullet::EPS,
+    GridEntity::Bullet(_) | GridEntity::Base(_) => &Bullet::EPS,
   }
 }
 
 struct Harness {
-  world: FreeForAll,
+  world: World,
   tick: u32,
   view: ClientView,
   enc: Encoder,
   client: Client,
   deaths: Vec<(u32, engine::world::Death)>,
+  target: Option<GridEntity>,
   spectate: Vec2,
 }
 impl Harness {
   fn new(bots: u32) -> Self {
-    let mut world = FreeForAll::new(EVOLVE_TREE, spawn_shape);
-    block_on(world.get_mut().fill_shapes());
+    let mut world = World::new(&FFA);
+    world.fill_shapes();
     for i in 0..bots {
-      let mut bot = EVOLVE_TREE.spawn(100 + i, 0, Vec2::ZERO, format!("bot{i}")).unwrap();
-      bot.prepend_module(|| Box::new(BotAI::default()));
-      block_on(world.get_mut().handle(WorldCommand::Add { tank: Box::new(bot) }));
+      let mut bot = world.spawn(100 + i, format!("bot{i}")).unwrap();
+      bot.prepend_module(Box::new(BotAI::default()));
+      world.handle(WorldCommand::Add { tank: Box::new(bot) });
     }
     let mut h = Self {
       world,
@@ -189,6 +192,7 @@ impl Harness {
       enc: Encoder::default(),
       client: Client::default(),
       deaths: Vec::new(),
+      target: None,
       spectate: Vec2::ZERO,
     };
     h.spawn_player();
@@ -196,15 +200,18 @@ impl Harness {
   }
 
   fn spawn_player(&mut self) {
-    let tank = EVOLVE_TREE.spawn(PLAYER, 0, Vec2::ZERO, String::from("player")).unwrap();
-    block_on(self.world.get_mut().handle(WorldCommand::Add { tank: Box::new(tank) }));
+    let tank = self.world.spawn(PLAYER, String::from("player")).unwrap();
+    self.world.handle(WorldCommand::Add { tank: Box::new(tank) });
+    self.target = None;
   }
 
   fn viewpoint(&self) -> Viewpoint {
-    match self.world.get().tank(PLAYER) {
-      Some(t) => Viewpoint { center: t.pos, fov: t.fov.actual() },
-      None => Viewpoint { center: self.spectate, fov: View::SPECTATE_FOV },
+    let world = &self.world;
+    if let Some(t) = world.tank(PLAYER) {
+      return Viewpoint { center: t.pos, fov: t.fov.actual(), target: None };
     }
+    let center = self.target.and_then(|key| world.entity(key)).map_or(self.spectate, |e| e.pos);
+    Viewpoint { center, fov: View::SPECTATE_FOV, target: self.target }
   }
 
   fn input(&mut self) {
@@ -212,18 +219,20 @@ impl Harness {
     let mov = [Vec2::new(1.0, 0.0), Vec2::new(0.0, 1.0), Vec2::new(-1.0, 0.0), Vec2::new(0.0, -1.0)][phase as usize];
     let a = self.tick as f32 * 0.05;
     let aim = Vec2::new(a.cos() * 300.0, a.sin() * 300.0);
-    block_on(self.world.get_mut().handle(WorldCommand::Input { id: PLAYER, mov, aim, left: true, right: false }));
+    let input = WorldCommand::Input { id: PLAYER, mov, aim, left: true, right: false, auto: false };
+    self.world.handle(input);
   }
 
   fn simulate(&mut self) {
-    let w = self.world.get_mut();
-    block_on(w.fill_shapes());
+    let w = &mut self.world;
+    w.fill_shapes();
     w.simulate(DT);
     self.tick += 1;
     self.deaths.clear();
     w.take_deaths(&mut self.deaths);
-    for (victim, (tank, _)) in &self.deaths {
+    for (victim, (tank, killer)) in &self.deaths {
       if *victim == PLAYER {
+        self.target = Some(*killer);
         self.spectate = tank.pos;
       }
     }
@@ -234,16 +243,20 @@ impl Harness {
       self.view.records().map(|(slot, r)| (slot, (r.key, r.serial))).collect();
 
     let viewpoint = self.viewpoint();
-    let bytes = self.enc.snapshot(&mut self.view, self.world.get(), viewpoint, self.tick, DT);
+    let bytes = self.enc.snapshot(&mut self.view, &self.world, viewpoint, self.tick, DT);
     self.client.apply(&bytes, self.tick);
 
+    let world = &self.world;
     for slot in &self.client.died {
       let (key, serial) = before[slot];
-      assert!(self.world.get().entity(key).is_none_or(|e| e.serial != serial), "{key:?} flagged dead but alive");
+      assert!(world.entity(key).is_none_or(|e| e.serial != serial), "{key:?} flagged dead but alive");
     }
     for slot in &self.client.left {
       let (key, serial) = before[slot];
-      assert!(self.world.get().entity(key).is_some_and(|e| e.serial == serial), "{key:?} flagged left but gone");
+      assert!(
+        world.entity(key).is_some_and(|e| e.serial == serial) || world.vanished(key),
+        "{key:?} flagged left but gone"
+      );
     }
 
     self.check();
@@ -256,7 +269,7 @@ impl Harness {
   }
 
   fn check(&mut self) {
-    let world = self.world.get();
+    let world = &self.world;
     let server: Vec<(u32, &Record)> = self.view.records().collect();
     assert_eq!(server.len(), self.client.slots.len(), "slot count diverged");
 
@@ -271,15 +284,19 @@ impl Harness {
     }
     assert_eq!(self.client.self_slot, self.view.slot_of(GridEntity::Tank(PLAYER)));
 
+    let viewpoint = self.viewpoint();
     if let Some(t) = world.tank(PLAYER) {
-      assert_eq!(self.client.progress, Some((t.level, t.xp, t.stat_points)));
-      assert_eq!(self.client.stats, t.stats());
+      assert_eq!(self.client.progress, Some((t.level, t.xp, t.stat_points, t.kills)));
+      let stats: Vec<_> = t.stats.iter().map(|s| (s.id, s.value, s.max)).collect();
+      assert_eq!(self.client.stats, stats);
       assert_eq!(self.client.fov, Some(Quant::fov(t.fov.actual())));
+      assert_eq!(self.client.vitals, Some(SelfSent::vitals(t, world.rules().regen_delay)));
+    } else {
+      assert_eq!(self.client.focus, self.view.focus(viewpoint.target));
     }
 
-    let vp = self.viewpoint();
     let mut visible = Visible::default();
-    world.query(View::rect(vp.center, vp.fov), &mut visible);
+    world.query(View::rect(viewpoint.center, viewpoint.fov), &mut visible);
     for key in visible.keys() {
       let slot = self.view.slot_of(key).unwrap_or_else(|| panic!("visible {key:?} not replicated"));
       let predicted = self.client.slots[&slot].track.pos_at(self.tick);
@@ -297,7 +314,7 @@ impl Harness {
 fn client_mirrors_server() {
   let mut h = Harness::new(8);
   for _ in 0..500 {
-    if h.world.get().tank(PLAYER).is_none() && h.tick.is_multiple_of(40) {
+    if h.world.tank(PLAYER).is_none() && h.tick.is_multiple_of(40) {
       h.spawn_player();
     }
     h.step();
@@ -335,7 +352,7 @@ fn respawn_is_new_entity() {
     h.step();
   }
   let old = h.client.self_slot.expect("player replicated");
-  block_on(h.world.get_mut().handle(WorldCommand::Del { id: PLAYER }));
+  h.world.handle(WorldCommand::Del { id: PLAYER });
   h.spawn_player();
   h.step();
   assert!(h.client.died.contains(&old));
@@ -349,7 +366,7 @@ fn leaving_view_is_not_death() {
   for _ in 0..5 {
     h.step();
   }
-  block_on(h.world.get_mut().handle(WorldCommand::Del { id: PLAYER }));
+  h.world.handle(WorldCommand::Del { id: PLAYER });
   h.spectate = Vec2::ZERO;
   h.simulate();
   h.replicate();
@@ -357,4 +374,26 @@ fn leaving_view_is_not_death() {
   h.simulate();
   h.replicate();
   assert!(!h.client.left.is_empty());
+}
+
+#[test]
+fn radar_shows_far_own_bullets() {
+  let mut h = Harness::new(0);
+  let world = &mut h.world;
+  world.handle(WorldCommand::Set { id: PLAYER, tweak: engine::world::Tweak::Tank(11) });
+  let home = world.tank(PLAYER).unwrap().pos;
+  let aim = if home.split().0 > 0.0 { Vec2::new(-4000.0, 0.0) } else { Vec2::new(4000.0, 0.0) };
+  world.handle(WorldCommand::Input { id: PLAYER, mov: Vec2::ZERO, aim, left: false, right: false, auto: false });
+  for _ in 0..30 * 25 {
+    h.simulate();
+    h.replicate();
+  }
+
+  assert!(!h.client.radar.is_empty(), "far drones never reached the radar");
+  let (min, max) = h.world.bounds().split();
+  let cell = |c: u8, lo: f32, hi: f32| lo + c as f32 / 255.0 * (hi - lo);
+  for &[x, y] in &h.client.radar {
+    let pos = Vec2::new(cell(x, min.split().0, max.split().0), cell(y, min.split().1, max.split().1));
+    assert!(pos.distance(home) > 2000.0, "radar repeats a bullet that is already in view");
+  }
 }

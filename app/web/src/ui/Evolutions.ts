@@ -152,11 +152,15 @@ export class EvolutionUI {
     if (cached !== undefined) return cached;
 
     let reach = 1;
-    for (const c of def.cannons) {
-      const polyScale = c.bbox.radius / def.bbox.radius;
-      for (const v of c.bbox.vertices) {
-        reach = Math.max(reach, Math.hypot(c.dist.x + v.x * polyScale, c.dist.y + v.y * polyScale));
+    const extend = (origin: {x: number; y: number}, poly: Protocol.IPoly) => {
+      const polyScale = poly.radius / def.bbox.radius;
+      for (const v of poly.vertices) {
+        reach = Math.max(reach, Math.hypot(origin.x + v.x * polyScale, origin.y + v.y * polyScale));
       }
+    };
+    for (const c of def.cannons) {
+      extend(c.dist, c.bbox);
+      for (const p of c.parts) extend({x: c.dist.x + p.offset.x, y: c.dist.y + p.offset.y}, p.bbox);
     }
 
     this.reachCache.set(def.mId, reach);

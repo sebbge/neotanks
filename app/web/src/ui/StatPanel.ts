@@ -39,14 +39,22 @@ export class StatPanel {
     private inputs: Inputs
   ) {}
 
+  public static available(tank: Tank): number[] {
+    return STAT_NAMES.map((_, id) => id).filter((id) => tank.stats[id] !== undefined);
+  }
+
   public capturesPointer(): boolean {
     return this.hovered !== -1;
   }
 
   public render(canvas: Canvas, tank: Tank, dt: number): void {
+    const ids = StatPanel.available(tank);
+    this.hovered = -1;
+    if (ids.length === 0) return;
+
     const {height} = canvas.getDimensions();
     const {barW, barH, gap} = this;
-    const firstBarY = height - this.margin - STAT_NAMES.length * (barH + gap) + gap;
+    const firstBarY = height - this.margin - ids.length * (barH + gap) + gap;
     const mx = this.inputs.mousePos.x;
     const my = this.inputs.mousePos.y;
 
@@ -60,12 +68,11 @@ export class StatPanel {
     this.alpha += ((hasPoints ? 1 : this.peekAlpha) - this.alpha) * smoothing;
 
     const fillSmoothing = Math.min(1, 12 * dt);
-    for (let i = 0; i < STAT_NAMES.length; i++) {
-      const value = tank.stats[i]?.value ?? 0;
-      this.display[i]! += (value - this.display[i]!) * fillSmoothing;
+    for (const id of ids) {
+      const value = tank.stats[id]?.value ?? 0;
+      this.display[id]! += (value - this.display[id]!) * fillSmoothing;
     }
 
-    this.hovered = -1;
     if (this.offset <= this.hiddenOffset) return;
 
     const ctx = canvas.getCtx();
@@ -90,21 +97,21 @@ export class StatPanel {
       );
     }
 
-    for (let i = 0; i < STAT_NAMES.length; i++) {
-      const barY = firstBarY + i * (barH + gap);
-      const value = tank.stats[i]?.value ?? 0;
-      const max = tank.stats[i]?.max ?? DEFAULT_STAT_MAX;
-      const color = STAT_COLORS[i] ?? '#ddd';
+    ids.forEach((id, row) => {
+      const barY = firstBarY + row * (barH + gap);
+      const value = tank.stats[id]?.value ?? 0;
+      const max = tank.stats[id]?.max ?? DEFAULT_STAT_MAX;
+      const color = STAT_COLORS[id] ?? '#ddd';
       const segW = barW / max;
 
       const upgradable = hasPoints && value < max;
       const hover = hasPoints && mx >= barX && mx <= barX + barW && my >= barY && my <= barY + barH;
       if (hover) {
-        this.hovered = i;
+        this.hovered = id;
         if (upgradable) {
           canvas.getElement().style.cursor = 'pointer';
           if (this.inputs.leftClick) {
-            this.controller.upgradeStat(i);
+            this.controller.upgradeStat(id);
             this.inputs.leftClick = false;
           }
         }
@@ -124,7 +131,7 @@ export class StatPanel {
         ctx.globalAlpha = this.alpha;
       }
 
-      const fillW = Math.max(0, Math.min(max, this.display[i]!)) * segW;
+      const fillW = Math.max(0, Math.min(max, this.display[id]!)) * segW;
       if (fillW > 0) {
         ctx.fillStyle = color;
         ctx.fillRect(barX, barY, fillW, barH);
@@ -147,9 +154,19 @@ export class StatPanel {
       ctx.stroke();
 
       const textY = barY + barH / 2 + 1;
-      canvas.drawText(ctx, STAT_NAMES[i]!, barX + barW / 2, textY, 12, 3, font, '#fff', '#000');
-      canvas.drawText(ctx, `[${i + 1}]`, barX + barW - 8, textY, 11, 3, {...font, textAlign: 'right'}, '#fff', '#000');
-    }
+      canvas.drawText(ctx, STAT_NAMES[id]!, barX + barW / 2, textY, 12, 3, font, '#fff', '#000');
+      canvas.drawText(
+        ctx,
+        `[${row + 1}]`,
+        barX + barW - 8,
+        textY,
+        11,
+        3,
+        {...font, textAlign: 'right'},
+        '#fff',
+        '#000'
+      );
+    });
 
     ctx.restore();
   }

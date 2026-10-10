@@ -4,7 +4,7 @@ use super::wire::Reader;
 pub enum ClientMessage {
   Ping,
   Join { name: String },
-  Input { x: f32, y: f32, left: bool, right: bool, dx: i32, dy: i32 },
+  Input { x: f32, y: f32, left: bool, right: bool, auto: bool, dx: i32, dy: i32 },
   Upgrade { stat: u8 },
   Evolve { mid: u16 },
   Lobby { gid: String },
@@ -33,6 +33,7 @@ impl ClientMessage {
           y: Self::axis((flags >> 2) & 0b11),
           left: flags & (1 << 4) != 0,
           right: flags & (1 << 5) != 0,
+          auto: flags & (1 << 6) != 0,
           dx,
           dy,
         }
@@ -72,7 +73,7 @@ mod tests {
     buf.u8((0b10 << 2) | (1 << 4));
     buf.var_i32(-300);
     buf.var_i32(5);
-    let input = ClientMessage::Input { x: -1.0, y: 1.0, left: true, right: false, dx: -300, dy: 5 };
+    let input = ClientMessage::Input { x: -1.0, y: 1.0, left: true, right: false, auto: false, dx: -300, dy: 5 };
     assert_eq!(ClientMessage::decode(&buf), Some(input));
 
     buf.u8(0);

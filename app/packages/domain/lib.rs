@@ -1,6 +1,6 @@
 #![allow(mixed_script_confusables)] // σ
 
 pub mod entity;
-pub mod world;
+pub mod modes;
 
 pub use engine::types;

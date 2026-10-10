@@ -15,12 +15,8 @@ impl ShapeFactory for Square {
     min_speed: -0.5,
     max_speed: 0.5,
 
-    modules: &[mod_!(Drift), mod_!(BasicDamage)],
+    modules: &[mod_!(Drift { speed: 1.0 }), mod_!(BasicDamage)],
   };
-
-  fn spawn() -> Shape {
-    Self::MODEL.create()
-  }
 }
 
 pub struct Triangle;
@@ -37,12 +33,8 @@ impl ShapeFactory for Triangle {
     min_speed: -0.3,
     max_speed: 0.3,
 
-    modules: &[mod_!(Drift), mod_!(BasicDamage)],
+    modules: &[mod_!(Drift { speed: 1.0 }), mod_!(BasicDamage)],
   };
-
-  fn spawn() -> Shape {
-    Self::MODEL.create()
-  }
 }
 
 pub struct Pentagon;
@@ -59,12 +51,8 @@ impl ShapeFactory for Pentagon {
     min_speed: -0.2,
     max_speed: 0.2,
 
-    modules: &[mod_!(Drift), mod_!(BasicDamage)],
+    modules: &[mod_!(Drift { speed: 0.5 }), mod_!(BasicDamage)],
   };
-
-  fn spawn() -> Shape {
-    Self::MODEL.create()
-  }
 }
 
 pub struct Hexagon;
@@ -81,10 +69,6 @@ impl ShapeFactory for Hexagon {
     min_speed: -0.2,
     max_speed: 0.2,
 
-    modules: &[mod_!(Drift), mod_!(BasicDamage)],
+    modules: &[mod_!(Drift { speed: 0.5 }), mod_!(BasicDamage)],
   };
-
-  fn spawn() -> Shape {
-    Self::MODEL.create()
-  }
 }

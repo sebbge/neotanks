@@ -10,7 +10,8 @@ impl Message for Leaderboard {
     buf.u8(self.entries.len().min(255) as u8);
     for e in self.entries.iter().take(255) {
       buf.var_u32(e.id);
-      buf.u24(e.color);
+      buf.var_u32(e.mid as u32);
+      buf.paint(e.paint, false);
       buf.u8(e.level);
       buf.var_u32(e.score);
       buf.str8(&e.name);

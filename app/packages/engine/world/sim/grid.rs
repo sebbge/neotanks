@@ -1,4 +1,4 @@
-use crate::types::{Rect, Vec2};
+use crate::types::{Rect, Team, Vec2};
 
 #[derive(Default)]
 pub struct Visible {
@@ -34,6 +34,7 @@ pub enum GridEntity {
   Bullet(u32),
   Tank(u32),
   Shape(u32),
+  Base(Team),
 }
 
 #[derive(Clone, Copy)]
@@ -115,32 +116,29 @@ impl SpatialGrid {
     }
   }
 
+  fn cells_in(&self, rect: Rect) -> impl Iterator<Item = &[GridEntry]> {
+    let (min, max) = rect.split();
+    let (min, max) = (self.cell_of(min), self.cell_of(max));
+    (min.1..=max.1).flat_map(move |cy| (min.0..=max.0).map(move |cx| self.cells[self.index(cx, cy)].as_slice()))
+  }
+
   pub fn query_into(&self, view_rect: Rect, out: &mut Visible) {
     out.clear();
-
-    let (min, max) = view_rect.split();
-    let min = self.cell_of(min);
-    let max = self.cell_of(max);
-
-    for cy in min.1..=max.1 {
-      for cx in min.0..=max.0 {
-        for entry in &self.cells[self.index(cx, cy)] {
-          match entry.entity {
-            GridEntity::Tank(id) => out.tanks.push(id),
-            GridEntity::Bullet(id) => out.bullets.push(id),
-            GridEntity::Shape(id) => out.shapes.push(id),
-          }
+    for cell in self.cells_in(view_rect) {
+      for entry in cell {
+        match entry.entity {
+          GridEntity::Tank(id) => out.tanks.push(id),
+          GridEntity::Bullet(id) => out.bullets.push(id),
+          GridEntity::Shape(id) => out.shapes.push(id),
+          GridEntity::Base(_) => {}
         }
       }
     }
-
     out.dedup();
   }
 
-  pub fn query(&self, view_rect: Rect) -> Visible {
-    let mut out = Visible::default();
-    self.query_into(view_rect, &mut out);
-    out
+  pub fn any(&self, rect: Rect, mut f: impl FnMut(GridEntity) -> bool) -> bool {
+    self.cells_in(rect).flatten().any(|entry| f(entry.entity))
   }
 
   pub fn for_each_pair(&self, mut f: impl FnMut(GridEntity, GridEntity)) {

@@ -1,16 +1,17 @@
 use crate::core::Server;
 use console::{Command, CommandError, Console, Style};
-use controller::ServerInputCommand;
+use controller::{ServerInputCommand, Tweak};
 
+mod bots;
 mod info;
 mod list;
 mod ping;
-mod setlvl;
+mod set;
 mod stop;
 mod summon;
 
 pub fn register(console: &mut Console, server: &Server) {
-  for command in [ping::ping, list::list, info::info, summon::summon, setlvl::setlvl, stop::stop] {
+  for command in [ping::ping, list::list, info::info, summon::summon, bots::bots, set::set, stop::stop] {
     console.register(command(server.clone()));
   }
 }

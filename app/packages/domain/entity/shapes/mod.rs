@@ -29,4 +29,5 @@ enum ShapeColor {
   PurplePink = 0xD596ED,
   Pink = 0xF7A1D7,
   PinkRed = 0xFA8CB0,
+  Crasher = 0xF177DD,
 }

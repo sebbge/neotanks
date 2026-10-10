@@ -8,6 +8,8 @@ pub struct Shape {
   modules: Vec<Box<dyn ShapeModule>>,
 }
 impl Shape {
+  const FRICTION: f32 = 0.9;
+
   pub fn add_module(&mut self, m: fn() -> Box<dyn ShapeModule>) {
     self.modules.push(m());
   }
@@ -28,15 +30,15 @@ pub struct ShapeData {
 mod traits {
   use crate::entity::*;
 
-  use crate::world::sim::Step;
+  use crate::world::sim::Ctx;
 
   impl Updatable for Shape {
-    type Ctx = ();
-    fn update(&mut self, σ: &Step, _ctx: &Self::Ctx) {
-      self.modules.retain_mut(|m| m.on_update(&mut self.data, σ).keep());
+    type Ctx<'a> = Ctx<'a>;
+    fn update(&mut self, ctx: &mut Ctx<'_>) {
+      let σ = ctx.σ;
+      self.modules.retain_mut(|m| m.on_update(&mut self.data, ctx).keep());
 
-      const SHAPE_FRICTION: f32 = 0.9;
-      self.base.vel.scale(σ.decay(SHAPE_FRICTION));
+      self.base.vel.scale(σ.decay(Self::FRICTION));
 
       self.base.pos = σ.bounds.clamp_circle(self.base.pos, self.base.bbox.radius);
     }
@@ -68,18 +70,18 @@ pub mod factory;
 pub mod module {
   use super::ShapeData;
   use crate::entity::{EntityModule, ModuleAction};
-  use crate::world::sim::Step;
+  use crate::world::sim::Ctx;
 
   pub trait ShapeModule: Send + Sync {
-    fn on_update(&mut self, _shape: &mut ShapeData, _σ: &Step) -> ModuleAction {
+    fn on_update(&mut self, _shape: &mut ShapeData, _ctx: &mut Ctx) -> ModuleAction {
       ModuleAction::Keep
     }
     fn on_hit(&mut self, _shape: &mut ShapeData, _damage: f32) {}
   }
 
   impl<T: EntityModule> ShapeModule for T {
-    fn on_update(&mut self, shape: &mut ShapeData, σ: &Step) -> ModuleAction {
-      (*self).on_update(&mut shape.base, σ)
+    fn on_update(&mut self, shape: &mut ShapeData, ctx: &mut Ctx) -> ModuleAction {
+      (*self).on_update(&mut shape.base, ctx.σ)
     }
     fn on_hit(&mut self, shape: &mut ShapeData, damage: f32) {
       (*self).on_hit(&mut shape.base, damage);

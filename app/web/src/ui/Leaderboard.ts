@@ -1,90 +1,143 @@
 import type {Protocol} from '@/controller/Protocol';
 import type {Canvas} from '@/world/render';
+import {Tank} from '@/world/entity';
+import {paintColor} from '@/world/palette';
+
+const FONT = {fontFamily: 'Fredoka, Arial', fontWeight: 'bold'} as const;
+const MARGIN = 16;
+const BAR_W = 200;
+const BAR_H = 20;
+const GAP = 6;
+const TITLE_H = 28;
+const ICON_W = 30;
+const ICON_RADIUS = 7;
+const ICON_ANGLE = -Math.PI / 4;
+const BAR_BACKGROUND = '#555';
+const BAR_OUTLINE = '#444';
+const SMOOTHING = 8;
+const FADE_SPEED = 4;
+
+type Entry = Protocol.Packet.Input.LeaderEntry;
+
+interface Row {
+  entry: Entry;
+  live: boolean;
+  y: number;
+  targetY: number;
+  fill: number;
+  targetFill: number;
+  score: number;
+  alpha: number;
+}
+
+function compact(score: number): string {
+  if (score >= 1e6) return `${(score / 1e6).toFixed(2)}m`;
+  if (score >= 1e3) return `${(score / 1e3).toFixed(1)}k`;
+  return `${Math.round(score)}`;
+}
 
 export class Leaderboard {
-  public render(canvas: Canvas, entries: Protocol.Packet.Input.LeaderEntry[], localPlayerId: number): void {
+  private rows = new Map<number, Row>();
+
+  public render(
+    canvas: Canvas,
+    entries: Entry[],
+    localPlayerId: number,
+    defOf: (mid: number) => Protocol.TankDef | undefined,
+    dt: number
+  ): void {
+    this.track(entries);
+    this.animate(dt);
+    if (this.rows.size === 0) return;
+
     const ctx = canvas.getCtx();
-    const sortedTanks = entries;
+    const {width} = canvas.getDimensions();
+    const barX = width - MARGIN - BAR_W;
+    const iconX = barX - ICON_W / 2;
+    const firstY = MARGIN + TITLE_H;
 
-    const dim = canvas.getDimensions();
-    const panelW = 190;
-    const headerH = 28;
-    const entryH = 22;
-    const panelH = headerH + sortedTanks.length * entryH + 12;
-    const panelX = dim.width - panelW - 14;
-    const panelY = 14;
-    const radius = 10;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    canvas.drawText(ctx, 'Leaderboard', barX - ICON_W / 2 + (BAR_W + ICON_W) / 2, MARGIN + TITLE_H / 2, 20, 4, FONT);
 
-    // panel bg
-    ctx.fillStyle = 'rgba(242, 240, 235, 0.85)';
-    canvas.roundRect(ctx, panelX, panelY, panelW, panelH, radius);
-    ctx.fill();
-    ctx.strokeStyle = '#555';
-    ctx.lineWidth = 2.5;
-    canvas.roundRect(ctx, panelX, panelY, panelW, panelH, radius);
-    ctx.stroke();
+    for (const row of this.rows.values()) {
+      const {entry} = row;
+      const y = firstY + row.y;
+      const local = entry.id === localPlayerId;
+      const color = local && entry.paint.kind === 'auto' ? paintColor({kind: 'own'}) : paintColor(entry.paint);
 
-    canvas.drawText(
-      ctx,
-      'Leaderboard',
-      panelX + panelW / 2,
-      panelY + headerH / 2 + 2,
-      13,
-      2,
-      {fontFamily: 'Fredoka, Arial', fontWeight: 'bold'},
-      '#555',
-      '#eee'
-    );
+      ctx.save();
+      ctx.globalAlpha = row.alpha;
 
-    sortedTanks.forEach((tank, i) => {
-      const isLocal = tank.id === localPlayerId;
-      const entryY = panelY + headerH + 4 + i * entryH;
+      ctx.save();
+      canvas.roundRect(ctx, barX, y, BAR_W, BAR_H, BAR_H / 2);
+      ctx.clip();
+      ctx.fillStyle = BAR_BACKGROUND;
+      ctx.fillRect(barX, y, BAR_W, BAR_H);
+      ctx.fillStyle = color;
+      ctx.fillRect(barX, y, BAR_W * Math.max(0, Math.min(1, row.fill)), BAR_H);
+      ctx.restore();
 
-      if (isLocal) {
-        ctx.fillStyle = 'rgba(133, 227, 125, 0.18)';
-        canvas.roundRect(ctx, panelX + 6, entryY - 4, panelW - 12, entryH - 2, 4);
-        ctx.fill();
+      ctx.strokeStyle = local ? '#eee' : BAR_OUTLINE;
+      ctx.lineWidth = 2.5;
+      canvas.roundRect(ctx, barX, y, BAR_W, BAR_H, BAR_H / 2);
+      ctx.stroke();
+
+      const textY = y + BAR_H / 2 + 1;
+      const right = `${compact(row.score)} (${entry.level})`;
+      canvas.drawText(ctx, entry.name || 'Tank', barX + 10, textY, 12, 3, {...FONT, textAlign: 'left'}, '#fff', '#000');
+      canvas.drawText(ctx, right, barX + BAR_W - 8, textY, 11, 3, {...FONT, textAlign: 'right'}, '#fff', '#000');
+
+      const def = defOf(entry.mid);
+      if (def) {
+        ctx.lineWidth = 1.5;
+        ctx.lineJoin = 'round';
+        Tank.draw(ctx, def, iconX, y + BAR_H / 2, ICON_RADIUS, ICON_ANGLE, color, undefined, (c) =>
+          canvas.darkenColor(c)
+        );
       }
+      ctx.restore();
+    }
 
-      const color = isLocal ? '#5fad58' : '#666';
-      const nameColor = isLocal ? '#3B3B3B' : '#777';
+    ctx.restore();
+  }
 
-      canvas.drawText(
-        ctx,
-        `${i + 1}.`,
-        panelX + 20,
-        entryY + entryH / 2 - 4,
-        11,
-        1.5,
-        {textAlign: 'left', fontWeight: 'bold', fontFamily: 'Fredoka, Arial'},
-        color,
-        '#eee'
-      );
+  private track(entries: Entry[]) {
+    for (const row of this.rows.values()) row.live = false;
 
-      const displayName = tank.name || `Tank`;
-      canvas.drawText(
-        ctx,
-        `${displayName}`,
-        panelX + 36,
-        entryY + entryH / 2 - 4,
-        11,
-        1.5,
-        {textAlign: 'left', fontWeight: 'normal', fontFamily: 'Fredoka, Arial'},
-        nameColor,
-        '#eee'
-      );
+    const top = entries[0]?.score ?? 0;
+    const low = entries[entries.length - 1]?.score ?? 0;
+    const span = top - low;
 
-      canvas.drawText(
-        ctx,
-        `Lv.${tank.level}`,
-        panelX + panelW - 14,
-        entryY + entryH / 2 - 4,
-        10,
-        1.5,
-        {textAlign: 'right', fontWeight: 'bold', fontFamily: 'Fredoka, Arial'},
-        '#FFD780',
-        '#888'
-      );
+    entries.forEach((entry, i) => {
+      const targetY = i * (BAR_H + GAP);
+      const targetFill = span > 0 ? (entry.score - low) / span : 1;
+      const row = this.rows.get(entry.id);
+      if (row) {
+        Object.assign(row, {entry, live: true, targetY, targetFill});
+      } else {
+        this.rows.set(entry.id, {
+          entry,
+          live: true,
+          y: targetY,
+          targetY,
+          fill: 0,
+          targetFill,
+          score: entry.score,
+          alpha: 0,
+        });
+      }
     });
+  }
+
+  private animate(dt: number) {
+    const k = 1 - Math.exp(-SMOOTHING * dt);
+    for (const [id, row] of this.rows) {
+      row.y += (row.targetY - row.y) * k;
+      row.fill += (row.targetFill - row.fill) * k;
+      row.score += (row.entry.score - row.score) * k;
+      row.alpha = Math.max(0, Math.min(1, row.alpha + (row.live ? 1 : -1) * FADE_SPEED * dt));
+      if (!row.live && row.alpha === 0) this.rows.delete(id);
+    }
   }
 }

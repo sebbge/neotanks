@@ -1,16 +1,10 @@
 import type {Vec2} from '@/types';
 import type {Canvas} from '@/world';
+import {healthColor} from '@/world/palette';
 
 export interface DeathEffect {
-  pos: Vec2;
+  entity: Entity;
   vel: Vec2;
-  radius: number;
-  color: string;
-  type: 'tank' | 'bullet' | 'shape';
-  sides?: number;
-  angle: number;
-  alpha: number;
-  scale: number;
   lifetime: number;
   maxLifetime: number;
 }
@@ -21,7 +15,6 @@ type HealtBarPhase = 'normal' | 'damage' | 'recovery';
 export class HealthBar {
   private display: number;
   private phase: HealtBarPhase;
-  private color: string = '#85E37D'; //TODO: palette
   private healTimer: number = 0;
 
   constructor(display: number) {
@@ -74,6 +67,7 @@ export class HealthBar {
     const ctx = canvas.getCtx();
     const clampedDisplayed = Math.max(0, Math.min(1, displayedPercent));
     const clampedActual = Math.max(0, Math.min(1, actualPercent));
+    const color = healthColor(clampedActual);
 
     const left = x - width / 2;
     const radius = height / 2;
@@ -87,11 +81,11 @@ export class HealthBar {
     ctx.fillRect(left - 2, y - 2, width + 4, height + 4);
 
     if (this.phase === 'damage' && clampedActual < clampedDisplayed) {
-      ctx.fillStyle = this.color;
+      ctx.fillStyle = color;
       ctx.fillRect(left + width * clampedActual, y, width * (clampedDisplayed - clampedActual), height);
     }
 
-    ctx.fillStyle = this.color;
+    ctx.fillStyle = color;
     ctx.fillRect(left, y, width * clampedActual, height);
 
     const flash = this.healTimer > 0 ? Math.max(0, 1 - this.healTimer / 0.4) : 0;
@@ -138,7 +132,6 @@ export class Entities {
   public tanks: MapN<Tank> = new Map();
   public bullets: MapN<Bullet> = new Map();
   public shapes: MapN<Shape> = new Map();
-  public dying: (Tank | Shape)[] = [];
   public deathFX: MapN<DeathEffect> = new Map();
   private nextFX = 0;
 
@@ -174,7 +167,6 @@ export class Entities {
     this.tanks.clear();
     this.bullets.clear();
     this.shapes.clear();
-    this.dying.length = 0;
     this.deathFX.clear();
   }
 }

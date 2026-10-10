@@ -9,12 +9,36 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <title>tenks.io</title>
+  <script>
+    document.documentElement.dataset.theme =
+      localStorage.getItem('preferred-theme') ??
+      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  </script>
 </head>
 
 <body>
   <div id="app"></div>
 
   <div id="ui-overlay">
+
+    <button id="theme-toggle" type="button" aria-label="Toggle dark mode">
+      <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z" />
+      </svg>
+      <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.6" />
+        <g class="rays">
+          <line x1="12" y1="2" x2="12" y2="3.6" />
+          <line x1="12" y1="20.4" x2="12" y2="22" />
+          <line x1="2" y1="12" x2="3.6" y2="12" />
+          <line x1="20.4" y1="12" x2="22" y2="12" />
+          <line x1="4.9" y1="4.9" x2="6" y2="6" />
+          <line x1="18" y1="18" x2="19.1" y2="19.1" />
+          <line x1="4.9" y1="19.1" x2="6" y2="18" />
+          <line x1="18" y1="6" x2="19.1" y2="4.9" />
+        </g>
+      </svg>
+    </button>
 
     <div id="join-screen">
       <h1>tenks<span class="dot">.</span>io</h1>

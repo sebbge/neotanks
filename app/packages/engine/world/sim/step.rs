@@ -1,10 +1,11 @@
 use crate::types::Rect;
-use crate::world::rules::{WorldRules, tree::EvolveTree};
+use crate::world::rules::{Base, WorldRules, tree::EvolveTree};
 
 use std::ops::Mul;
 pub struct Step<'a> {
-  pub settings: &'a WorldRules,
+  pub rules: &'a WorldRules,
   pub bounds: &'a Rect,
+  pub bases: &'a [Base],
   pub tree: &'a EvolveTree,
   pub dt: f32,
 }
@@ -19,10 +20,5 @@ impl Step<'_> {
   #[inline]
   pub fn decay(&self, f: f32) -> f32 {
     f.powf(self.dt * Self::DEFAULT_TPS)
-  }
-
-  #[inline]
-  pub fn damp(&self, v: f32) -> f32 {
-    (Self::DEFAULT_TPS / v) * self.dt
   }
 }

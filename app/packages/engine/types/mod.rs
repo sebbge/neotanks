@@ -1,6 +1,26 @@
 mod geo;
 pub use geo::*;
 
+pub type Team = u8;
+
+pub trait Allegiance {
+  fn allied(self, other: Self) -> bool;
+}
+impl Allegiance for Option<Team> {
+  #[inline]
+  fn allied(self, other: Self) -> bool {
+    self.is_some() && self == other
+  }
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Paint {
+  #[default]
+  Auto,
+  Team(Team),
+  Rgb(u32),
+}
+
 #[derive(Default, Clone, Copy)]
 pub struct MouseInput {
   pub pos: Vec2,
@@ -29,30 +49,8 @@ impl<T: Copy> Incr<T> {
     self.1
   }
 }
-
-pub struct Stat {
-  pub value: u8,
-  pub max: u8,
-  pub scale: f32,
-}
-impl Stat {
-  pub fn upgrade(&mut self) {
-    self.value = (self.value + 1).min(self.max);
-  }
-  pub fn value(&self) -> u8 {
-    self.value
-  }
-
-  pub fn apply_to(&self, value: &mut Incr<f32>) {
-    value.set(value.base() + self.value as f32 * self.scale);
-  }
-
-  pub fn scale(&self, value: &mut Incr<f32>) {
-    value.set(value.base() * (1.0 + self.value as f32 * self.scale));
-  }
-}
-impl Default for Stat {
-  fn default() -> Self {
-    Self { value: 0, max: 7, scale: 1.0 }
+impl Incr<f32> {
+  pub fn grow(&mut self, points: u8, per_point: f32) {
+    self.set(self.base() * (1.0 + points as f32 * per_point));
   }
 }

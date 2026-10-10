@@ -16,11 +16,8 @@ pub fn summon(s: Server) -> Command {
       match kind {
         "bot" => {
           let game = s.games.get(gid).map(|g| g.clone()).ok_or(format!("Game '{gid}' not found."))?;
-          let ids: Vec<u32> = (0..count).map(|_| s.client_id()).collect();
           tokio::spawn(async move {
-            for id in ids {
-              game.op(ServerInputCommand::SummonBot { id }).await;
-            }
+            game.op(ServerInputCommand::SummonBots { count }).await;
           });
           Ok(format!("{count} bot(s) summoned into '{gid}'."))
         }

@@ -12,6 +12,10 @@ const REGIONS = {
         id: 't2',
         name: '2 Teams',
       },
+      {
+        id: 't4',
+        name: '4 Teams',
+      },
     ],
   },
 };

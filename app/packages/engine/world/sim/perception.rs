@@ -1,30 +1,40 @@
 use super::Entities;
-use crate::types::{Rect, Vec2};
+use crate::types::{Rect, Team, Vec2};
 
 #[derive(Clone, Copy)]
 pub struct SeenTank {
   pub id: u32,
+  pub mid: u16,
+  pub team: Option<Team>,
   pub pos: Vec2,
+  pub vel: Vec2,
   pub radius: f32,
   pub level: u8,
   pub health: f32,
   pub max_health: f32,
+  pub invulnerable: bool,
+  pub aim: f32,
+  pub firing: bool,
 }
 
 #[derive(Clone, Copy)]
 pub struct SeenShape {
   pub id: u32,
   pub pos: Vec2,
+  pub vel: Vec2,
   pub radius: f32,
   pub health: f32,
   pub max_health: f32,
+  pub damage: f32,
   pub xp: u32,
 }
 
 #[derive(Clone, Copy)]
 pub struct SeenBullet {
   pub owner_id: u32,
+  pub team: Option<Team>,
   pub pos: Vec2,
+  pub vel: Vec2,
   pub radius: f32,
   pub damage: f32,
 }
@@ -160,11 +170,17 @@ impl Perception {
       &self.cells,
       entities.tanks.values().map(|t| SeenTank {
         id: t.id,
+        mid: t.mid,
+        team: t.team,
         pos: t.pos,
+        vel: t.motion(),
         radius: t.bbox.radius,
         level: t.level,
         health: t.health,
         max_health: t.max_health.actual(),
+        invulnerable: t.t_invulnerable > 0.0,
+        aim: *t.i_angle,
+        firing: t.i_mouse.left,
       }),
     );
 
@@ -173,9 +189,11 @@ impl Perception {
       entities.shapes.values().map(|s| SeenShape {
         id: s.id,
         pos: s.pos,
+        vel: s.motion(),
         radius: s.bbox.radius,
         health: s.health,
         max_health: s.max_health.actual(),
+        damage: s.damage.actual(),
         xp: s.xp,
       }),
     );
@@ -184,7 +202,9 @@ impl Perception {
       &self.cells,
       entities.bullets.values().map(|b| SeenBullet {
         owner_id: b.owner_id,
+        team: b.team,
         pos: b.pos,
+        vel: b.motion(),
         radius: b.bbox.radius,
         damage: b.damage.actual(),
       }),

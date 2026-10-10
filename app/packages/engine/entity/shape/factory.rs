@@ -1,6 +1,6 @@
 use super::{Shape, ShapeData, ShapeModule};
 use crate::entity::Entity;
-use crate::types::{Angle, Incr, RPoly, Vec2};
+use crate::types::{Angle, Incr, Paint, RPoly, Vec2};
 
 pub struct ShapeModel {
   pub name: &'static str,
@@ -35,7 +35,7 @@ impl ShapeModel {
           pos: Vec2::ZERO,
           prev_pos: Vec2::ZERO,
           vel: Vec2::from_angle(Angle::random(&mut rng)),
-          color: self.color,
+          paint: Paint::Rgb(self.color),
           health: self.max_health,
           max_health: Incr::new(self.max_health),
           damage: Incr::new(self.damage),
@@ -56,5 +56,7 @@ impl ShapeModel {
 pub trait ShapeFactory {
   const MODEL: ShapeModel;
 
-  fn spawn() -> Shape;
+  fn spawn() -> Shape {
+    Self::MODEL.create()
+  }
 }

@@ -1,13 +1,16 @@
+use super::BotCommand;
 use super::player::Player;
-use engine::world::WorldCommand;
+use engine::world::{Tweak, WorldCommand};
 
 pub enum ClientInputCommand {
   Connect { player: Player },
   Disconnect { id: u32 },
   World(WorldCommand),
+  Bots(BotCommand),
 }
 
 pub enum ServerInputCommand {
-  SummonBot { id: u32 },
-  SetLevel { id: u32, level: u8 },
+  SummonBots { count: u32 },
+  SetBots { target: u32 },
+  Set { id: u32, tweak: Tweak },
 }

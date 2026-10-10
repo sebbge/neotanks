@@ -4,8 +4,11 @@ import type {Controller} from '@/controller';
 import type {Inputs} from '@/player';
 import type {Tank} from '@/world/entity';
 import {EvolutionUI} from './Evolutions';
+import {DeathScreen} from './DeathScreen';
 import {StatPanel} from './StatPanel';
 import {CustomSelect} from './CustomSelect';
+import {Notice} from './Notice';
+import {Theme} from '@/theme';
 
 interface Lobby {
   id: string;
@@ -19,6 +22,14 @@ interface Region {
 
 type MasterData = Record<string, Region>;
 
+interface JoinInfo {
+  name: string;
+  region: string;
+  lobby: string;
+}
+
+const LAST_JOIN_KEY = 'lastJoinInfo';
+
 export class UI {
   private uiOverlay: HTMLElement;
   private nameInput: HTMLInputElement;
@@ -28,37 +39,45 @@ export class UI {
 
   private evolutionUI: EvolutionUI;
   private statPanel: StatPanel;
+  private deathScreen: DeathScreen;
+  private notice = new Notice();
   private regionCS: CustomSelect;
   private lobbyCS: CustomSelect;
   private master: MasterData = {};
+  private lastJoin: Partial<JoinInfo> = UI.loadLastJoin();
 
   constructor(
     private controller: Controller,
     inputs: Inputs,
-    private onJoin: (name: string) => void
+    private onJoin: (name: string) => void,
+    onRespawn: () => void
   ) {
     this.uiOverlay = document.getElementById('ui-overlay')!;
     this.nameInput = document.getElementById('name-input') as HTMLInputElement;
     this.playBtn = document.getElementById('play-btn') as HTMLButtonElement;
     this.regionSelect = document.getElementById('region-select') as HTMLSelectElement;
     this.lobbySelect = document.getElementById('lobby-select') as HTMLSelectElement;
+    this.nameInput.value = this.lastJoin.name ?? '';
 
     this.evolutionUI = new EvolutionUI(controller, inputs);
     this.statPanel = new StatPanel(controller, inputs);
+    this.deathScreen = new DeathScreen(inputs, onRespawn);
 
     this.regionCS = new CustomSelect(this.regionSelect);
     this.lobbyCS = new CustomSelect(this.lobbySelect);
+
+    const themeToggle = document.getElementById('theme-toggle') as HTMLButtonElement;
+    themeToggle.addEventListener('click', () => {
+      Theme.toggle();
+      themeToggle.blur();
+    });
 
     this.playBtn.addEventListener('click', () => this.handleJoin());
     this.nameInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') this.handleJoin();
     });
-    this.regionSelect.addEventListener('change', () => {
-      this.populateLobbies();
-      this.savePreferences();
-    });
+    this.regionSelect.addEventListener('change', () => this.populateLobbies());
     this.lobbySelect.addEventListener('change', () => {
-      this.savePreferences();
       if (this.controller.isConnected()) this.controller.switchLobby(this.getLobbyId());
     });
 
@@ -80,7 +99,7 @@ export class UI {
   private populateRegions() {
     this.regionSelect.innerHTML = '';
     const keys = Object.keys(this.master);
-    const saved = localStorage.getItem('preferred-region');
+    const saved = this.lastJoin.region;
 
     for (const key of keys) {
       const opt = document.createElement('option');
@@ -100,7 +119,7 @@ export class UI {
     const region = this.master[this.regionSelect.value];
     if (!region) return;
 
-    const saved = localStorage.getItem('preferred-lobby');
+    const saved = this.lastJoin.lobby;
 
     for (const lobby of region.lobbies) {
       const opt = document.createElement('option');
@@ -116,9 +135,23 @@ export class UI {
     this.lobbyCS.refresh();
   }
 
-  private savePreferences() {
-    localStorage.setItem('preferred-region', this.regionSelect.value);
-    localStorage.setItem('preferred-lobby', this.lobbySelect.value);
+  private static loadLastJoin(): Partial<JoinInfo> {
+    try {
+      const raw = JSON.parse(localStorage.getItem(LAST_JOIN_KEY) ?? '{}');
+      const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+      return {name: str(raw?.name), region: str(raw?.region), lobby: str(raw?.lobby)};
+    } catch {
+      return {};
+    }
+  }
+
+  private saveLastJoin() {
+    this.lastJoin = {
+      name: this.nameInput.value.trim(),
+      region: this.regionSelect.value,
+      lobby: this.lobbySelect.value,
+    };
+    localStorage.setItem(LAST_JOIN_KEY, JSON.stringify(this.lastJoin));
   }
 
   private autoConnect() {
@@ -147,6 +180,7 @@ export class UI {
   }
 
   private handleJoin() {
+    this.saveLastJoin();
     this.onJoin(this.getName());
   }
 
@@ -180,6 +214,18 @@ export class UI {
 
   public renderStats(canvas: Canvas, tank: Tank, dt: number) {
     this.statPanel.render(canvas, tank, dt);
+  }
+
+  public renderDeath(canvas: Canvas, death: Protocol.Packet.Input.Death, dt: number) {
+    this.deathScreen.render(canvas, death, dt);
+  }
+
+  public notify(text: string) {
+    this.notice.show(text);
+  }
+
+  public renderNotice(canvas: Canvas, dt: number) {
+    this.notice.render(canvas, dt);
   }
 
   public capturesPointer(): boolean {

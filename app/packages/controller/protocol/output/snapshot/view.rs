@@ -2,8 +2,9 @@ use super::Removals;
 use super::track::Track;
 use crate::protocol::{quant::Quant, wire::WireWrite};
 use bytes::BytesMut;
-use engine::entity::Tank;
-use engine::world::{GridEntity, Visible, WorldManager};
+use engine::entity::{Tank, tank::StatLevel};
+use engine::types::{Paint, Rect};
+use engine::world::{GridEntity, Visible, World};
 use rustc_hash::FxHashMap;
 use std::{cmp::Reverse, collections::BinaryHeap};
 
@@ -16,6 +17,7 @@ pub(super) struct Record {
   pub(super) level: u8,
   pub(super) radius: u32,
   pub(super) mid: u16,
+  pub(super) paint: Paint,
   pub(super) shots: Vec<u8>,
 }
 impl Record {
@@ -29,24 +31,94 @@ impl Record {
   pub(super) const F_SPAWN: u8 = 1 << 7;
 
   pub(super) fn new(key: GridEntity, serial: u32, tick: u32, seen: u32) -> Self {
-    Self { key, serial, seen, track: Track::at(tick), health: 255, level: 0, radius: 0, mid: 0, shots: Vec::new() }
+    Self {
+      key,
+      serial,
+      seen,
+      track: Track::at(tick),
+      health: 255,
+      level: 0,
+      radius: 0,
+      mid: 0,
+      paint: Paint::Auto,
+      shots: Vec::new(),
+    }
+  }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Focus {
+  Slot(u32),
+  Base(u8),
+}
+impl Focus {
+  fn encode(self) -> u32 {
+    match self {
+      Self::Slot(slot) => (slot + 1) << 1,
+      Self::Base(team) => ((team as u32) << 1) | 1,
+    }
+  }
+
+  #[cfg(test)]
+  pub(super) fn decode(v: u32) -> Option<Self> {
+    match v {
+      0 => None,
+      v if v & 1 == 1 => Some(Self::Base((v >> 1) as u8)),
+      v => Some(Self::Slot((v >> 1) - 1)),
+    }
+  }
+}
+
+#[derive(Default, PartialEq)]
+pub(super) struct Radar(Vec<[u8; 2]>);
+impl Radar {
+  pub(super) const EVERY: u32 = 4;
+  const MAX: usize = 64;
+
+  pub(super) fn scan(&mut self, world: &World, owner: u32, near: Rect) {
+    let (min, max) = world.bounds().split();
+    let cell = |v: f32, lo: f32, hi: f32| ((v - lo) / (hi - lo) * 255.0).round().clamp(0.0, 255.0) as u8;
+    self.0.clear();
+    self.0.extend(
+      world
+        .bullets()
+        .filter(|b| b.owner_id == owner && !b.is_dead() && !near.overlaps_circle(b.pos, b.bbox.radius))
+        .map(|b| {
+          let (x, y) = b.pos.split();
+          [cell(x, min.split().0, max.split().0), cell(y, min.split().1, max.split().1)]
+        })
+        .take(Self::MAX),
+    );
   }
 }
 
 #[derive(Default)]
 pub(super) struct SelfSent {
   slot: Option<u32>,
-  progress: Option<(u8, u32, u8)>,
-  stats: Option<Vec<(u8, u8, u8)>>,
+  focus: Option<Focus>,
+  progress: Option<(u8, u32, u8, u32)>,
+  stats: Option<Vec<StatLevel>>,
   fov: Option<u32>,
+  vitals: Option<[u32; 4]>,
+  radar: Radar,
 }
 impl SelfSent {
   pub(super) const S_SLOT: u8 = 1 << 0;
   pub(super) const S_PROGRESS: u8 = 1 << 1;
   pub(super) const S_STATS: u8 = 1 << 2;
   pub(super) const S_VIEW: u8 = 1 << 3;
+  pub(super) const S_FOCUS: u8 = 1 << 4;
+  pub(super) const S_VITALS: u8 = 1 << 5;
+  pub(super) const S_RADAR: u8 = 1 << 6;
 
-  pub(super) fn write(&mut self, buf: &mut BytesMut, slot: Option<u32>, tank: Option<&Tank>) -> u8 {
+  pub(super) fn write(
+    &mut self,
+    buf: &mut BytesMut,
+    slot: Option<u32>,
+    focus: Option<Focus>,
+    tank: Option<&Tank>,
+    regen_delay: f32,
+  ) -> u8 {
     let mut mask = 0u8;
 
     if slot != self.slot {
@@ -55,28 +127,34 @@ impl SelfSent {
       mask |= Self::S_SLOT;
     }
 
+    if focus != self.focus {
+      self.focus = focus;
+      buf.var_u32(focus.map_or(0, Focus::encode));
+      mask |= Self::S_FOCUS;
+    }
+
     let Some(t) = tank else {
       return mask;
     };
 
-    let progress = (t.level, t.xp, t.stat_points);
+    let progress = (t.level, t.xp, t.stat_points, t.kills);
     if self.progress != Some(progress) {
       self.progress = Some(progress);
       buf.u8(t.level);
       buf.var_u32(t.xp);
       buf.u8(t.stat_points);
+      buf.var_u32(t.kills);
       mask |= Self::S_PROGRESS;
     }
 
-    let stats = t.stats();
-    if self.stats.as_ref() != Some(&stats) {
-      buf.u8(stats.len().min(255) as u8);
-      for &(id, value, max) in stats.iter().take(255) {
-        buf.u8(id);
-        buf.u8(value);
-        buf.u8(max);
+    if self.stats.as_deref() != Some(&t.stats[..]) {
+      buf.u8(t.stats.len().min(255) as u8);
+      for stat in t.stats.iter().take(255) {
+        buf.u8(stat.id);
+        buf.u8(stat.value);
+        buf.u8(stat.max);
       }
-      self.stats = Some(stats);
+      self.stats = Some(t.stats.clone());
       mask |= Self::S_STATS;
     }
 
@@ -87,7 +165,36 @@ impl SelfSent {
       mask |= Self::S_VIEW;
     }
 
+    let vitals = Self::vitals(t, regen_delay);
+    if self.vitals != Some(vitals) {
+      self.vitals = Some(vitals);
+      for v in vitals {
+        buf.var_u32(v);
+      }
+      mask |= Self::S_VITALS;
+    }
+
     mask
+  }
+
+  pub(super) fn write_radar(&mut self, buf: &mut BytesMut, radar: &Radar) -> u8 {
+    if *radar == self.radar {
+      return 0;
+    }
+    buf.var_u32(radar.0.len() as u32);
+    for &[x, y] in &radar.0 {
+      buf.u8(x);
+      buf.u8(y);
+    }
+    self.radar.0.clone_from(&radar.0);
+    Self::S_RADAR
+  }
+
+  pub(super) fn vitals(t: &Tank, regen_delay: f32) -> [u32; 4] {
+    let tenths = |secs: f32| (secs.max(0.0) * 10.0).ceil() as u32;
+    let max = t.max_health.actual();
+    let regen = if t.health < max { tenths(regen_delay - t.t_since_damage) } else { 0 };
+    [t.health.round() as u32, max.round() as u32, regen, tenths(t.t_invulnerable)]
   }
 }
 
@@ -127,6 +234,13 @@ impl ClientView {
     self.index.get(&key).copied()
   }
 
+  pub(super) fn focus(&self, target: Option<GridEntity>) -> Option<Focus> {
+    match target? {
+      GridEntity::Base(team) => Some(Focus::Base(team)),
+      key => self.slot_of(key).map(Focus::Slot),
+    }
+  }
+
   pub(super) fn clear(&mut self) {
     self.slots.clear();
     self.free.clear();
@@ -159,7 +273,7 @@ impl ClientView {
     self.slots[slot as usize].as_mut().expect("indexed slot must hold a record")
   }
 
-  pub(super) fn mark_seen(&mut self, visible: &Visible, world: &WorldManager, stamp: u32) {
+  pub(super) fn mark_seen(&mut self, visible: &Visible, world: &World, stamp: u32) {
     for key in visible.keys() {
       if let Some(slot) = self.slot_of(key)
         && let Some(e) = world.entity(key)
@@ -172,14 +286,14 @@ impl ClientView {
     }
   }
 
-  pub(super) fn remove_unseen(&mut self, world: &WorldManager, stamp: u32, removals: &mut Removals) {
+  pub(super) fn remove_unseen(&mut self, world: &World, stamp: u32, removals: &mut Removals) {
     for slot in 0..self.slots.len() {
       let Some(rec) = &self.slots[slot] else { continue };
       if rec.seen == stamp {
         continue;
       }
       let (key, serial) = (rec.key, rec.serial);
-      let died = world.entity(key).is_none_or(|e| e.serial != serial);
+      let died = world.entity(key).is_none_or(|e| e.serial != serial) && !world.vanished(key);
       removals.push(slot as u32, died);
       self.index.remove(&key);
       self.slots[slot] = None;

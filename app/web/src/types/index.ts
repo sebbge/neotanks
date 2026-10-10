@@ -31,6 +31,10 @@ export class Rect {
     this.max = max;
   }
 
+  center(): Vec2 {
+    return new Vec2((this.min.x + this.max.x) / 2, (this.min.y + this.max.y) / 2);
+  }
+
   clampCircle(pos: Vec2, radius: number): Vec2 {
     return new Vec2(
       Math.max(this.min.x + radius, Math.min(this.max.x - radius, pos.x)),

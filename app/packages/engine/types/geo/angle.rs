@@ -1,4 +1,4 @@
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 use std::ops::{Add, AddAssign, Deref};
 
 pub type Degrees = f32;
@@ -20,6 +20,11 @@ impl Angle<Radians> {
   #[inline]
   pub fn to_degrees(&self) -> Angle<Degrees> {
     Angle(self.0.to_degrees())
+  }
+
+  #[inline]
+  pub fn wrap(radians: f32) -> f32 {
+    (radians + PI).rem_euclid(TAU) - PI
   }
 }
 impl Deref for Angle<Radians> {

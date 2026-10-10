@@ -1,4 +1,5 @@
 use bytes::{BufMut, BytesMut};
+use engine::types::Paint;
 
 #[inline]
 fn zigzag(v: i32) -> u32 {
@@ -10,6 +11,14 @@ fn unzigzag(v: u32) -> i32 {
   ((v >> 1) as i32) ^ -((v & 1) as i32)
 }
 
+struct PaintTag;
+impl PaintTag {
+  const AUTO: u8 = 0;
+  const OWN: u8 = 1;
+  const TEAM: u8 = 2;
+  const RGB: u8 = 3;
+}
+
 pub trait WireWrite {
   fn u8(&mut self, v: u8);
   fn u16(&mut self, v: u16);
@@ -19,6 +28,7 @@ pub trait WireWrite {
   fn var_i32(&mut self, v: i32);
   fn str8(&mut self, s: &str);
   fn str_var(&mut self, s: &str);
+  fn paint(&mut self, p: Paint, own: bool);
 }
 
 impl WireWrite for BytesMut {
@@ -66,6 +76,21 @@ impl WireWrite for BytesMut {
     self.var_u32(s.len() as u32);
     self.put_slice(s.as_bytes());
   }
+
+  fn paint(&mut self, p: Paint, own: bool) {
+    match p {
+      Paint::Auto if own => self.u8(PaintTag::OWN),
+      Paint::Auto => self.u8(PaintTag::AUTO),
+      Paint::Team(team) => {
+        self.u8(PaintTag::TEAM);
+        self.u8(team);
+      }
+      Paint::Rgb(rgb) => {
+        self.u8(PaintTag::RGB);
+        self.u24(rgb);
+      }
+    }
+  }
 }
 
 fn truncate(s: &str, max: usize) -> &str {
@@ -101,6 +126,16 @@ impl<'a> Reader<'a> {
   pub fn u16(&mut self) -> Option<u16> {
     let bytes = self.take(2)?;
     Some(u16::from_le_bytes([bytes[0], bytes[1]]))
+  }
+
+  #[cfg(test)]
+  pub fn paint(&mut self) -> Option<Paint> {
+    match self.u8()? {
+      PaintTag::AUTO | PaintTag::OWN => Some(Paint::Auto),
+      PaintTag::TEAM => self.u8().map(Paint::Team),
+      PaintTag::RGB => self.u24().map(Paint::Rgb),
+      _ => None,
+    }
   }
 
   #[cfg(test)]

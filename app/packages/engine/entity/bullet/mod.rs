@@ -1,5 +1,6 @@
 use super::Entity;
-use crate::types::{Incr, Vec2};
+use crate::types::{Angle, Incr, MouseInput, Radians, Team, Vec2};
+use crate::world::sim::{Effects, Perception, Step};
 
 use module::BulletModule;
 #[non_exhaustive]
@@ -8,6 +9,11 @@ pub struct Bullet {
   modules: Vec<Box<dyn BulletModule>>,
 }
 impl Bullet {
+  #[inline]
+  pub fn claimed(&self) -> bool {
+    self.data.slot == Some(Slot::Claimed)
+  }
+
   pub fn add_module(&mut self, m: fn() -> Box<dyn BulletModule>) {
     self.modules.push(m());
   }
@@ -17,27 +23,86 @@ impl Bullet {
 pub struct BulletData {
   pub base: Entity,
   pub owner_id: u32,
+  pub team: Option<Team>,
   pub weak: bool,
   pub speed: Incr<f32>,
   pub dir: Vec2,
   pub spread: f32,
+  pub kickback: f32,
+  pub angle: Angle<Radians>,
+
+  pub(crate) slot: Option<Slot>,
+  pub(crate) owner_mid: u16,
 
   pub age: f32,
   pub(crate) max_age: f32,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Slot {
+  Cannon(u8),
+  Claimed,
+}
+
+impl BulletData {
+  pub fn launch(&mut self) {
+    use rand::Rng;
+    let random = rand::rng().random_range(0.0..1.0) * self.spread;
+    self.base.vel = self.dir * (self.speed.actual() + factory::BulletModel::BURST - random);
+  }
+}
+
+#[derive(Clone, Copy)]
+#[non_exhaustive]
+pub struct Owner {
+  pub id: u32,
+  pub team: Option<Team>,
+  pub pos: Vec2,
+  pub radius: f32,
+  pub mouse: MouseInput,
+  pub auto: bool,
+}
+
+#[non_exhaustive]
+pub struct BulletCtx<'a> {
+  pub σ: &'a Step<'a>,
+  pub world: &'a Perception,
+  pub fx: &'a mut Effects,
+  pub owner: Option<Owner>,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct ShotProfile {
+  pub initial_speed: f32,
+  pub speed: f32,
+  pub damage: f32,
+  pub health: f32,
+  pub max_age: f32,
+}
+impl ShotProfile {
+  pub fn of(bullet: &BulletData) -> Self {
+    Self {
+      initial_speed: bullet.base.vel.length(),
+      speed: bullet.speed.actual(),
+      damage: bullet.base.damage.actual(),
+      health: bullet.base.max_health.actual(),
+      max_age: bullet.max_age,
+    }
+  }
+}
+
 //=
 mod traits {
+  use super::BulletCtx;
   use crate::entity::*;
-  use crate::types::MouseInput;
-  use crate::world::sim::Step;
 
   impl Updatable for Bullet {
-    type Ctx = MouseInput;
-    fn update(&mut self, σ: &Step, i: &Self::Ctx) {
+    type Ctx<'a> = BulletCtx<'a>;
+    fn update(&mut self, ctx: &mut BulletCtx<'_>) {
+      let σ = ctx.σ;
       self.data.age += σ.dt;
 
-      self.modules.retain_mut(|m| m.on_update(&mut self.data, σ, i).keep());
+      self.modules.retain_mut(|m| m.on_update(&mut self.data, ctx).keep());
 
       if self.data.age >= self.data.max_age || !σ.bounds.contains(self.data.pos) {
         self.health = 0.0;
@@ -76,22 +141,20 @@ mod traits {
 //
 pub mod factory;
 pub mod module {
-  use super::BulletData;
+  use super::{BulletCtx, BulletData};
   use crate::entity::{EntityModule, ModuleAction};
-  use crate::types::MouseInput;
-  use crate::world::sim::Step;
 
   pub trait BulletModule: Send + Sync {
     fn on_create(&mut self, _bullet: &mut BulletData) {}
-    fn on_update(&mut self, _bullet: &mut BulletData, _σ: &Step, _i: &MouseInput) -> ModuleAction {
+    fn on_update(&mut self, _bullet: &mut BulletData, _ctx: &mut BulletCtx) -> ModuleAction {
       ModuleAction::Keep
     }
     fn on_hit(&mut self, _bullet: &mut BulletData, _damage: f32) {}
   }
 
   impl<T: EntityModule> BulletModule for T {
-    fn on_update(&mut self, bullet: &mut BulletData, σ: &Step, _i: &MouseInput) -> ModuleAction {
-      self.on_update(&mut bullet.base, σ)
+    fn on_update(&mut self, bullet: &mut BulletData, ctx: &mut BulletCtx) -> ModuleAction {
+      self.on_update(&mut bullet.base, ctx.σ)
     }
     fn on_hit(&mut self, bullet: &mut BulletData, damage: f32) {
       self.on_hit(&mut bullet.base, damage);

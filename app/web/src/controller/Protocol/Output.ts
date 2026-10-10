@@ -13,7 +13,11 @@ export class OutputPacket {
 
   public input(p: OutputPacket.Input): Bytes {
     const flags =
-      (this.move(p.x) & 0b11) | ((this.move(p.y) & 0b11) << 2) | (p.leftClick ? 16 : 0) | (p.rightClick ? 32 : 0);
+      (this.move(p.x) & 0b11) |
+      ((this.move(p.y) & 0b11) << 2) |
+      (p.leftClick ? 16 : 0) |
+      (p.rightClick ? 32 : 0) |
+      (p.auto ? 64 : 0);
     return new Writer(12).u8(OutputPacket.Opcode.Input).u8(flags).varI32(p.dx).varI32(p.dy).bytes();
   }
 
@@ -49,6 +53,7 @@ export namespace OutputPacket {
     dy: number;
     leftClick: boolean;
     rightClick: boolean;
+    auto: boolean;
   }
   export interface Upgrade {
     stat: number;

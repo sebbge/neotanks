@@ -1,25 +1,65 @@
-use super::{Entity, MAX_LEVEL, Tank, TankData, TankModule, XP_PER_LEVEL, cannon::CannonModel};
-use crate::types::{Angle, Incr, MouseInput, RPoly, Vec2};
+use super::module::ModuleSet;
+use super::{Entity, StatLevel, Tank, TankData, TankRequests, cannon::CannonModel};
+use crate::types::{Angle, Incr, MouseInput, Paint, RPoly, Vec2};
 
-pub type ModuleSet = &'static [fn() -> Box<dyn TankModule>];
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Tags(pub u32);
+impl Tags {
+  pub const NONE: Self = Self(0);
+
+  pub const fn with(self, other: Self) -> Self {
+    Self(self.0 | other.0)
+  }
+
+  #[inline]
+  pub const fn has(self, other: Self) -> bool {
+    self.0 & other.0 == other.0 && other.0 != 0
+  }
+}
+
+#[derive(Clone, Copy)]
+pub struct TankTraits {
+  pub ranked: bool,
+  pub teams: bool,
+  pub levels: bool,
+  pub paint: Option<Paint>,
+  pub tags: Tags,
+}
+impl TankTraits {
+  pub const PLAYABLE: Self = Self { ranked: true, teams: true, levels: true, paint: None, tags: Tags::NONE };
+
+  pub const fn special(paint: Paint) -> Self {
+    Self { ranked: false, teams: false, levels: false, paint: Some(paint), tags: Tags::NONE }
+  }
+
+  pub const fn tagged(self, tags: Tags) -> Self {
+    Self { tags: self.tags.with(tags), ..self }
+  }
+}
+
+#[derive(Clone, Copy)]
+pub struct StatDef {
+  pub id: u8,
+  pub max: u8,
+}
+
 pub struct TankModel {
   pub mid: u16,
+  pub traits: TankTraits,
+  pub stats: &'static [StatDef],
   pub max_health: f32,
   pub bbox: RPoly,
   pub fov: f32,
   pub cadence: f32,
 
   pub speed: f32,
+  pub absorb: f32,
 
   pub modules: ModuleSet,
   pub cannons: &'static [CannonModel],
 }
 impl TankModel {
-  pub fn create(&self, tid: u32, pos: Vec2, name: String, color: u32, xp: u32) -> Tank {
-    let level_idx = XP_PER_LEVEL.binary_search(&xp).map(|idx| idx + 1).unwrap_or_else(|idx| idx);
-    let level = (level_idx as u8).clamp(1, MAX_LEVEL);
-    let stat_points = level.saturating_sub(1);
-
+  pub fn create(&self, tid: u32, pos: Vec2, name: String, xp: u32) -> Tank {
     use std::f32::consts::SQRT_2;
 
     let mut bbox = self.bbox.clone();
@@ -28,6 +68,7 @@ impl TankModel {
       Some(16) => bbox.radius = SQRT_2 * 25.0,
       _ => {}
     };
+    let base_radius = bbox.radius;
 
     Tank {
       data: TankData {
@@ -37,39 +78,56 @@ impl TankModel {
           pos,
           prev_pos: pos,
           vel: Vec2::ZERO,
-          color,
+          paint: self.traits.paint.unwrap_or_default(),
           health: self.max_health,
           max_health: Incr::new(self.max_health),
           damage: Incr::new(5.0),
           bbox,
-          absorb: 1.0,
+          absorb: self.absorb,
           push: 8.0,
         },
         name,
         mid: self.mid,
+        traits: self.traits,
+        team: None,
 
-        base_radius: self.bbox.radius,
+        base_radius,
         fov: Incr::new(self.fov),
-        max_speed: Incr::new(self.speed * 25.5),
         acceleration: Incr::new(self.speed * 2.55),
         xp,
-        level,
-        stat_points,
+        level: 1,
+        stat_points: 0,
+        stats: self.stats.iter().map(|s| StatLevel { id: s.id, value: 0, max: s.max }).collect(),
         kills: 0,
 
         cadence: Incr::new(self.cadence),
         cooldown1: 0.0,
         shot_mask: 0,
+        shot: self
+          .cannons
+          .iter()
+          .find(|c| !c.secondary)
+          .or(self.cannons.first())
+          .map(|c| c.bullet.profile())
+          .unwrap_or_default(),
 
         i_dir: Vec2::ZERO,
         i_angle: Angle::ZERO,
         i_aim: Vec2::ZERO,
         i_mouse: MouseInput { left: false, right: false, pos: Vec2::ZERO },
+        i_auto: false,
+        requests: TankRequests::default(),
+        claimed: 0,
+
+        last_hit_by: None,
+
         t_shoot: 0.0,
         t_invulnerable: 3.0,
+        t_since_hit: f32::INFINITY,
+        t_since_damage: f32::INFINITY,
       },
       modules: self.modules.iter().map(|m| m()).collect(),
-      cannons: self.cannons.iter().map(|c| c.create()).collect(),
+      cannons: self.cannons.iter().enumerate().map(|(i, c)| c.create(i as u8)).collect(),
     }
   }
 }
@@ -77,10 +135,13 @@ impl TankModel {
 pub trait TankFactory {
   const MODEL: TankModel;
 
-  fn spawn(tid: u32, pos: Vec2, name: String) -> Tank;
+  fn spawn(tid: u32, pos: Vec2, name: String) -> Tank {
+    Self::MODEL.create(tid, pos, name, 0)
+  }
 
   fn spawn_from(prev: &TankData) -> Tank {
-    let mut next = Self::MODEL.create(prev.id, prev.pos, prev.name.clone(), prev.color, prev.xp);
+    let mut next = Self::MODEL.create(prev.id, prev.pos, prev.name.clone(), prev.xp);
+    next.set_team(prev.team);
     next.base.serial = prev.base.serial;
     next.base.prev_pos = prev.base.prev_pos;
     next.base.vel = prev.base.vel;
@@ -98,6 +159,13 @@ pub trait TankFactory {
     next.i_angle = prev.i_angle;
     next.i_aim = prev.i_aim;
     next.i_mouse = prev.i_mouse;
+    next.i_auto = prev.i_auto;
+    next.last_hit_by = prev.last_hit_by;
+    next.t_since_hit = prev.t_since_hit;
+    next.t_since_damage = prev.t_since_damage;
+    next.t_invulnerable = prev.t_invulnerable;
+    next.cooldown1 = prev.cooldown1.min(next.cadence.actual());
+    next.shot_mask = prev.shot_mask;
     next
   }
 }

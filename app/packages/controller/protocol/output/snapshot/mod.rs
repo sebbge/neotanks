@@ -2,7 +2,7 @@ use crate::protocol::wire::WireWrite;
 use bytes::{Bytes, BytesMut};
 use engine::entity::{Bullet, Shape, Tank};
 use engine::types::{Rect, Vec2};
-use engine::world::{GridEntity, View, Visible, WorldManager};
+use engine::world::{GridEntity, View, Visible, World};
 
 #[cfg(test)]
 mod tests;
@@ -11,7 +11,7 @@ mod track;
 
 mod view;
 pub use view::ClientView;
-use view::Record;
+use view::{Radar, Record};
 
 mod replicate;
 use replicate::{Cx, Replicate};
@@ -19,6 +19,7 @@ use replicate::{Cx, Replicate};
 pub struct Viewpoint {
   pub center: Vec2,
   pub fov: f32,
+  pub target: Option<GridEntity>,
 }
 
 #[derive(Default)]
@@ -42,11 +43,11 @@ impl Updates {
     self.count += 1;
   }
 
-  fn spawn<E: Replicate>(&mut self, slot: u32, mask: u8, e: &E, fields: &BytesMut) {
+  fn spawn<E: Replicate>(&mut self, slot: u32, mask: u8, e: &E, cx: &Cx, fields: &BytesMut) {
     self.buf.var_u32(slot);
     self.buf.u8(mask | Record::F_SPAWN);
     self.buf.u8(E::KIND);
-    e.header(&mut self.buf);
+    e.header(&mut self.buf, cx);
     self.buf.extend_from_slice(fields);
     self.count += 1;
   }
@@ -77,6 +78,7 @@ pub struct Encoder {
   fields: BytesMut,
   own: BytesMut,
   visible: Visible,
+  radar: Radar,
 }
 impl Encoder {
   pub(super) const OPCODE: u8 = 0x02;
@@ -86,14 +88,7 @@ impl Encoder {
   const UPDATES: u8 = 1 << 2;
   const SELF: u8 = 1 << 3;
 
-  pub fn snapshot(
-    &mut self,
-    view: &mut ClientView,
-    world: &WorldManager,
-    viewpoint: Viewpoint,
-    tick: u32,
-    dt: f32,
-  ) -> Bytes {
+  pub fn snapshot(&mut self, view: &mut ClientView, world: &World, viewpoint: Viewpoint, tick: u32, dt: f32) -> Bytes {
     self.removals.clear();
     self.updates.clear();
     self.own.clear();
@@ -120,7 +115,10 @@ impl Encoder {
     self.replicate::<Bullet>(view, world, inner, stamp, &cx);
 
     let slot = view.slot_of(GridEntity::Tank(view.player_id));
-    let own_mask = view.sent.write(&mut self.own, slot, world.tank(view.player_id));
+    let focus = view.focus(viewpoint.target);
+    let tank = world.tank(view.player_id);
+    let own_mask = view.sent.write(&mut self.own, slot, focus, tank, world.rules().regen_delay)
+      | self.write_radar(view, world, outer, tick);
 
     let (removals, updates) = (&self.removals, &self.updates);
     let out = &mut self.out;
@@ -154,7 +152,7 @@ impl Encoder {
     out.split().freeze()
   }
 
-  fn replicate<E: Replicate>(&mut self, view: &mut ClientView, world: &WorldManager, inner: Rect, stamp: u32, cx: &Cx) {
+  fn replicate<E: Replicate>(&mut self, view: &mut ClientView, world: &World, inner: Rect, stamp: u32, cx: &Cx) {
     let Self { visible, fields, updates, .. } = self;
     for &id in E::ids(visible) {
       let Some(e) = E::get(world, id) else { continue };
@@ -170,10 +168,18 @@ impl Encoder {
           e.init(&mut rec);
           let mask = e.diff(&mut rec, fields, cx, true);
           let slot = view.alloc(rec);
-          updates.spawn(slot, mask, e, fields);
+          updates.spawn(slot, mask, e, cx, fields);
         }
         None => {}
       }
     }
+  }
+
+  fn write_radar(&mut self, view: &mut ClientView, world: &World, near: Rect, tick: u32) -> u8 {
+    if !tick.is_multiple_of(Radar::EVERY) {
+      return 0;
+    }
+    self.radar.scan(world, view.player_id, near);
+    view.sent.write_radar(&mut self.own, &self.radar)
   }
 }

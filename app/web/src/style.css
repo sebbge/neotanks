@@ -4,12 +4,89 @@
   box-sizing: border-box;
 }
 
+:root {
+  --world: #c4c4cd;
+  --overlay-inner: rgba(30, 30, 40, 0.35);
+  --overlay-outer: rgba(15, 15, 25, 0.6);
+  --card-bg: #eeebe5;
+  --card-sheen: rgba(255, 255, 255, 0.55);
+  --card-border: #555;
+  --card-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+  --card-highlight: rgba(255, 255, 255, 0.95);
+  --card-lowlight: rgba(0, 0, 0, 0.05);
+  --title: #3b3b3b;
+  --title-shadow: #c4c0b8;
+  --title-highlight: rgba(255, 255, 255, 0.5);
+  --muted: #888;
+  --control-bg: #e8e6e1;
+  --control-bg-hover: #dfddda;
+  --control-bg-active: #d8d6d1;
+  --control-text: #3b3b3b;
+  --control-text-shadow: rgba(255, 255, 255, 0.4);
+  --control-border: #999;
+  --control-ledge: #888;
+  --chevron: #777;
+  --divider: rgba(0, 0, 0, 0.06);
+  --input-bg: #fff;
+  --input-border: #bbb;
+  --placeholder: #b0b0b0;
+  --moon: #b7a3f0;
+  --moon-stroke: #7a64b8;
+  --sun: #ffd780;
+  --sun-stroke: #c9973a;
+  --play-bg: #82e179;
+  --play-bg-hover: #72d669;
+  --play-border: #5fad58;
+  --play-ledge: #4a8a44;
+  --wait-bg: #d4a85a;
+  --wait-border: #b08a3e;
+  --wait-ledge: #8e7032;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --world: #24242a;
+  --overlay-inner: rgba(8, 8, 14, 0.4);
+  --overlay-outer: rgba(4, 4, 10, 0.75);
+  --card-bg: #2a2a31;
+  --card-sheen: rgba(255, 255, 255, 0.035);
+  --card-border: #16161b;
+  --card-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+  --card-highlight: rgba(255, 255, 255, 0.06);
+  --card-lowlight: rgba(0, 0, 0, 0.18);
+  --title: #ececf1;
+  --title-shadow: #16161b;
+  --title-highlight: rgba(255, 255, 255, 0.04);
+  --muted: #8b8b99;
+  --control-bg: #363640;
+  --control-bg-hover: #3e3e49;
+  --control-bg-active: #31313a;
+  --control-text: #e4e4ea;
+  --control-text-shadow: rgba(0, 0, 0, 0.45);
+  --control-border: #4b4b57;
+  --control-ledge: #1b1b21;
+  --chevron: #9a9aa8;
+  --divider: rgba(255, 255, 255, 0.05);
+  --input-bg: #1f1f25;
+  --input-border: #46464f;
+  --placeholder: #6b6b78;
+  --play-bg: #58b350;
+  --play-bg-hover: #4fa847;
+  --play-border: #3f823a;
+  --play-ledge: #2c5c28;
+  --wait-bg: #b38a45;
+  --wait-border: #8a6a31;
+  --wait-ledge: #634c23;
+  color-scheme: dark;
+}
+
 html,
 body {
   width: 100%;
   height: 100%;
   overflow: hidden;
   font-family: 'Fredoka', 'Segoe UI', sans-serif;
+  background: var(--world);
 }
 
 #app {
@@ -40,7 +117,7 @@ app > canvas {
   height: 100%;
   justify-content: center;
   align-items: center;
-  background: radial-gradient(ellipse at center, rgba(30, 30, 40, 0.35) 0%, rgba(15, 15, 25, 0.6) 100%);
+  background: radial-gradient(ellipse at center, var(--overlay-inner) 0%, var(--overlay-outer) 100%);
   overflow: hidden;
 }
 
@@ -55,17 +132,22 @@ app > canvas {
   min-width: 22rem;
   max-width: 360px;
   width: 100%;
-  background: #f2f0eb;
+  background-color: var(--card-bg);
+  background-image: linear-gradient(180deg, var(--card-sheen) 0%, transparent 65%);
   padding: 36px 32px 28px;
   border-radius: 14px;
-  border: 3px solid #555;
+  border: 3px solid var(--card-border);
   box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.25),
-    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    var(--card-shadow),
+    inset 0 1px 0 var(--card-highlight),
+    inset 0 -2px 0 var(--card-lowlight);
   display: flex;
   flex-direction: column;
   gap: 14px;
   text-align: center;
+  transition:
+    background-color 0.25s,
+    border-color 0.25s;
 
   transform: scale(1.25);
 }
@@ -73,14 +155,15 @@ app > canvas {
 #join-screen h1 {
   font-family: 'Fredoka', sans-serif;
   font-weight: 700;
-  color: #3b3b3b;
+  color: var(--title);
   font-size: 3rem;
   letter-spacing: -1px;
   line-height: 1;
   margin-bottom: 0;
   text-shadow:
-    2px 2px 0 #c4c0b8,
-    -1px -1px 0 rgba(255, 255, 255, 0.5);
+    2px 2px 0 var(--title-shadow),
+    -1px -1px 0 var(--title-highlight);
+  transition: color 0.25s;
 }
 
 #join-screen h1 .dot {
@@ -91,7 +174,7 @@ app > canvas {
 .tagline {
   font-size: 0.95rem;
   font-weight: 500;
-  color: #888;
+  color: var(--muted);
   margin-top: -6px;
   margin-bottom: 4px;
   letter-spacing: 0.5px;
@@ -111,7 +194,7 @@ app > canvas {
   margin-left: 4px;
   font-size: 0.75rem;
   font-weight: 600;
-  color: #888;
+  color: var(--muted);
   margin-bottom: 2px;
   letter-spacing: 0.5px;
 }
@@ -129,28 +212,30 @@ app > canvas {
   justify-content: space-between;
   width: 100%;
   padding: 10px 14px;
-  background: #e8e6e1;
-  color: #3b3b3b;
-  border: 3px solid #999;
+  background: var(--control-bg);
+  color: var(--control-text);
+  border: 3px solid var(--control-border);
   border-radius: 8px;
   font-size: 14px;
   font-weight: 600;
   font-family: 'Fredoka', sans-serif;
   cursor: pointer;
-  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.4);
+  text-shadow: 1px 1px 0 var(--control-text-shadow);
   transition:
     transform 0.1s,
     background 0.12s,
-    box-shadow 0.12s;
+    box-shadow 0.12s,
+    border-color 0.25s,
+    color 0.25s;
   box-shadow:
-    0 3px 0 #888,
+    0 3px 0 var(--control-ledge),
     0 4px 8px rgba(0, 0, 0, 0.1);
 }
 
 .cs-trigger:hover {
-  background: #dfddda;
+  background: var(--control-bg-hover);
   box-shadow:
-    0 3px 0 #888,
+    0 3px 0 var(--control-ledge),
     0 5px 10px rgba(0, 0, 0, 0.13);
 }
 
@@ -158,9 +243,9 @@ app > canvas {
 .custom-select.open .cs-trigger {
   transform: translateY(2px);
   box-shadow:
-    0 1px 0 #888,
+    0 1px 0 var(--control-ledge),
     0 2px 4px rgba(0, 0, 0, 0.08);
-  background: #d8d6d1;
+  background: var(--control-bg-active);
 }
 
 .cs-label {
@@ -174,7 +259,7 @@ app > canvas {
 .cs-chevron {
   margin-left: 8px;
   font-size: 11px;
-  color: #777;
+  color: var(--chevron);
   transition: transform 0.2s ease;
   flex-shrink: 0;
 }
@@ -188,11 +273,11 @@ app > canvas {
   top: calc(100% + 6px);
   left: 0;
   right: 0;
-  background: #f2f0eb;
-  border: 3px solid #999;
+  background: var(--card-bg);
+  border: 3px solid var(--control-border);
   border-radius: 8px;
   box-shadow:
-    0 3px 0 #888,
+    0 3px 0 var(--control-ledge),
     0 6px 20px rgba(0, 0, 0, 0.18);
   z-index: 100;
   overflow: hidden;
@@ -219,7 +304,7 @@ app > canvas {
   font-size: 14px;
   font-weight: 500;
   font-family: 'Fredoka', sans-serif;
-  color: #3b3b3b;
+  color: var(--control-text);
   cursor: pointer;
   transition: background 0.1s;
 }
@@ -234,26 +319,28 @@ app > canvas {
 }
 
 .cs-option + .cs-option {
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  border-top: 1px solid var(--divider);
 }
 
 #name-input {
   padding: 14px 16px;
-  border: 2.5px solid #bbb;
+  border: 2.5px solid var(--input-border);
   border-radius: 8px;
   font-size: 16px;
   font-family: 'Fredoka', sans-serif;
   font-weight: 500;
-  color: #3b3b3b;
-  background: #fff;
+  color: var(--control-text);
+  background: var(--input-bg);
   outline: none;
   transition:
     border-color 0.2s,
-    box-shadow 0.2s;
+    box-shadow 0.2s,
+    background-color 0.25s,
+    color 0.25s;
 }
 
 #name-input::placeholder {
-  color: #b0b0b0;
+  color: var(--placeholder);
   font-weight: 400;
 }
 
@@ -264,9 +351,9 @@ app > canvas {
 
 #play-btn {
   padding: 14px;
-  background: #82e179;
+  background: var(--play-bg);
   color: #fff;
-  border: 3px solid #5fad58;
+  border: 3px solid var(--play-border);
   border-radius: 8px;
   font-size: 20px;
   font-weight: 700;
@@ -277,31 +364,32 @@ app > canvas {
   transition:
     transform 0.1s,
     background 0.15s,
-    box-shadow 0.15s;
+    box-shadow 0.15s,
+    border-color 0.25s;
   box-shadow:
-    0 3px 0 #4a8a44,
+    0 3px 0 var(--play-ledge),
     0 4px 8px rgba(0, 0, 0, 0.15);
 }
 
 #play-btn:hover {
-  background: #72d669;
+  background: var(--play-bg-hover);
   box-shadow:
-    0 3px 0 #4a8a44,
+    0 3px 0 var(--play-ledge),
     0 6px 12px rgba(0, 0, 0, 0.18);
 }
 
 #play-btn:active {
   transform: translateY(2px);
   box-shadow:
-    0 1px 0 #4a8a44,
+    0 1px 0 var(--play-ledge),
     0 2px 4px rgba(0, 0, 0, 0.12);
 }
 
 #play-btn.connecting {
-  background: #d4a85a;
-  border-color: #b08a3e;
+  background: var(--wait-bg);
+  border-color: var(--wait-border);
   box-shadow:
-    0 3px 0 #8e7032,
+    0 3px 0 var(--wait-ledge),
     0 4px 8px rgba(0, 0, 0, 0.15);
   opacity: 0.85;
   cursor: default;
@@ -309,7 +397,7 @@ app > canvas {
 }
 
 #play-btn.connecting:hover {
-  background: #d4a85a;
+  background: var(--wait-bg);
 }
 
 @keyframes pulse-connect {
@@ -320,6 +408,95 @@ app > canvas {
   50% {
     opacity: 0.6;
   }
+}
+
+#theme-toggle {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 3;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  background: var(--control-bg);
+  border: 3px solid var(--control-border);
+  border-radius: 12px;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow:
+    0 3px 0 var(--control-ledge),
+    0 4px 10px rgba(0, 0, 0, 0.2);
+  transition:
+    transform 0.1s,
+    background 0.12s,
+    box-shadow 0.12s,
+    border-color 0.25s;
+}
+
+#theme-toggle:hover {
+  background: var(--control-bg-hover);
+  box-shadow:
+    0 3px 0 var(--control-ledge),
+    0 6px 14px rgba(0, 0, 0, 0.24);
+}
+
+#theme-toggle:active {
+  transform: translateY(2px);
+  background: var(--control-bg-active);
+  box-shadow:
+    0 1px 0 var(--control-ledge),
+    0 2px 4px rgba(0, 0, 0, 0.12);
+}
+
+#theme-toggle:focus-visible {
+  outline: 3px solid rgba(133, 227, 125, 0.6);
+  outline-offset: 2px;
+}
+
+#theme-toggle .icon {
+  grid-area: 1 / 1;
+  width: 28px;
+  height: 28px;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.25s;
+}
+
+#theme-toggle .icon-moon {
+  fill: var(--moon);
+  stroke: var(--moon-stroke);
+}
+
+#theme-toggle .icon-sun {
+  fill: var(--sun);
+  stroke: var(--sun-stroke);
+}
+
+#theme-toggle .icon-sun .rays {
+  stroke-width: 2.4;
+}
+
+#theme-toggle .icon-sun,
+:root[data-theme='dark'] #theme-toggle .icon-moon {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.4);
+}
+
+:root[data-theme='dark'] #theme-toggle .icon-sun {
+  opacity: 1;
+  transform: rotate(0) scale(1);
+}
+
+#theme-toggle:hover .icon-moon {
+  transform: rotate(-14deg);
+}
+
+:root[data-theme='dark'] #theme-toggle:hover .icon-sun {
+  transform: rotate(45deg);
 }
 
 ::-webkit-scrollbar {

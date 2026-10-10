@@ -1,8 +1,19 @@
 pub mod cannon;
-use super::{Bullet, Entity};
-use crate::types::{Angle, Incr, MouseInput, Radians, Vec2};
+pub mod factory;
+mod fire;
+mod progress;
+pub use progress::StatLevel;
 
-use module::TankModule;
+use super::{
+  Entity,
+  bullet::{Owner, ShotProfile},
+  shape::ShapeData,
+};
+use crate::types::{Angle, Incr, MouseInput, Paint, Radians, Team, Vec2};
+use factory::TankTraits;
+
+use crate::world::sim::Effects;
+use module::{Contact, TankModule};
 #[non_exhaustive]
 pub struct Tank {
   pub(crate) data: TankData,
@@ -10,121 +21,43 @@ pub struct Tank {
   pub(crate) cannons: Vec<cannon::Cannon>,
 }
 impl Tank {
-  pub(crate) fn shoot(&mut self, ids: &crate::Ids) -> Vec<Bullet> {
-    if !self.data.i_mouse.left {
-      return Vec::new();
-    }
-
-    let cadence = self.cadence.actual();
-    if cadence <= 0.0 {
-      return Vec::new();
-    }
-
-    if self.cooldown1 <= 0.0 {
-      self.cooldown1 = cadence;
-      self.shot_mask = 0;
-    }
-
-    let secondary = self.cooldown1 <= cadence / 2.0;
-    let mask = if secondary { 0b10 } else { 0b01 };
-
-    if (self.shot_mask & mask) != 0 {
-      return Vec::new();
-    }
-
-    let pellets: usize =
-      self.cannons.iter().filter(|c| c.barrel.secondary == secondary).map(|c| c.barrel.pellets as usize).sum();
-
-    if pellets == 0 {
-      return Vec::new();
-    }
-
-    let mut bullets = Vec::with_capacity(pellets);
-    {
-      let mut ids_guard = ids.lock().unwrap();
-
-      for c in &mut self.cannons {
-        if c.barrel.secondary == secondary {
-          c.fire_into(&mut self.data, &mut ids_guard, &mut bullets);
-        }
-      }
-    }
-
-    self.shot_mask |= mask;
-
-    if !self.modules.is_empty() {
-      for bullet in &mut bullets {
-        for m in &self.modules {
-          m.pre_shoot(&mut self.data, bullet);
-        }
-      }
-    }
-
-    bullets
+  pub(crate) fn input(&mut self, new_dir: Vec2, aim: Vec2, left: bool, right: bool, auto: bool) {
+    self.data.set_input(new_dir, aim, left, right);
+    self.data.i_auto = auto;
   }
 
-  pub(crate) fn input(&mut self, new_dir: Vec2, aim: Vec2, left: bool, right: bool) {
-    self.i_dir = new_dir.normalized();
-    if aim.length_squared() > 0.0 {
-      let (x, y) = aim.split();
-      self.i_angle = Angle::radians(y.atan2(x));
-    }
-    self.i_aim = aim;
-    self.i_mouse.left = left;
-    self.i_mouse.right = right;
-    self.i_mouse.pos = self.pos + aim;
+  pub(crate) fn touch(&mut self, shape: &ShapeData, fx: &mut Effects) -> Contact {
+    let data = &self.data;
+    self.modules.iter_mut().map(|m| m.touch(data, shape, fx)).max().unwrap_or(Contact::Hit)
   }
 
-  pub fn xp(&mut self, amount: u32) {
-    self.xp += amount;
-    for b in &self.modules {
-      b.on_gain_xp(&mut self.data, amount);
+  pub fn owner(&self) -> Owner {
+    Owner {
+      id: self.id,
+      team: self.team,
+      pos: self.pos,
+      radius: self.bbox.radius,
+      mouse: self.i_mouse,
+      auto: self.i_auto,
     }
   }
 
-  pub(crate) fn set_level(&mut self, level: u8) {
-    let level = level.clamp(1, MAX_LEVEL);
-    let spent: u32 = self.stats().iter().map(|&(_, value, _)| value as u32).sum();
-    self.xp = XP_PER_LEVEL[level as usize - 1];
-    self.level = level;
-    self.stat_points = (level as u32 - 1).saturating_sub(spent) as u8;
+  pub fn set_team(&mut self, team: Option<Team>) -> bool {
+    if team.is_some() && !self.traits.teams {
+      return false;
+    }
+    self.team = team;
+    self.paint = self.traits.paint.unwrap_or(team.map_or(Paint::Auto, Paint::Team));
+    true
+  }
+
+  pub(crate) fn set_health(&mut self, health: f32) {
+    self.health = health.clamp(1.0, self.max_health.actual());
   }
 
   #[inline]
   pub fn cannons(&self) -> &[cannon::Cannon] {
     &self.cannons
-  }
-
-  pub(crate) fn upgrade_stat(&mut self, stat_index: u8) -> bool {
-    if self.stat_points == 0 {
-      return false;
-    }
-    let upgraded = self.modules.iter_mut().any(|m| {
-      if m.stat_id() == Some(stat_index) && m.stat_get() < m.stat_max() {
-        m.stat_upgrade();
-        true
-      } else {
-        false
-      }
-    });
-    if upgraded {
-      self.stat_points -= 1;
-    }
-    upgraded
-  }
-
-  pub fn stats(&self) -> Vec<(u8, u8, u8)> {
-    self.modules.iter().filter_map(|m| Some((m.stat_id()?, m.stat_get()?, m.stat_max()?))).collect()
-  }
-
-  pub(crate) fn inherit_stats(&mut self, stats: &[(u8, u8, u8)]) {
-    for m in &mut self.modules {
-      let Some(id) = m.stat_id() else { continue };
-      let Some(&(_, value, _)) = stats.iter().find(|(sid, _, _)| *sid == id) else { continue };
-      for _ in 0..value {
-        m.stat_upgrade();
-      }
-    }
   }
 }
 impl Tank {
@@ -132,8 +65,18 @@ impl Tank {
     self.modules.push(m());
   }
 
-  pub fn prepend_module(&mut self, m: fn() -> Box<dyn TankModule>) {
-    self.modules.insert(0, m());
+  pub fn prepend_module(&mut self, m: Box<dyn TankModule>) {
+    self.modules.insert(0, m);
+  }
+
+  pub(crate) fn take_persistent(&mut self) -> Vec<Box<dyn TankModule>> {
+    let (taken, kept) = std::mem::take(&mut self.modules).into_iter().partition(|m| m.persistent());
+    self.modules = kept;
+    taken
+  }
+
+  pub(crate) fn adopt(&mut self, modules: Vec<Box<dyn TankModule>>) {
+    self.modules.splice(0..0, modules);
   }
 }
 
@@ -142,16 +85,18 @@ pub struct TankData {
   pub base: Entity,
   pub name: String,
   pub mid: u16,
+  pub traits: TankTraits,
+  pub team: Option<Team>,
 
   pub base_radius: f32,
   pub fov: Incr<f32>,
 
-  pub max_speed: Incr<f32>,
   pub acceleration: Incr<f32>,
 
   pub xp: u32,
   pub level: u8,
   pub stat_points: u8,
+  pub stats: Vec<StatLevel>,
   pub kills: u32,
 
   // cannons
@@ -159,31 +104,80 @@ pub struct TankData {
   pub cooldown1: f32,     // (s) time remaining in current firing cycle
   pub shot_mask: u8,      // bit0: primary half fired, bit1: secondary half fired
 
+  pub shot: ShotProfile,
+
   // user input
   pub i_dir: Vec2,
   pub i_angle: Angle<Radians>,
   pub i_aim: Vec2,
   pub i_mouse: MouseInput,
+  pub i_auto: bool,
+  pub requests: TankRequests,
+  pub claimed: u16,
+
+  pub last_hit_by: Option<u32>,
 
   // timers
   pub t_shoot: f32,
   pub t_invulnerable: f32,
+  pub t_since_hit: f32,
+  pub t_since_damage: f32,
+}
+impl TankData {
+  #[inline]
+  pub fn scale(&self) -> f32 {
+    self.bbox.radius / self.base_radius.max(1.0)
+  }
+
+  pub fn set_input(&mut self, dir: Vec2, aim: Vec2, left: bool, right: bool) {
+    self.i_dir = dir.normalized();
+    if aim.length_squared() > 0.0 {
+      self.i_angle = Angle::radians(aim.angle());
+    }
+    self.i_aim = aim;
+    self.i_mouse.left = left;
+    self.i_mouse.right = right;
+    self.i_mouse.pos = self.pos + aim;
+  }
+
+  pub(crate) fn mark_hit(&mut self, by: Option<u32>) {
+    if by != Some(self.id) {
+      self.last_hit_by = by;
+      self.t_since_hit = 0.0;
+    }
+  }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct TankRequests {
+  pub upgrade: Option<u8>,
+  pub evolve: Option<u16>,
 }
 
 // =
 mod traits {
   use crate::entity::*;
-  use crate::world::sim::{Perception, Step};
+  use crate::world::sim::Ctx;
 
   impl Updatable for Tank {
-    type Ctx = Perception;
-    fn update(&mut self, σ: &Step, world: &Self::Ctx) {
+    type Ctx<'a> = Ctx<'a>;
+    fn update(&mut self, ctx: &mut Ctx<'_>) {
+      let σ = ctx.σ;
       self.i_mouse.pos = self.pos + self.i_aim;
       self.cooldown1 = (self.cooldown1 - σ.dt).max(0.0);
       self.t_shoot = (self.t_shoot - σ.dt).max(0.0);
       self.t_invulnerable = (self.t_invulnerable - σ.dt).max(0.0);
+      self.t_since_hit += σ.dt;
+      self.t_since_damage += σ.dt;
 
-      self.modules.retain_mut(|m| m.on_update(&mut self.data, σ, world).keep());
+      self.modules.retain_mut(|m| m.on_update(&mut self.data, ctx).keep());
+
+      if let Some(stat) = self.requests.upgrade.take() {
+        self.upgrade_stat(stat);
+      }
+      if self.t_invulnerable > 0.0 && (self.i_mouse.left || self.i_dir != crate::types::Vec2::ZERO) {
+        self.t_invulnerable = 0.0;
+      }
 
       self.pos = σ.bounds.clamp_circle(self.pos, self.bbox.radius + 1.0);
 
@@ -209,6 +203,9 @@ mod traits {
       for m in &mut self.modules {
         m.on_hit(&mut self.data, damage);
       }
+      if damage > 0.0 && !self.is_dead() {
+        self.t_since_damage = 0.0;
+      }
     }
   }
 
@@ -222,50 +219,43 @@ mod traits {
 }
 
 //
-pub mod factory;
 pub mod module {
   use super::TankData;
   use crate::entity::bullet::BulletData;
+  use crate::entity::shape::ShapeData;
   use crate::entity::{EntityModule, ModuleAction};
-  use crate::world::sim::{Perception, Step};
+  use crate::world::sim::{Ctx, Effects};
 
   pub type ModuleSet = &'static [fn() -> Box<dyn TankModule>];
 
   pub trait TankModule: Send + Sync {
-    fn stat_id(&self) -> Option<u8> {
-      None
+    fn persistent(&self) -> bool {
+      false
     }
-    fn stat_get(&self) -> Option<u8> {
-      None
-    }
-    fn stat_max(&self) -> Option<u8> {
-      None
-    }
-    fn stat_upgrade(&mut self) {}
-    fn pre_shoot(&self, _tank: &mut TankData, _bullet: &mut BulletData) {}
+    fn pre_shoot(&mut self, _tank: &mut TankData, _bullet: &mut BulletData) {}
 
-    fn on_update(&mut self, _tank: &mut TankData, _σ: &Step, _world: &Perception) -> ModuleAction {
+    fn on_update(&mut self, _tank: &mut TankData, _ctx: &mut Ctx) -> ModuleAction {
       ModuleAction::Keep
     }
     fn on_hit(&mut self, _tank: &mut TankData, _damage: f32) {}
-    fn on_gain_xp(&self, _tank: &mut TankData, _xp: u32) {}
+    fn on_level_up(&mut self, _tank: &mut TankData, _level: u8) {}
+    fn touch(&mut self, _tank: &TankData, _shape: &ShapeData, _fx: &mut Effects) -> Contact {
+      Contact::Hit
+    }
+  }
+
+  #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+  pub enum Contact {
+    Hit,
+    Push,
   }
 
   impl<T: EntityModule> TankModule for T {
-    fn on_update(&mut self, base: &mut TankData, σ: &Step, _world: &Perception) -> ModuleAction {
-      self.on_update(&mut base.base, σ)
+    fn on_update(&mut self, base: &mut TankData, ctx: &mut Ctx) -> ModuleAction {
+      self.on_update(&mut base.base, ctx.σ)
     }
     fn on_hit(&mut self, base: &mut TankData, damage: f32) {
       self.on_hit(&mut base.base, damage);
     }
   }
 }
-
-//
-// TODO: gamerules
-pub const MAX_LEVEL: u8 = 50;
-pub const XP_PER_LEVEL: [u32; MAX_LEVEL as usize] = [
-  0, 30, 91, 174, 276, 394, 527, 675, 836, 1009, 1194, 1391, 1599, 1817, 2046, 2285, 2533, 2792, 3059, 3335, 3621,
-  3914, 4217, 4528, 4847, 5174, 5509, 5852, 6203, 6561, 6927, 7300, 7680, 8068, 8462, 8864, 9273, 9688, 10111, 10540,
-  10975, 11418, 11866, 12322, 12783, 13251, 13726, 14206, 14693, 15186,
-];

@@ -1,4 +1,5 @@
 import {Camera} from './camera';
+import {Theme} from '@/theme';
 export class Canvas {
   private canvas: HTMLCanvasElement;
   public camera: Camera;
@@ -42,6 +43,25 @@ export class Canvas {
       this.darkCache.set(key, out);
     }
     return out;
+  }
+
+  private toneCache = new Map<string, string>();
+
+  public tone(hex: string) {
+    const {tone, background} = Theme.palette;
+    if (tone === 0) return hex;
+    const key = `${background}|${hex}`;
+    let out = this.toneCache.get(key);
+    if (out === undefined) {
+      out = this.blendTo(hex, background, tone);
+      if (this.toneCache.size > 4096) this.toneCache.clear();
+      this.toneCache.set(key, out);
+    }
+    return out;
+  }
+
+  public edge(hex: string) {
+    return this.darkenColor(hex, Theme.palette.edge);
   }
 
   private computeDarken(hex: string, intensity: number) {

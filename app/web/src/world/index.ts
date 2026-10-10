@@ -10,6 +10,7 @@ export class World {
   public update: Updater;
   public render: Renderer;
   public bounds: Rect | null = null;
+  public bases: Protocol.Packet.Input.Base[] = [];
 
   constructor(canvas: HTMLCanvasElement, defs: Protocol.Defs) {
     this.entities = new Entities();
@@ -31,8 +32,14 @@ export class World {
     this.bounds = bounds;
   }
 
+  public setBases(bases: Protocol.Packet.Input.Base[]) {
+    this.bases = bases;
+    this.render.bases = bases;
+  }
+
   public setTickRate(rate: number) {
     this.update.clock.rate = rate;
+    this.render.tickRate = rate;
   }
 
   public setXpTable(table: number[]) {
@@ -47,16 +54,17 @@ export class World {
     return slot === null ? undefined : this.entities.get(slot);
   }
 
-  public isAlive(entity: Entity): boolean {
-    return this.entities.get(entity.slot) === entity;
-  }
-
   public spectate(dt: number, pos: Vec2, fov?: number, smooth?: number) {
     this.render.canvas.camera.follow(dt, pos, fov, smooth);
   }
 
-  public spectateTarget(target: Entity | null, dt: number) {
-    if (target && this.isAlive(target)) this.spectate(dt, target.pos);
+  public spectateFocus(dt: number, fov: number) {
+    const focus = this.update.self.focus;
+    const target = focus && 'slot' in focus ? this.entity(focus.slot) : undefined;
+    const base = focus && 'base' in focus ? this.bases.find((b) => b.team === focus.base) : undefined;
+    if (target) this.spectate(dt, target.pos, fov);
+    else if (base) this.spectate(dt, base.area.center(), fov);
+    else if (this.bounds) this.spectate(dt, this.bounds.center(), fov);
   }
 }
 

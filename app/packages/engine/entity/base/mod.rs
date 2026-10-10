@@ -1,5 +1,5 @@
 use crate::{
-  types::{Incr, RPoly, Vec2},
+  types::{Incr, Paint, RPoly, Vec2},
   world::sim::Step,
 };
 
@@ -14,7 +14,7 @@ pub struct Entity {
   pub pos: Vec2,
   pub prev_pos: Vec2,
   pub vel: Vec2,
-  pub color: u32,
+  pub paint: Paint,
 
   pub health: f32,
   pub max_health: Incr<f32>,
@@ -64,11 +64,11 @@ impl Entity {
 }
 
 mod physics {
-  use crate::{types::Vec2, world::sim::Step};
+  use crate::types::Vec2;
 
   pub trait Updatable {
-    type Ctx;
-    fn update(&mut self, σ: &Step, ctx: &Self::Ctx);
+    type Ctx<'a>;
+    fn update(&mut self, ctx: &mut Self::Ctx<'_>);
   }
 
   pub trait Physics {
@@ -113,9 +113,6 @@ mod physics {
     const PAIR_DMG_FACTOR: f32 = 1.0;
 
     fn collide(&mut self, other: &mut T) -> Option<(bool, bool)> {
-      if self.entity().id == other.entity().id {
-        return None;
-      }
       if self.entity().is_dead() || other.entity().is_dead() {
         return None;
       }
@@ -127,6 +124,18 @@ mod physics {
       self.damage(other, Self::PAIR_DMG_FACTOR);
 
       Some((self.entity().is_dead(), other.entity().is_dead()))
+    }
+
+    fn touching(&self, other: &T) -> bool {
+      !self.entity().is_dead() && !other.entity().is_dead() && self.entity().overlaps(other.entity())
+    }
+
+    fn separate(&mut self, other: &mut T) -> bool {
+      let touching = self.touching(other);
+      if touching {
+        self.knockback(other);
+      }
+      touching
     }
   }
 }

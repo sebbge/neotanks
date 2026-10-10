@@ -3,271 +3,66 @@ use super::*;
 
 pub struct Basic;
 impl TankFactory for Basic {
-  const MODEL: TankModel = TankModel {
-    mid: 0,
-    bbox: RPoly::circle(50.0),
-    fov: TankFov::Nearest.scale(),
-
-    max_health: 50.0,
-    cadence: 0.6,
-    speed: 1.0,
-
-    modules: &[
-      // mod_!(BotAI),
-      mod_!(BasicMovement(false)),
-      mod_!(BasicDamage),
-      mod_!(Upgradable),
-      mod_!(Recoil(1.0)),
-      //# stats
-      mod_!(HealthRegen),
-      mod_!(MaxHealth),
-      mod_!(BodyDamage),
-      mod_!(BulletSpeed),
-      mod_!(BulletPenetration),
-      mod_!(BulletDamage),
-      mod_!(Reload),
-      mod_!(MovementSpeed),
-    ],
-    cannons: &[CannonModel {
-      dist: Vec2::new(46.0, 0.0),
-      angle_offset: Angle::new(0.0),
-      bbox: IPoly::rectangle(49.0),
-
-      secondary: false,
-      bullet: &BulletModel {
-        bbox: RPoly::circle(1.0),
-        speed: 1.0,
-        health: 1.0,
-        damage: 1.0,
-        lifetime: 1.0,
-        absorb: 1.0,
-
-        weak: false,
-        modules: &[mod_!(Projectile), mod_!(BasicDamage)],
-      },
-      pellets: 1,
-      spread: 0.08,
-      retract: 0.2,
-    }],
-  };
-
-  fn spawn(tid: u32, pos: Vec2, name: String) -> Tank {
-    use rand::Rng;
-    let mut rng = rand::rng();
-
-    let color = [TankColor::Red, TankColor::Green, TankColor::Blue, TankColor::Purple][rng.random_range(0..4)] as u32;
-    Self::MODEL.create(tid, pos, name, color, 0)
-  }
+  const MODEL: TankModel = Standard::TANK;
 }
 
 pub struct Twin;
+impl Twin {
+  const BULLET: BulletModel = BulletModel { health: 0.9, damage: 0.65, ..Standard::BULLET };
+  const CANNON: CannonModel = CannonModel { bullet: &Self::BULLET, kickback: 0.75, ..Standard::CANNON };
+}
 impl TankFactory for Twin {
   const MODEL: TankModel = TankModel {
     mid: 1,
-    bbox: RPoly::circle(50.0),
-    fov: TankFov::Nearest.scale(),
-
-    max_health: 50.0,
-    cadence: 0.6,
-    speed: 1.0,
-
-    modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
+    traits: TankTraits::PLAYABLE.tagged(role::SPRAY),
     cannons: &[
-      CannonModel {
-        dist: Vec2::new(46.0, -26.0),
-        angle_offset: Angle::new(0.0),
-        bbox: IPoly::rectangle(49.0),
-
-        secondary: false,
-        bullet: &BulletModel {
-          bbox: RPoly::circle(1.0),
-          speed: 1.0,
-          health: 0.9,
-          damage: 0.65,
-          lifetime: 1.0,
-          absorb: 1.0,
-          weak: false,
-          modules: &[mod_!(Projectile)],
-        },
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
-      CannonModel {
-        dist: Vec2::new(46.0, 26.0),
-        angle_offset: Angle::new(0.0),
-        bbox: IPoly::rectangle(49.0),
-
-        secondary: true,
-        bullet: &BulletModel {
-          bbox: RPoly::circle(1.0),
-          speed: 1.0,
-          health: 0.9,
-          damage: 0.65,
-          lifetime: 1.0,
-          absorb: 1.0,
-          weak: false,
-          modules: &[mod_!(Projectile)],
-        },
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
+      CannonModel { dist: Vec2::new(46.0, -26.0), ..Self::CANNON },
+      CannonModel { dist: Vec2::new(46.0, 26.0), secondary: true, ..Self::CANNON },
     ],
+    ..Standard::TANK
   };
-
-  fn spawn(tid: u32, pos: Vec2, name: String) -> Tank {
-    use rand::Rng;
-    let mut rng = rand::rng();
-    let color = [TankColor::Red, TankColor::Green, TankColor::Blue, TankColor::Purple][rng.random_range(0..4)] as u32;
-    Self::MODEL.create(tid, pos, name, color, 0)
-  }
 }
 
 pub struct Sniper;
 impl TankFactory for Sniper {
   const MODEL: TankModel = TankModel {
     mid: 6,
-    bbox: RPoly::circle(50.0),
+    traits: TankTraits::PLAYABLE.tagged(role::SNIPER),
     fov: TankFov::Mid.scale(),
-
-    max_health: 50.0,
     cadence: 0.9,
-    speed: 1.0,
-
-    modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
     cannons: &[CannonModel {
       dist: Vec2::new(55.0, 0.0),
-      angle_offset: Angle::new(0.0),
-      bbox: IPoly::rectangle(49.0),
-
-      secondary: false,
-      bullet: &BulletModel {
-        bbox: RPoly::circle(1.0),
-        speed: 1.5,
-        health: 1.0,
-        damage: 1.0,
-        lifetime: 1.0,
-        absorb: 1.0,
-        weak: false,
-        modules: &[mod_!(Projectile)],
-      },
-      pellets: 1,
+      bullet: &BulletModel { speed: 1.5, ..Standard::BULLET },
       spread: 0.024,
-      retract: 0.2,
+      kickback: 3.0,
+      ..Standard::CANNON
     }],
+    ..Standard::TANK
   };
-
-  fn spawn(tid: u32, pos: Vec2, name: String) -> Tank {
-    use rand::Rng;
-    let mut rng = rand::rng();
-    let color = [TankColor::Red, TankColor::Green, TankColor::Blue, TankColor::Purple][rng.random_range(0..4)] as u32;
-    Self::MODEL.create(tid, pos, name, color, 0)
-  }
 }
 
 pub struct MachineGun;
 impl TankFactory for MachineGun {
   const MODEL: TankModel = TankModel {
     mid: 7,
-    bbox: RPoly::circle(50.0),
-    fov: TankFov::Nearest.scale(),
-
-    max_health: 50.0,
+    traits: TankTraits::PLAYABLE.tagged(role::SPRAY.with(role::CLOSE)),
     cadence: 0.3,
-    speed: 1.0,
-
-    modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
     cannons: &[CannonModel {
-      dist: Vec2::new(46.0, 0.0),
-      angle_offset: Angle::new(0.0),
-      bbox: IPoly::rectangle(49.0), // TODO: trapezoidal barrel shape
-
-      secondary: false,
-      bullet: &BulletModel {
-        bbox: RPoly::circle(1.0),
-        speed: 1.0,
-        health: 1.0,
-        damage: 0.7,
-        lifetime: 1.0,
-        absorb: 1.0,
-        weak: false,
-        modules: &[mod_!(Projectile)],
-      },
-      pellets: 1,
+      bbox: IPoly::trapezoid(98.0, 42.0, 71.4),
+      bullet: &BulletModel { damage: 0.7, ..Standard::BULLET },
       spread: 0.24,
-      retract: 0.2,
+      ..Standard::CANNON
     }],
+    ..Standard::TANK
   };
-
-  fn spawn(tid: u32, pos: Vec2, name: String) -> Tank {
-    use rand::Rng;
-    let mut rng = rand::rng();
-    let color = [TankColor::Red, TankColor::Green, TankColor::Blue, TankColor::Purple][rng.random_range(0..4)] as u32;
-    Self::MODEL.create(tid, pos, name, color, 0)
-  }
 }
 
 pub struct FlankGuard;
 impl TankFactory for FlankGuard {
   const MODEL: TankModel = TankModel {
     mid: 8,
-    bbox: RPoly::circle(50.0),
-    fov: TankFov::Nearest.scale(),
-
-    max_health: 50.0,
-    cadence: 0.6,
-    speed: 1.0,
-
-    modules: &[mod_!(BasicMovement(true)), mod_!(BasicDamage), mod_!(Upgradable)],
-    cannons: &[
-      CannonModel {
-        dist: Vec2::new(46.0, 0.0),
-        angle_offset: Angle::new(0.0),
-        bbox: IPoly::rectangle(49.0),
-
-        secondary: false,
-        bullet: &BulletModel {
-          bbox: RPoly::circle(1.0),
-          speed: 1.0,
-          health: 1.0,
-          damage: 1.0,
-          lifetime: 1.0,
-          absorb: 1.0,
-          weak: false,
-          modules: &[mod_!(Projectile)],
-        },
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
-      CannonModel {
-        dist: Vec2::new(40.0, 0.0),
-        angle_offset: Angle::new(180.0),
-        bbox: IPoly::rectangle(49.0),
-
-        secondary: false,
-        bullet: &BulletModel {
-          bbox: RPoly::circle(1.0),
-          speed: 1.0,
-          health: 1.0,
-          damage: 1.0,
-          lifetime: 1.0,
-          absorb: 1.0,
-          weak: false,
-          modules: &[mod_!(Projectile)],
-        },
-        pellets: 1,
-        spread: 0.08,
-        retract: 0.2,
-      },
-    ],
+    traits: TankTraits::PLAYABLE.tagged(role::FLANK),
+    cannons: &[Standard::CANNON, CannonModel { dist: Vec2::new(40.0, 0.0), ..Standard::aimed(180.0) }],
+    ..Standard::TANK
   };
-
-  fn spawn(tid: u32, pos: Vec2, name: String) -> Tank {
-    use rand::Rng;
-    let mut rng = rand::rng();
-    let color = [TankColor::Red, TankColor::Green, TankColor::Blue, TankColor::Purple][rng.random_range(0..4)] as u32;
-    Self::MODEL.create(tid, pos, name, color, 0)
-  }
 }

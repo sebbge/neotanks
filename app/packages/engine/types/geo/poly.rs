@@ -6,69 +6,102 @@ use std::f32::consts::FRAC_1_SQRT_2;
 pub struct RPoly {
   pub radius: f32,
   pub sides: Option<u8>,
+  pub angle: f32,
+  pub star: bool,
 }
 impl RPoly {
-  const fn new(radius: f32, sides: u8) -> Self {
+  pub const fn polygon(radius: f32, sides: u8) -> Self {
     assert!(sides >= 3, "a polygon must have at least three sides");
-    Self { radius, sides: Some(sides) }
+    Self { radius, sides: Some(sides), angle: 0.0, star: false }
   }
 
   pub const fn circle(radius: f32) -> Self {
-    Self { radius, sides: None }
+    Self { radius, sides: None, angle: 0.0, star: false }
   }
 
   pub const fn triangle(side: f32) -> Self {
-    Self::new(side * FRAC_1_SQRT_2, 3)
+    Self::polygon(side * FRAC_1_SQRT_2, 3)
   }
 
   pub const fn square(side: f32) -> Self {
-    Self::new(side * FRAC_1_SQRT_2, 4)
+    Self::polygon(side * FRAC_1_SQRT_2, 4)
   }
 
   pub const fn pentagon(side: f32) -> Self {
-    Self::new(side * FRAC_1_SQRT_2, 5)
+    Self::polygon(side * FRAC_1_SQRT_2, 5)
   }
 
   pub const fn hexagon(side: f32) -> Self {
-    Self::new(side * FRAC_1_SQRT_2, 6)
+    Self::polygon(side * FRAC_1_SQRT_2, 6)
+  }
+
+  pub const fn starred(mut self) -> Self {
+    self.star = true;
+    self
   }
 }
 
 #[derive(Clone)]
-#[non_exhaustive]
 pub struct IPoly {
   pub radius: f32,
-  pub vertices: &'static [Vec2], // [-1, 1]
+  verts: [Vec2; IPoly::MAX_VERTICES],
+  len: u8,
 }
 impl IPoly {
-  const RECT_VERTS: &[Vec2] =
-    &[Vec2::new(-1.0, -0.43), Vec2::new(1.0, -0.43), Vec2::new(1.0, 0.43), Vec2::new(-1.0, 0.43)];
+  const MAX_VERTICES: usize = 8;
+  const RECT_HALF_WIDTH: f32 = 0.43;
+  const STAR_INNER: f32 = 0.45;
 
-  const STAR_VERTS: &[Vec2] = &{
-    const INNER: f32 = 0.45;
-    [
-      Vec2::new(0.0, -1.0),
-      Vec2::new(INNER, -INNER),
-      Vec2::new(1.0, 0.0),
-      Vec2::new(INNER, INNER),
-      Vec2::new(0.0, 1.0),
-      Vec2::new(-INNER, INNER),
-      Vec2::new(-1.0, 0.0),
-      Vec2::new(-INNER, -INNER),
-    ]
-  };
-
-  pub const fn new(radius: f32, vertices: &'static [Vec2]) -> Self {
+  const fn new(radius: f32, vertices: &[Vec2]) -> Self {
     assert!(vertices.len() >= 3, "a polygon must have at least three vertices");
-    Self { radius, vertices }
+    assert!(vertices.len() <= Self::MAX_VERTICES, "too many vertices");
+    let mut verts = [Vec2::ZERO; Self::MAX_VERTICES];
+    let mut i = 0;
+    while i < vertices.len() {
+      verts[i] = vertices[i];
+      i += 1;
+    }
+    Self { radius, verts, len: vertices.len() as u8 }
+  }
+
+  #[inline]
+  pub fn vertices(&self) -> &[Vec2] {
+    &self.verts[..self.len as usize]
+  }
+
+  pub fn half_width(&self) -> f32 {
+    let back = self.vertices().iter().fold(f32::MAX, |x, v| x.min(v.x));
+    self.radius * self.vertices().iter().filter(|v| v.x <= back + 1e-4).fold(0.0_f32, |w, v| w.max(v.y.abs()))
   }
 
   pub const fn rectangle(radius: f32) -> Self {
-    Self::new(radius, Self::RECT_VERTS)
+    Self::trapezoid(radius * 2.0, radius * 2.0 * Self::RECT_HALF_WIDTH, radius * 2.0 * Self::RECT_HALF_WIDTH)
+  }
+
+  pub const fn barrel(length: f32, width: f32) -> Self {
+    Self::trapezoid(length, width, width)
+  }
+
+  pub const fn trapezoid(length: f32, back: f32, front: f32) -> Self {
+    let (b, f) = (back / length, front / length);
+    Self::new(length / 2.0, &[Vec2::new(-1.0, -b), Vec2::new(1.0, -f), Vec2::new(1.0, f), Vec2::new(-1.0, b)])
   }
 
   pub const fn star(radius: f32) -> Self {
-    Self::new(radius, Self::STAR_VERTS)
+    let k = Self::STAR_INNER;
+    Self::new(
+      radius,
+      &[
+        Vec2::new(0.0, -1.0),
+        Vec2::new(k, -k),
+        Vec2::new(1.0, 0.0),
+        Vec2::new(k, k),
+        Vec2::new(0.0, 1.0),
+        Vec2::new(-k, k),
+        Vec2::new(-1.0, 0.0),
+        Vec2::new(-k, -k),
+      ],
+    )
   }
 }
 
@@ -79,7 +112,7 @@ pub struct Rect {
 }
 impl Rect {
   #[inline]
-  pub fn new(min: Vec2, max: Vec2) -> Self {
+  pub const fn new(min: Vec2, max: Vec2) -> Self {
     Self { min, max }
   }
 

@@ -1,6 +1,9 @@
-use super::defs::{CannonDef, TankDef};
+use super::defs::{CannonDef, PartDef, TankDef};
 use crate::{
-  entity::tank::{Tank, TankData, factory::TankModel},
+  entity::tank::{
+    Tank, TankData,
+    factory::{TankModel, TankTraits},
+  },
   types::Vec2,
 };
 
@@ -10,6 +13,7 @@ pub struct Evolution {
 }
 
 pub struct ModelNode {
+  pub name: &'static str,
   pub model: &'static TankModel,
   pub evolves_to: &'static [u16],
   pub required_level: u32,
@@ -29,6 +33,7 @@ impl EvolveTree {
 
     TankDef {
       mid: node.model.mid,
+      name: node.name,
       to,
       bbox: node.model.bbox.clone(),
       cannons: node
@@ -39,6 +44,11 @@ impl EvolveTree {
           dist: c.dist / node.model.bbox.radius,
           angle_offset: c.angle_offset.to_radians(),
           bbox: c.bbox.clone(),
+          parts: c
+            .parts
+            .iter()
+            .map(|p| PartDef { offset: p.offset / node.model.bbox.radius, bbox: p.bbox.clone() })
+            .collect(),
           retract: c.retract,
           bullet_bbox: c.bullet.bbox.clone(),
         })
@@ -54,12 +64,34 @@ impl EvolveTree {
     self.0.iter().find(|n| n.model.mid == mid)
   }
 
+  pub fn traits(&self, mid: u16) -> Option<TankTraits> {
+    self.node(mid).map(|n| n.model.traits)
+  }
+
+  pub fn options(&self, mid: u16) -> Option<(u32, &'static [u16])> {
+    self.node(mid).map(|n| (n.required_level, n.evolves_to))
+  }
+
+  pub fn find(&self, name: &str) -> Option<u16> {
+    let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let name = plain(name);
+    self.0.iter().find(|n| plain(n.name) == name).map(|n| n.model.mid)
+  }
+
+  pub fn name(&self, mid: u16) -> Option<&'static str> {
+    self.node(mid).map(|n| n.name)
+  }
+
   fn can_evolve(&self, from: u16, to: u16) -> bool {
     self.node(from).is_some_and(|n| n.evolves_to.contains(&to))
   }
 
   pub fn spawn(&self, tid: u32, mid: u16, pos: Vec2, name: String) -> Option<Tank> {
     self.node(mid).map(|n| (n.spawn)(tid, pos, name))
+  }
+
+  pub fn spawn_root(&self, tid: u32, name: String) -> Option<Tank> {
+    self.0.first().map(|n| (n.spawn)(tid, Vec2::ZERO, name))
   }
 
   pub fn spawn_from(&self, (from, to): (u16, u16), prev: &TankData) -> Option<Tank> {
@@ -75,8 +107,11 @@ impl EvolveTree {
       return None;
     }
 
-    let target = self.node(to)?;
-    Some((target.spawn_from)(prev))
+    self.morph(to, prev)
+  }
+
+  pub fn morph(&self, to: u16, prev: &TankData) -> Option<Tank> {
+    self.node(to).map(|n| (n.spawn_from)(prev))
   }
 }
 
@@ -92,6 +127,7 @@ macro_rules! __tanks {
   ) => {
     &[$(
       ModelNode {
+        name: stringify!($from),
         model: &<$from as TankFactory>::MODEL,
         evolves_to: &[$(<$to as TankFactory>::MODEL.mid,)*],
         required_level: $level,

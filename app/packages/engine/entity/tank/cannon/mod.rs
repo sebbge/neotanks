@@ -6,8 +6,10 @@ use crate::types::Vec2;
 use crate::entity::bullet::{Bullet, factory::BulletModel};
 #[non_exhaustive]
 pub struct Cannon {
+  pub index: u8,
   pub mount: Mount,
   pub barrel: Barrel,
+  pub alive_bullets: u8,
 
   // visual
   pub retract_f: f32, // %
@@ -16,6 +18,12 @@ pub struct Cannon {
 }
 impl Cannon {
   const RECOIL_RETURN_SECS: f32 = 0.3; // (s)
+  const MUZZLE_DEPTH: f32 = 1.5;
+
+  #[inline]
+  pub fn ready(&self, trigger: bool) -> bool {
+    self.barrel.max_alive_bullets.map_or(trigger, |max| self.alive_bullets < max)
+  }
 
   pub(crate) fn update(&mut self, dt: f32) {
     let recoil_decay_rate = 1.0 / Self::RECOIL_RETURN_SECS;
@@ -38,10 +46,13 @@ impl Cannon {
     self.shots = self.shots.wrapping_add(1);
 
     let mount_dir = self.mount.dir.rotate(self.mount.angle_offset).rotate(tank.i_angle);
-    let (dist_fwd, dist_side) = self.mount.dist.split();
+    let (_, dist_side) = self.mount.dist.split();
     let (dx, dy) = mount_dir.split();
     let world_mount_side = Vec2::new(-dy, dx);
-    let world_spawn = tank.pos + mount_dir * dist_fwd * 1.4 + world_mount_side * dist_side;
+    let scale = tank.scale();
+    let bullet_radius = self.barrel.bullet.bbox.radius * self.mount.bbox.half_width();
+    let muzzle = self.mount.tip - bullet_radius * Self::MUZZLE_DEPTH;
+    let world_spawn = tank.pos + (mount_dir * muzzle + world_mount_side * dist_side) * scale;
     let base_shot_angle = tank.i_angle + self.mount.angle_offset;
 
     for i in 0..self.barrel.pellets {
@@ -62,6 +73,9 @@ impl Cannon {
       bullet.base.serial = ids.next_serial();
       out.push(bullet);
     }
+    if self.barrel.max_alive_bullets.is_some() {
+      self.alive_bullets = self.alive_bullets.saturating_add(self.barrel.pellets);
+    }
   }
 }
 
@@ -70,6 +84,7 @@ use crate::types::{Angle, IPoly, Radians};
 pub struct Mount {
   pub dir: Vec2,
   pub dist: Vec2,
+  pub tip: f32,
   pub angle_offset: Angle<Radians>,
 
   pub bbox: IPoly,
@@ -80,4 +95,6 @@ pub struct Barrel {
   pub bullet: &'static BulletModel,
   pub pellets: u8,
   pub spread: f32,
+  pub kickback: f32,
+  pub max_alive_bullets: Option<u8>,
 }

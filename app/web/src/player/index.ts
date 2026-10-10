@@ -3,13 +3,12 @@ import type {Canvas} from '@/world/render';
 
 import {Vec2} from '@/types';
 import type {World} from '@/world';
-import type {Entity, Tank} from '@/world/entity';
+import type {Tank} from '@/world/entity';
 
 export class Player {
   private id: number | null = null;
   private tank: Tank | null | undefined;
   private death: Protocol.Packet.Input.Death | null = null;
-  private deathTarget: Entity | null = null;
   private deadTank: Tank | null = null;
   public inputs: Inputs = new Inputs();
 
@@ -29,20 +28,14 @@ export class Player {
     return this.death;
   }
 
-  public getDeathTarget(): Entity | null {
-    return this.deathTarget;
-  }
-
-  public setDeath(death: Protocol.Packet.Input.Death, killer: Entity | null) {
+  public setDeath(death: Protocol.Packet.Input.Death) {
     this.death = death;
-    this.deathTarget = killer;
     this.deadTank = this.tank ?? null;
     this.tank = null;
   }
 
   public clearDeath(): void {
     this.death = null;
-    this.deathTarget = null;
     this.deadTank = null;
   }
 
@@ -65,8 +58,11 @@ export class Player {
     this.tank.level = self.level;
     this.tank.xp = self.xp;
     this.tank.statPoints = self.statPoints;
+    this.tank.kills = self.kills;
     this.tank.stats = self.stats;
     this.tank.fov = self.fov;
+    this.tank.vitals = self.vitals;
+    this.tank.radar = self.radar;
     if (this.death) this.clearDeath();
   }
 
@@ -93,6 +89,7 @@ export class Player {
       dy,
       leftClick: this.inputs.leftClick,
       rightClick: this.inputs.rightClick,
+      auto: this.inputs.auto,
     };
   }
 }
@@ -102,6 +99,7 @@ export class Inputs {
   public mousePos: Vec2 = Vec2.zero();
   public leftClick = false;
   public rightClick = false;
+  public auto = false;
 
   public setup(canvas: Canvas, onKey: (e: KeyboardEvent) => void): void {
     canvas.getElement().addEventListener('mousemove', (e) => {

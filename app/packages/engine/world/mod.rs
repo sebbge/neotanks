@@ -1,146 +1,69 @@
 use crate::entity::{Bullet, Entity, Shape, Tank};
-use crate::types::{Rect, Vec2};
-use std::sync::{Arc, Mutex};
+use crate::types::{Rect, Team, Vec2};
 
 pub mod sim;
-pub use sim::{Death, GridEntity, Visible};
+pub use sim::{Ctx, Death, Effect, Effects, GridEntity, SimEvent, Visible};
 
 pub mod rules;
-use rules::{Leaderboard, WorldRules, defs::TankDef, tree::EvolveTree};
+use rules::{GameMode, Leaderboard, WorldRules, defs::TankDef};
 
 mod command;
-pub use command::WorldCommand;
+pub use command::{Tweak, WorldCommand, WorldEvent};
 
-pub type Ids = Arc<Mutex<IdAllocator>>;
+mod ids;
+pub use ids::{IdAllocator, Ids};
 
-pub struct WorldManager {
+mod spawn;
+
+pub type ShapeSpawner = fn(pos: Vec2, arena: &Rect) -> Shape;
+
+pub struct World {
   arena: Rect,
-  pub rules: WorldRules,
-  tree: EvolveTree,
-  shapes: fn() -> Shape,
+  mode: &'static GameMode,
 
   ids: Ids,
   entities: Entities,
   sim: sim::Sim,
   leaderboard: Leaderboard,
+  teams: FxHashMap<u32, Team>,
 }
-impl WorldManager {
-  pub fn new(arena: Rect, rules: WorldRules, tree: EvolveTree, shapes: fn() -> Shape, ids: Ids) -> Self {
-    let sim = sim::Sim::new(256.0, arena);
-    let entities = Entities::new(&rules);
-    Self { arena, rules, tree, shapes, ids, entities, sim, leaderboard: Leaderboard::default() }
-  }
-
-  fn safe_spawn_pos(&self, entity_radius: f32) -> Vec2 {
-    let mut rng = rand::rng();
-    let clearance = entity_radius * 2.5;
-    let query_half = (clearance + entity_radius).max(256.0);
-
-    for _ in 0..50 {
-      let point = self.arena.random_point(&mut rng, clearance);
-      let query_rect = Rect::new(point - Vec2::splat(query_half), point + Vec2::splat(query_half));
-      let nearby = self.sim.grid.query(query_rect);
-
-      if nearby.tanks.is_empty() {
-        return point;
-      }
-    }
-
-    self.arena.random_point(&mut rng, clearance)
-  }
-
-  pub async fn fill_shapes(&mut self) {
-    let deficit = self.rules.max_shapes.saturating_sub(self.entities.shapes.len());
-    for _ in 0..deficit {
-      let shape = (self.shapes)();
-      let _ = self.handle(WorldCommand::AddShape { shape }).await;
+impl World {
+  pub fn new(mode: &'static GameMode) -> Self {
+    let arena = Rect::square(mode.arena);
+    Self {
+      arena,
+      mode,
+      ids: IdAllocator::new(),
+      entities: Entities::new(&mode.rules),
+      sim: sim::Sim::new(arena),
+      leaderboard: Leaderboard::default(),
+      teams: FxHashMap::default(),
     }
   }
-  //
 
-  fn add_shape(&mut self, mut shape: Shape) {
-    if self.entities.shapes.len() >= self.rules.max_shapes {
-      return;
-    }
-
-    {
-      let mut ids = self.ids.lock().unwrap();
-      shape.id = ids.alloc();
-      shape.serial = ids.next_serial();
-    }
-    shape.pos = self.safe_spawn_pos(shape.bbox.radius);
-    shape.prev_pos = shape.pos;
-    self.entities.shapes.insert(shape.id, shape);
+  #[inline]
+  pub fn mode(&self) -> &'static GameMode {
+    self.mode
   }
 
-  fn add_tank(&mut self, mut tank: Tank) -> (u32, String, Vec2) {
-    let id = tank.id;
-
-    self.entities.tanks.remove(&id);
-    self.entities.bullets.retain(|_, b| b.owner_id != id);
-    self.sim.deaths.remove(&id);
-
-    tank.pos = self.safe_spawn_pos(tank.bbox.radius);
-    tank.prev_pos = tank.pos;
-    tank.serial = self.ids.lock().unwrap().next_serial();
-
-    let name = tank.name.clone();
-    let pos = tank.pos;
-    self.entities.tanks.insert(id, tank);
-    // println!("Player {} joined", id);
-    (id, name, pos)
-  }
-
-  fn remove_tank(&mut self, id: u32) -> Option<String> {
-    self.entities.bullets.retain(|_, b| b.owner_id != id);
-    self.sim.deaths.remove(&id);
-
-    let tank = self.entities.tanks.remove(&id);
-    let name = tank.map(|t| t.data.name);
-    // if name.is_some() {
-    //   println!("Player {} left", id);
-    // }
-    name
-  }
-
-  pub async fn handle(&mut self, cmd: WorldCommand) -> Option<WorldEvent> {
-    match cmd {
-      WorldCommand::Input { id, mov, aim, left, right } => {
-        let tank = self.entities.tanks.get_mut(&id)?;
-        tank.input(mov, aim, left, right);
-      }
-      WorldCommand::AddShape { shape } => self.add_shape(shape),
-      WorldCommand::Stat { id, stat } => {
-        let tank = self.entities.tanks.get_mut(&id)?;
-        tank.upgrade_stat(stat);
-      }
-      WorldCommand::Evolve { id, mid } => {
-        let tank = self.entities.tanks.get(&id)?;
-        let mut next = self.tree.spawn_from((tank.data.mid, mid), &tank.data)?;
-        next.inherit_stats(&tank.stats());
-        self.entities.tanks.insert(id, next);
-      }
-      WorldCommand::SetLevel { id, level } => {
-        let tank = self.entities.tanks.get_mut(&id)?;
-        tank.set_level(level);
-      }
-      WorldCommand::Add { tank } => {
-        let (id, name, pos) = self.add_tank(*tank);
-        let (x, y) = pos.split();
-        return Some(WorldEvent::Join { id, name, x, y });
-      }
-      WorldCommand::Del { id } => {
-        let name = self.remove_tank(id)?;
-        return Some(WorldEvent::Leave { id, name });
-      }
-    }
-    None
+  #[inline]
+  pub fn rules(&self) -> &'static WorldRules {
+    &self.mode.rules
   }
 
   pub fn simulate(&mut self, dt: f32) {
-    let state = sim::Step { settings: &self.rules, bounds: &self.arena, tree: &self.tree, dt };
+    let state =
+      sim::Step { rules: &self.mode.rules, bounds: &self.arena, bases: self.mode.bases, tree: self.mode.tree, dt };
     self.sim.simulate(&state, &self.ids, &mut self.entities);
-    self.leaderboard.refresh(self.entities.tanks.values(), self.rules.leaderboard_size);
+
+    let evolutions: Vec<(u32, u16)> =
+      self.entities.tanks.values_mut().filter_map(|t| t.requests.evolve.take().map(|mid| (t.id, mid))).collect();
+    for (id, mid) in evolutions {
+      self.evolve(id, mid);
+    }
+
+    let ranked = self.entities.tanks.values().filter(|t| t.traits.ranked);
+    self.leaderboard.refresh(ranked, self.mode.rules.leaderboard_size);
   }
 
   pub fn leaderboard(&self) -> &Leaderboard {
@@ -175,12 +98,29 @@ impl WorldManager {
     self.entities.tanks.values()
   }
 
+  pub fn bullets(&self) -> impl Iterator<Item = &Bullet> {
+    self.entities.bullets.values()
+  }
+
   pub fn entity(&self, key: GridEntity) -> Option<&Entity> {
     match key {
       GridEntity::Tank(id) => self.tank(id).map(|t| &t.base),
       GridEntity::Bullet(id) => self.bullet(id).map(|b| &b.base),
       GridEntity::Shape(id) => self.shape(id).map(|s| &s.base),
+      GridEntity::Base(_) => None,
     }
+  }
+
+  pub fn vanished(&self, key: GridEntity) -> bool {
+    self.sim.vanished.contains(&key)
+  }
+
+  pub fn clear_vanished(&mut self) {
+    self.sim.vanished.clear();
+  }
+
+  pub fn events(&self) -> &[SimEvent] {
+    &self.sim.events
   }
 
   pub fn take_deaths(&mut self, out: &mut Vec<(u32, sim::Death)>) {
@@ -192,22 +132,18 @@ impl WorldManager {
       GridEntity::Tank(id) => self.tank(id).map(|t| t.name.clone()),
       GridEntity::Shape(id) => self.shape(id).map(|s| s.name.clone()),
       GridEntity::Bullet(id) => self.bullet(id).and_then(|b| self.tank(b.owner_id)).map(|t| t.name.clone()),
+      GridEntity::Base(team) => self.base(team).map(|b| b.name.to_string()),
     }
   }
 
   //
 
   pub fn defs(&self) -> Vec<TankDef> {
-    self.tree.defs()
+    self.mode.tree.defs()
   }
   pub fn bounds(&self) -> &Rect {
     &self.arena
   }
-}
-
-pub trait World: Send + Sync + 'static {
-  fn get(&self) -> &WorldManager;
-  fn get_mut(&mut self) -> &mut WorldManager;
 }
 
 pub struct View;
@@ -222,53 +158,7 @@ impl View {
   }
 }
 
-pub enum WorldEvent {
-  Join { id: u32, name: String, x: f32, y: f32 },
-  Leave { id: u32, name: String },
-}
-
 use rustc_hash::FxHashMap;
-use std::collections::VecDeque;
-
-pub struct IdAllocator {
-  generations: Vec<u32>,
-  free_list: VecDeque<u32>,
-  serial: u32,
-}
-impl IdAllocator {
-  pub fn new() -> Arc<Mutex<Self>> {
-    Arc::new(Mutex::new(Self { generations: Vec::new(), free_list: VecDeque::new(), serial: 0 }))
-  }
-
-  pub fn next_serial(&mut self) -> u32 {
-    self.serial = self.serial.wrapping_add(1);
-    self.serial
-  }
-
-  pub fn alloc(&mut self) -> u32 {
-    match self.free_list.pop_front() {
-      Some(index) => {
-        self.generations[index as usize] = self.generations[index as usize].wrapping_add(1);
-        index
-      }
-      None => {
-        let index = self.generations.len() as u32;
-        self.generations.push(0);
-        index
-      }
-    }
-  }
-
-  pub fn free(&mut self, index: u32) {
-    if (index as usize) < self.generations.len() {
-      self.free_list.push_back(index);
-    }
-  }
-
-  pub fn generation_of(&self, index: u32) -> u32 {
-    self.generations.get(index as usize).copied().unwrap_or(0)
-  }
-}
 
 struct Entities {
   tanks: FxHashMap<u32, Tank>,
@@ -276,10 +166,12 @@ struct Entities {
   shapes: FxHashMap<u32, Shape>,
 }
 impl Entities {
+  const BULLET_CAPACITY: usize = 500;
+
   fn new(rules: &WorldRules) -> Self {
     Self {
       tanks: FxHashMap::with_capacity_and_hasher(rules.max_players as usize, Default::default()),
-      bullets: FxHashMap::with_capacity_and_hasher(500, Default::default()), //todo: 1000?
+      bullets: FxHashMap::with_capacity_and_hasher(Self::BULLET_CAPACITY, Default::default()),
       shapes: FxHashMap::with_capacity_and_hasher(rules.max_shapes, Default::default()),
     }
   }

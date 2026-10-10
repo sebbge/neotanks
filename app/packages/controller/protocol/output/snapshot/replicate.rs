@@ -3,7 +3,8 @@ use super::view::Record;
 use crate::protocol::{quant::Quant, wire::WireWrite};
 use bytes::BytesMut;
 use engine::entity::{Bullet, Entity, Shape, Tank};
-use engine::world::{GridEntity, Visible, WorldManager};
+use engine::types::RPoly;
+use engine::world::{GridEntity, Visible, World};
 
 pub(super) struct Cx {
   pub(super) tick: u32,
@@ -11,17 +12,28 @@ pub(super) struct Cx {
   pub(super) player_id: u32,
 }
 
+pub(super) struct Outline;
+impl Outline {
+  pub(super) const STAR: u8 = 1 << 7;
+  pub(super) const SHAPED: u8 = 1 << 6;
+  pub(super) const OWN: u8 = 1 << 5;
+
+  fn of(bbox: &RPoly) -> u8 {
+    bbox.sides.unwrap_or_default() | if bbox.star { Self::STAR } else { 0 }
+  }
+}
+
 pub(super) trait Replicate {
   const KIND: u8;
   const EPS: Eps;
 
   fn ids(visible: &Visible) -> &[u32];
-  fn get(world: &WorldManager, id: u32) -> Option<&Self>;
+  fn get(world: &World, id: u32) -> Option<&Self>;
   fn key(id: u32) -> GridEntity;
   fn entity(&self) -> &Entity;
 
   fn init(&self, _rec: &mut Record) {}
-  fn header(&self, buf: &mut BytesMut);
+  fn header(&self, buf: &mut BytesMut, cx: &Cx);
   fn diff(&self, rec: &mut Record, fields: &mut BytesMut, cx: &Cx, spawn: bool) -> u8;
 }
 
@@ -33,7 +45,7 @@ impl Replicate for Tank {
     &visible.tanks
   }
 
-  fn get(world: &WorldManager, id: u32) -> Option<&Self> {
+  fn get(world: &World, id: u32) -> Option<&Self> {
     world.tank(id)
   }
 
@@ -47,12 +59,13 @@ impl Replicate for Tank {
 
   fn init(&self, rec: &mut Record) {
     rec.mid = self.mid;
+    rec.paint = self.paint;
     rec.shots.extend(self.cannons().iter().map(|c| c.shots));
   }
 
-  fn header(&self, buf: &mut BytesMut) {
+  fn header(&self, buf: &mut BytesMut, cx: &Cx) {
     buf.var_u32(self.mid as u32);
-    buf.u24(self.color);
+    buf.paint(self.paint, self.id == cx.player_id);
     buf.str8(&self.name);
   }
 
@@ -99,9 +112,11 @@ impl Replicate for Tank {
       mask |= Record::F_LEVEL;
     }
 
-    if model_changed {
+    if model_changed || self.paint != rec.paint {
       rec.mid = self.mid;
+      rec.paint = self.paint;
       fields.var_u32(self.mid as u32);
+      fields.paint(self.paint, is_self);
       mask |= Record::F_MODEL;
     }
 
@@ -117,7 +132,7 @@ impl Replicate for Shape {
     &visible.shapes
   }
 
-  fn get(world: &WorldManager, id: u32) -> Option<&Self> {
+  fn get(world: &World, id: u32) -> Option<&Self> {
     world.shape(id)
   }
 
@@ -129,10 +144,10 @@ impl Replicate for Shape {
     self
   }
 
-  fn header(&self, buf: &mut BytesMut) {
-    buf.u8(self.bbox.sides.unwrap_or_default());
+  fn header(&self, buf: &mut BytesMut, _cx: &Cx) {
+    buf.u8(Outline::of(&self.bbox));
     buf.var_u32(Quant::radius(self.bbox.radius));
-    buf.u24(self.color);
+    buf.paint(self.paint, false);
   }
 
   fn diff(&self, rec: &mut Record, fields: &mut BytesMut, cx: &Cx, _spawn: bool) -> u8 {
@@ -153,13 +168,13 @@ impl Replicate for Shape {
 
 impl Replicate for Bullet {
   const KIND: u8 = 2;
-  const EPS: Eps = Eps { pos: 8, vel: 4, angle: 0 };
+  const EPS: Eps = Eps { pos: 8, vel: 4, angle: 128 };
 
   fn ids(visible: &Visible) -> &[u32] {
     &visible.bullets
   }
 
-  fn get(world: &WorldManager, id: u32) -> Option<&Self> {
+  fn get(world: &World, id: u32) -> Option<&Self> {
     world.bullet(id)
   }
 
@@ -171,14 +186,18 @@ impl Replicate for Bullet {
     self
   }
 
-  fn header(&self, buf: &mut BytesMut) {
-    buf.u8(self.bbox.sides.unwrap_or_default());
+  fn header(&self, buf: &mut BytesMut, cx: &Cx) {
+    let own = self.owner_id == cx.player_id;
+    let shaped = if self.claimed() { Outline::SHAPED } else { 0 };
+    let own_flag = if own { Outline::OWN } else { 0 };
+    buf.u8(Outline::of(&self.bbox) | shaped | own_flag);
     buf.var_u32(Quant::radius(self.bbox.radius));
-    buf.u24(self.color);
+    buf.paint(self.paint, own);
   }
 
   fn diff(&self, rec: &mut Record, fields: &mut BytesMut, cx: &Cx, _spawn: bool) -> u8 {
-    let d = rec.track.diff(cx.tick, Quant::vec(self.pos), Quant::vec(self.motion()), Aim::None, &Self::EPS);
+    let aim = if self.bbox.sides.is_some() { Aim::Fixed(Quant::angle(*self.angle)) } else { Aim::None };
+    let d = rec.track.diff(cx.tick, Quant::vec(self.pos), Quant::vec(self.motion()), aim, &Self::EPS);
     d.write(fields, false)
   }
 }

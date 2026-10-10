@@ -19,7 +19,7 @@ impl ModuleAction {
   }
 }
 
-// module plug-in helper (wip)
+// module plug-in helper
 #[macro_export]
 macro_rules! __mod {
   ($ty:ident { $($field:ident : $value:expr),* $(,)? }) => {
@@ -27,6 +27,9 @@ macro_rules! __mod {
   };
   ($ty:ident ( $($arg:expr),* $(,)? )) => {
     || Box::new($ty( $($arg),* ))
+  };
+  ($ty:ident :: $ctor:ident ( $($arg:expr),* $(,)? )) => {
+    || Box::new($ty::$ctor( $($arg),* ))
   };
   ($ty:ident) => {
     || Box::new($ty::default())

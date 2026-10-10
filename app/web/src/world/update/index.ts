@@ -1,24 +1,37 @@
-import {hexColor, type SnapshotSink} from '@/controller/Protocol';
+import type {Protocol, SnapshotSink} from '@/controller/Protocol';
+import {paintColor} from '@/world/palette';
 import {Vec2} from '@/types';
 
 import {type Entities, type Entity, type TankStat, Tank, Bullet, Shape} from '@/world/entity';
 import {NetClock} from './clock';
 
+const FX_TANK = 0.4;
+const FX_SHAPE = 0.3;
+const FX_BULLET = 0.15;
+
 export class SelfState {
   public slot: number | null = null;
+  public focus: Protocol.Packet.Input.Focus | null = null;
   public level = 1;
   public xp = 0;
   public statPoints = 0;
+  public kills = 0;
   public stats: TankStat[] = [];
   public fov = 0.55;
+  public vitals: Protocol.Packet.Input.Vitals | null = null;
+  public radar: [number, number][] = [];
 
   public reset() {
     this.slot = null;
+    this.focus = null;
     this.level = 1;
     this.xp = 0;
     this.statPoints = 0;
+    this.kills = 0;
     this.stats = [];
     this.fov = 0.55;
+    this.vitals = null;
+    this.radar = [];
   }
 }
 
@@ -62,43 +75,36 @@ export class Updater implements SnapshotSink {
     const e = this.entities.take(slot);
     if (!e || !died) return;
 
-    if (e instanceof Bullet) {
-      this.entities.addFX({
-        pos: e.pos,
-        vel: new Vec2(e.track.velX(this.clock.rate), e.track.velY(this.clock.rate)),
-        radius: e.radius,
-        color: e.color,
-        type: 'bullet',
-        sides: e.sides,
-        angle: Math.atan2(e.track.v1, e.track.v0),
-        alpha: 1,
-        scale: 1,
-        lifetime: 0,
-        maxLifetime: 0.15,
-      });
-      return;
-    }
-
-    e.dying = true;
-    e.health = 0;
-    this.entities.dying.push(e);
+    this.entities.addFX({
+      entity: e,
+      vel: new Vec2(e.track.velX(this.clock.rate), e.track.velY(this.clock.rate)),
+      lifetime: 0,
+      maxLifetime: e instanceof Tank ? FX_TANK : e instanceof Shape ? FX_SHAPE : FX_BULLET,
+    });
   }
 
-  public spawnTank(slot: number, tick: number, kindId: number, color: number, name: string): Entity {
-    const tank = new Tank(slot, tick, kindId, hexColor(color), name);
+  public spawnTank(slot: number, tick: number, kindId: number, paint: Protocol.Paint, name: string): Entity {
+    const tank = new Tank(slot, tick, kindId, paintColor(paint), name);
+    tank.setPaint(paint);
     tank.isSelf = slot === this.self.slot;
     this.entities.put(tank);
     return tank;
   }
 
-  public spawnShape(slot: number, tick: number, sides: number, radius: number, color: number): Entity {
-    const shape = new Shape(slot, tick, sides, radius, hexColor(color));
+  public spawnShape(slot: number, tick: number, sides: number, radius: number, paint: Protocol.Paint): Entity {
+    const shape = new Shape(slot, tick, sides, radius, paintColor(paint));
     this.entities.put(shape);
     return shape;
   }
 
-  public spawnBullet(slot: number, tick: number, sides: number, radius: number, color: number): Entity {
-    const bullet = new Bullet(slot, tick, sides, radius, hexColor(color));
+  public spawnBullet(
+    slot: number,
+    tick: number,
+    outline: Protocol.Outline,
+    radius: number,
+    paint: Protocol.Paint
+  ): Entity {
+    const bullet = new Bullet(slot, tick, outline, radius, paintColor(paint));
     this.entities.put(bullet);
     return bullet;
   }
@@ -115,10 +121,15 @@ export class Updater implements SnapshotSink {
     if (next) next.isSelf = true;
   }
 
-  public selfProgress(level: number, xp: number, statPoints: number) {
+  public selfFocus(focus: Protocol.Packet.Input.Focus | null) {
+    this.self.focus = focus;
+  }
+
+  public selfProgress(level: number, xp: number, statPoints: number, kills: number) {
     this.self.level = level;
     this.self.xp = xp;
     this.self.statPoints = statPoints;
+    this.self.kills = kills;
   }
 
   public selfStats(stats: TankStat[]) {
@@ -129,43 +140,25 @@ export class Updater implements SnapshotSink {
     this.self.fov = fov;
   }
 
+  public selfVitals(vitals: Protocol.Packet.Input.Vitals) {
+    this.self.vitals = vitals;
+  }
+
+  public selfRadar(radar: [number, number][]) {
+    this.self.radar = radar;
+  }
+
   //
   public locals(dt: number) {
+    const drag = Math.pow(0.1, dt);
     for (const [id, effect] of this.entities.deathFX) {
       effect.lifetime += dt;
-
-      effect.pos.x += effect.vel.x * dt;
-      effect.pos.y += effect.vel.y * dt;
-      effect.vel.x *= Math.pow(0.1, dt);
-      effect.vel.y *= Math.pow(0.1, dt);
-
-      const progress = effect.lifetime / effect.maxLifetime;
-      effect.alpha = 1 - progress;
-      effect.scale = 1 + progress * 0.5;
-
+      const pos = effect.entity.pos;
+      pos.x += effect.vel.x * dt;
+      pos.y += effect.vel.y * dt;
+      effect.vel.x *= drag;
+      effect.vel.y *= drag;
       if (effect.lifetime >= effect.maxLifetime) this.entities.deathFX.delete(id);
-    }
-
-    const dying = this.entities.dying;
-    for (let i = dying.length - 1; i >= 0; i--) {
-      const e = dying[i]!;
-      if (Math.abs(e.healthBar.getValue()) >= 1) continue;
-
-      const tank = e instanceof Tank;
-      this.entities.addFX({
-        pos: e.pos,
-        vel: new Vec2(e.track.velX(this.clock.rate), e.track.velY(this.clock.rate)),
-        radius: e.radius,
-        color: e.color,
-        type: tank ? 'tank' : 'shape',
-        sides: e instanceof Shape ? e.sides : undefined,
-        angle: e.angle,
-        alpha: 1,
-        scale: 1,
-        lifetime: 0,
-        maxLifetime: tank ? 0.4 : 0.3,
-      });
-      dying.splice(i, 1);
     }
   }
 }

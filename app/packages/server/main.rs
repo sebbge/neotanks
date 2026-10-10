@@ -8,13 +8,10 @@ async fn main() -> std::io::Result<()> {
   let server = core::Server::new();
 
   // games
-  use controller::EVOLVE_TREE;
-  use controller::world::spawn_shape;
-  let world = controller::world::FreeForAll::new(EVOLVE_TREE, spawn_shape);
-  server.create_game("ffa", world, Rate::normal());
-
-  let world2 = controller::world::FreeForAll::new(EVOLVE_TREE, spawn_shape);
-  server.create_game("t2", world2, Rate::normal());
+  use controller::{World, modes};
+  server.create_game("ffa", World::new(&modes::FFA), Rate::normal());
+  server.create_game("t2", World::new(&modes::TEAMS2), Rate::normal());
+  server.create_game("t4", World::new(&modes::TEAMS4), Rate::normal());
 
   // console
   let mut console = console::Console::default();

@@ -1,9 +1,10 @@
 use super::player::{Player, PlayerRegistry};
-use super::{ClientInputCommand, ClockHandle, Game, ServerInputCommand};
+use super::{BotCommand, ClientInputCommand, ClockHandle, Game, ServerInputCommand};
 use crate::protocol::ClientMessage;
 use crate::protocol::output::{Message, Pong};
+use engine::meta::rules::tree::EvolveTree;
 use engine::types::Vec2;
-use engine::world::{World, WorldCommand};
+use engine::world::WorldCommand;
 
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -16,10 +17,17 @@ pub struct GameHandle {
   tx: GameTx,
   players: Arc<PlayerRegistry>,
   clock: ClockHandle,
+  pub tree: &'static EvolveTree,
 }
 impl GameHandle {
-  pub(super) fn new<T: World>(game: &Game<T>, tx: GameTx) -> Self {
-    Self { id: game.id.clone(), tx, players: game.players.clone(), clock: game.clock.handle() }
+  pub(super) fn new(game: &Game, tx: GameTx) -> Self {
+    Self {
+      id: game.id.clone(),
+      tx,
+      players: game.players.clone(),
+      clock: game.clock.handle(),
+      tree: game.world.mode().tree,
+    }
   }
 
   pub fn tps(&self) -> u16 {
@@ -40,14 +48,12 @@ impl GameHandle {
     let Some(msg) = ClientMessage::decode(data) else { return };
     match msg {
       ClientMessage::Join { name } => {
-        if let Some(tank) = domain::entity::evolve_tree::EVOLVE_TREE.spawn(id, 0, Vec2::ZERO, name) {
-          let _ = self.tx.send(ClientInputCommand::World(WorldCommand::Add { tank: Box::new(tank) })).await;
-        }
+        let _ = self.tx.send(ClientInputCommand::World(WorldCommand::Join { id, name })).await;
       }
-      ClientMessage::Input { x, y, left, right, dx, dy } => {
+      ClientMessage::Input { x, y, left, right, auto, dx, dy } => {
         let mov = Vec2::new(x, y);
         let aim = Vec2::new(dx as f32, dy as f32);
-        let _ = self.tx.send(ClientInputCommand::World(WorldCommand::Input { id, mov, aim, left, right })).await;
+        let _ = self.tx.send(ClientInputCommand::World(WorldCommand::Input { id, mov, aim, left, right, auto })).await;
       }
       ClientMessage::Upgrade { stat } => {
         let _ = self.tx.send(ClientInputCommand::World(WorldCommand::Stat { id, stat })).await;
@@ -77,14 +83,14 @@ impl GameHandle {
 impl GameHandle {
   pub async fn op(&self, op: ServerInputCommand) {
     match op {
-      ServerInputCommand::SummonBot { id } => {
-        if let Some(mut bot) = domain::entity::evolve_tree::EVOLVE_TREE.spawn(id, 0, Vec2::ZERO, String::from("Bot")) {
-          bot.prepend_module(|| Box::new(domain::entity::tanks::mods::BotAI::default()));
-          let _ = self.tx.send(ClientInputCommand::World(WorldCommand::Add { tank: Box::new(bot) })).await;
-        }
+      ServerInputCommand::SummonBots { count } => {
+        let _ = self.tx.send(ClientInputCommand::Bots(BotCommand::Summon(count))).await;
       }
-      ServerInputCommand::SetLevel { id, level } => {
-        let _ = self.tx.send(ClientInputCommand::World(WorldCommand::SetLevel { id, level })).await;
+      ServerInputCommand::SetBots { target } => {
+        let _ = self.tx.send(ClientInputCommand::Bots(BotCommand::Target(target))).await;
+      }
+      ServerInputCommand::Set { id, tweak } => {
+        let _ = self.tx.send(ClientInputCommand::World(WorldCommand::Set { id, tweak })).await;
       }
     }
   }

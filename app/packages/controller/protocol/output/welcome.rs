@@ -1,29 +1,38 @@
 use super::Message;
 use crate::protocol::{quant::Quant, wire::WireWrite};
 use bytes::{Bytes, BytesMut};
-use engine::entity::tank::XP_PER_LEVEL;
-use engine::world::WorldManager;
+use engine::types::{IPoly, Rect};
+use engine::world::World;
 
 pub struct WorldInfo(Bytes);
 impl WorldInfo {
-  pub fn new(tick_rate: u8, world: &WorldManager) -> Self {
+  pub fn new(tick_rate: u8, world: &World) -> Self {
+    let mode = world.mode();
+    let bounds = *world.bounds();
+    let defs = world.defs();
     let mut buf = BytesMut::with_capacity(4096);
     buf.u8(tick_rate);
+    buf.str8(mode.name);
+    buf.f32(mode.rules.regen_delay);
+    Self::rect(&mut buf, bounds);
 
-    let (min, max) = world.bounds().split();
-    for v in [Quant::vec(min), Quant::vec(max)].into_iter().flatten() {
-      buf.var_i32(v);
-    }
+    let (levels, bases) = (mode.rules.levels, mode.bases);
 
-    buf.u8(XP_PER_LEVEL.len() as u8);
-    for xp in XP_PER_LEVEL {
+    buf.u8(levels.len().min(255) as u8);
+    for &xp in levels.iter().take(255) {
       buf.var_u32(xp);
     }
 
-    let defs = world.defs();
+    buf.u8(bases.len().min(255) as u8);
+    for base in bases.iter().take(255) {
+      buf.u8(base.team);
+      Self::rect(&mut buf, base.area);
+    }
+
     buf.u8(defs.len().min(255) as u8);
     for def in defs.iter().take(255) {
       buf.u16(def.mid);
+      buf.str8(def.name);
 
       buf.u8(def.to.len().min(255) as u8);
       for evo in def.to.iter().take(255) {
@@ -33,6 +42,8 @@ impl WorldInfo {
 
       buf.f32(def.bbox.radius);
       buf.u8(def.bbox.sides.unwrap_or_default());
+      buf.f32(def.bbox.angle);
+      buf.u8(def.bbox.star as u8);
 
       buf.u8(def.cannons.len().min(255) as u8);
       for c in def.cannons.iter().take(255) {
@@ -40,18 +51,36 @@ impl WorldInfo {
         buf.f32(dist_x);
         buf.f32(dist_y);
         buf.f32(*c.angle_offset);
-        buf.f32(c.bbox.radius);
-        buf.u8(c.bbox.vertices.len().min(255) as u8);
-        for v in c.bbox.vertices.iter().take(255) {
-          let (vx, vy) = v.split();
-          buf.f32(vx);
-          buf.f32(vy);
-        }
+        Self::poly(&mut buf, &c.bbox);
         buf.f32(c.retract);
+        buf.u8(c.parts.len().min(255) as u8);
+        for p in c.parts.iter().take(255) {
+          let (ox, oy) = p.offset.split();
+          buf.f32(ox);
+          buf.f32(oy);
+          Self::poly(&mut buf, &p.bbox);
+        }
       }
     }
 
     Self(buf.freeze())
+  }
+
+  fn rect(buf: &mut BytesMut, rect: Rect) {
+    let (min, max) = rect.split();
+    for v in [Quant::vec(min), Quant::vec(max)].into_iter().flatten() {
+      buf.var_i32(v);
+    }
+  }
+
+  fn poly(buf: &mut BytesMut, poly: &IPoly) {
+    buf.f32(poly.radius);
+    buf.u8(poly.vertices().len() as u8);
+    for v in poly.vertices() {
+      let (vx, vy) = v.split();
+      buf.f32(vx);
+      buf.f32(vy);
+    }
   }
 }
 

@@ -39,9 +39,29 @@ impl Vec2 {
   }
 
   #[inline]
+  pub fn length(&self) -> f32 {
+    self.length_squared().sqrt()
+  }
+
+  #[inline]
+  pub fn perp(self) -> Self {
+    Self { x: -self.y, y: self.x }
+  }
+
+  #[inline]
+  pub fn angle(self) -> f32 {
+    self.y.atan2(self.x)
+  }
+
+  #[inline]
   pub fn normalized(self) -> Self {
     let len = self.length_squared().sqrt();
     if len > 0.0 { self / len } else { Self::ZERO }
+  }
+
+  #[inline]
+  pub fn clamp_length(self, max: f32) -> Self {
+    if self.length_squared() > max * max { self.normalized() * max } else { self }
   }
 
   pub fn from_angle(angle: Angle<Radians>) -> Self {
@@ -61,6 +81,11 @@ impl Vec2 {
   #[inline]
   pub fn distance_squared(self, other: Vec2) -> f32 {
     (self - other).length_squared()
+  }
+
+  #[inline]
+  pub fn distance(self, other: Vec2) -> f32 {
+    (self - other).length()
   }
 
   #[inline]

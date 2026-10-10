@@ -16,16 +16,23 @@ export namespace Protocol {
   export interface RPoly {
     radius: number;
     sides: number;
+    angle: number;
+    star: boolean;
   }
   export interface IPoly {
     radius: number;
     vertices: Vec2[];
+  }
+  export interface CannonPart {
+    offset: Vec2;
+    bbox: IPoly;
   }
   export interface CannonDef {
     dist: Vec2;
     angleOffset: number;
     bbox: IPoly;
     retract: number;
+    parts: CannonPart[];
   }
   export interface Evolution {
     mId: number;
@@ -33,6 +40,7 @@ export namespace Protocol {
   }
   export interface TankDef {
     mId: number;
+    name: string;
     to: Evolution[];
     bbox: RPoly;
     cannons: CannonDef[];
@@ -40,6 +48,13 @@ export namespace Protocol {
   export interface Defs {
     tanks: TankDef[];
   }
+  export interface Outline {
+    sides: number;
+    star: boolean;
+    shaped: boolean;
+    own: boolean;
+  }
+  export type Paint = {kind: 'auto'} | {kind: 'own'} | {kind: 'team'; team: number} | {kind: 'rgb'; rgb: number};
 }
 
 export type {SnapshotSink} from './Input';

@@ -4,10 +4,17 @@ import type {Canvas} from '@/world';
 import {Rect} from '@/types';
 
 import {HealthBar, HEALTH_MAX} from '.';
+import {paintColor} from '@/world/palette';
+
 import {NetEntity} from './NetEntity';
+import {outline} from './outline';
 
 const RECOIL_RETURN_SECS = 0.3;
 const ANGLE_SMOOTHING = 24;
+const NAME_SIZE = 0.48;
+const NAME_OUTLINE = 0.16;
+const CANNON_FILL = '#999999';
+const CANNON_STROKE = '#777777';
 
 export interface TankStat {
   value: number;
@@ -26,11 +33,14 @@ export class Tank extends NetEntity {
 
   public xp = 0;
   public statPoints = 0;
+  public kills = 0;
   public stats: TankStat[] = [];
   public fov = 0.55;
   public isSelf = false;
+  public team: number | null = null;
+  public vitals: Protocol.Packet.Input.Vitals | null = null;
+  public radar: [number, number][] = [];
 
-  public dying: boolean = false;
   public healthBar: HealthBar = new HealthBar(HEALTH_MAX);
 
   constructor(
@@ -65,19 +75,23 @@ export class Tank extends NetEntity {
     this.radius = radius;
   }
 
-  public setModel(kindId: number) {
+  public setModel(kindId: number, paint: Protocol.Paint) {
+    if (kindId !== this.kindId) this.recoils = [];
     this.kindId = kindId;
-    this.recoils = [];
+    this.setPaint(paint);
+  }
+
+  public setPaint(paint: Protocol.Paint) {
+    this.color = paintColor(paint);
+    this.team = paint.kind === 'team' ? paint.team : null;
   }
 
   private animate(renderTick: number, dt: number, bounds: Rect | null) {
-    if (!this.dying) {
-      this.advance(renderTick, dt);
-      if (bounds) {
-        const clamped = bounds.clampCircle(this.pos, this.radius);
-        this.pos.x = clamped.x;
-        this.pos.y = clamped.y;
-      }
+    this.advance(renderTick, dt);
+    if (bounds) {
+      const clamped = bounds.clampCircle(this.pos, this.radius);
+      this.pos.x = clamped.x;
+      this.pos.y = clamped.y;
     }
 
     for (let i = 0; i < this.recoils.length; i++) {
@@ -101,7 +115,8 @@ export class Tank extends NetEntity {
     angle: number,
     color: string,
     recoils?: number[],
-    darkenColor?: (c: string) => string
+    darkenColor?: (c: string) => string,
+    tone: (c: string) => string = (c) => c
   ) {
     if (!darkenColor) darkenColor = (c) => c;
 
@@ -109,8 +124,8 @@ export class Tank extends NetEntity {
     ctx.translate(x, y);
 
     // cannons
-    ctx.fillStyle = '#999999';
-    ctx.strokeStyle = '#777777';
+    ctx.fillStyle = tone(CANNON_FILL);
+    ctx.strokeStyle = tone(CANNON_STROKE);
 
     const cannons = def.cannons.length ? def.cannons : null;
     if (cannons) {
@@ -119,8 +134,7 @@ export class Tank extends NetEntity {
         if (!c) continue;
         const recoilOffset = (recoils?.[i] ?? 0) * radius * c.retract;
 
-        const polyRadius = c.bbox.radius * (radius / def.bbox.radius);
-        const verts = c.bbox.vertices;
+        const scale = radius / def.bbox.radius;
 
         ctx.save();
         ctx.rotate(angle + c.angleOffset);
@@ -128,18 +142,12 @@ export class Tank extends NetEntity {
         ctx.translate(c.dist.x * radius, c.dist.y * radius);
         ctx.translate(-recoilOffset, 0);
 
-        if (verts.length >= 3) {
-          ctx.beginPath();
-          for (let vi = 0; vi < verts.length; vi++) {
-            const v = verts[vi]!;
-            const x = v.x * polyRadius;
-            const y = v.y * polyRadius;
-            if (vi === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
+        Tank.polygon(ctx, c.bbox.vertices, c.bbox.radius * scale);
+        for (const part of c.parts) {
+          ctx.save();
+          ctx.translate(part.offset.x * radius, part.offset.y * radius);
+          Tank.polygon(ctx, part.bbox.vertices, part.bbox.radius * scale);
+          ctx.restore();
         }
         ctx.restore();
       }
@@ -150,28 +158,33 @@ export class Tank extends NetEntity {
     ctx.rotate(angle);
     ctx.beginPath();
 
-    if (def.bbox.sides === 0) ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    else if (def.bbox.sides === 4) {
-      const half = radius / Math.SQRT2;
-      ctx.rect(-half, -half, half * 2, half * 2);
-    } else {
-      for (let i = 0; i < def.bbox.sides; i++) {
-        const angle = (i * Math.PI * 2) / def.bbox.sides - Math.PI / 2;
-        const x = Math.cos(angle) * radius;
-        const y = Math.sin(angle) * radius;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-    }
+    Tank.body(ctx, def.bbox, radius);
 
-    ctx.fillStyle = color;
+    const fill = tone(color);
+    ctx.fillStyle = fill;
     ctx.fill();
-    ctx.strokeStyle = darkenColor(color);
+    ctx.strokeStyle = darkenColor(fill);
     ctx.stroke();
     ctx.restore();
 
     ctx.restore();
+  }
+
+  private static polygon(ctx: CanvasRenderingContext2D, vertices: {x: number; y: number}[], scale: number) {
+    if (vertices.length < 3) return;
+    ctx.beginPath();
+    vertices.forEach((v, i) => {
+      if (i === 0) ctx.moveTo(v.x * scale, v.y * scale);
+      else ctx.lineTo(v.x * scale, v.y * scale);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  private static body(ctx: CanvasRenderingContext2D, bbox: Protocol.RPoly, radius: number) {
+    if (bbox.sides === 0) ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    else outline(ctx, 0, 0, radius, bbox.sides, bbox.angle, bbox.star);
   }
 
   public render(canvas: Canvas, def: Protocol.TankDef, bounds: Rect | null, renderTick: number, dt: number) {
@@ -193,8 +206,17 @@ export class Tank extends NetEntity {
       color = canvas.blendTo(this.color, '#FF0000', flashIntensity * 0.7);
     }
 
-    Tank.draw(ctx, def, screen.x, screen.y, screenRadius, this.angle, color, this.recoils, (c) =>
-      canvas.darkenColor(c)
+    Tank.draw(
+      ctx,
+      def,
+      screen.x,
+      screen.y,
+      screenRadius,
+      this.angle,
+      color,
+      this.recoils,
+      (c) => canvas.edge(c),
+      (c) => canvas.tone(c)
     );
 
     if (this.health < this.maxHealth) {
@@ -209,7 +231,8 @@ export class Tank extends NetEntity {
       );
     }
 
-    canvas.drawText(ctx, this.name, screen.x, screen.y + screenRadius + 15, 12, 2, {
+    const nameSize = screenRadius * NAME_SIZE;
+    canvas.drawText(ctx, this.name, screen.x, screen.y - screenRadius - nameSize, nameSize, nameSize * NAME_OUTLINE, {
       fontWeight: 'normal',
       fontFamily: 'Fredoka, Arial',
     });

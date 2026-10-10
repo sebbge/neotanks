@@ -5,13 +5,13 @@ use std::sync::{Arc, atomic::AtomicU32};
 use tokio::net::TcpListener;
 use tower_http::cors::CorsLayer;
 
-use controller::{Game, GameHandle, Rate, world::World};
+use controller::{Game, GameHandle, Rate, World};
 
 mod client;
 use client::Client;
 
 pub struct InnerServer {
-  ids: AtomicU32,
+  ids: Arc<AtomicU32>,
   pub(super) clients: DashMap<u32, Client>,
   pub(super) games: DashMap<String, GameHandle>,
 }
@@ -20,7 +20,7 @@ pub struct InnerServer {
 pub struct Server(Arc<InnerServer>);
 impl Server {
   pub(super) fn new() -> Self {
-    Self(Arc::new(InnerServer { clients: DashMap::new(), games: DashMap::new(), ids: AtomicU32::new(1) }))
+    Self(Arc::new(InnerServer { clients: DashMap::new(), games: DashMap::new(), ids: Arc::new(AtomicU32::new(1)) }))
   }
 
   pub(super) async fn run(self, port: u16) -> std::io::Result<()> {
@@ -62,8 +62,8 @@ impl Server {
     self.ids.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
   }
 
-  pub fn create_game(&self, gid: &str, world: impl World, rate: Rate) {
-    let game = Game::spawn(gid, world, rate);
+  pub fn create_game(&self, gid: &str, world: World, rate: Rate) {
+    let game = Game::spawn(gid, world, rate, self.ids.clone());
     self.games.insert(game.id.clone(), game);
   }
 }
