@@ -2,7 +2,7 @@ import type {Vec2} from '@/types';
 import {Rect} from '@/types';
 import type {Protocol} from '@/controller/Protocol';
 
-import {Entities, Tank} from './entity';
+import {Entities, Tank, type Entity} from './entity';
 import {Updater} from './update';
 import {Renderer} from './render';
 export class World {
@@ -18,7 +18,7 @@ export class World {
   }
 
   public clear() {
-    this.entities.clear();
+    this.update.clear();
     this.render.clear();
     this.render.grid();
   }
@@ -31,23 +31,32 @@ export class World {
     this.bounds = bounds;
   }
 
-  public getTank = (id: number): Tank | undefined => {
-    return this.entities.tanks.get(id);
-  };
+  public setTickRate(rate: number) {
+    this.update.clock.rate = rate;
+  }
+
+  public setXpTable(table: number[]) {
+    this.render.setXpTable(table);
+  }
+
+  public selfTank(): Tank | undefined {
+    return this.update.selfTank();
+  }
+
+  public entity(slot: number | null): Entity | undefined {
+    return slot === null ? undefined : this.entities.get(slot);
+  }
+
+  public isAlive(entity: Entity): boolean {
+    return this.entities.get(entity.slot) === entity;
+  }
 
   public spectate(dt: number, pos: Vec2, fov?: number, smooth?: number) {
     this.render.canvas.camera.follow(dt, pos, fov, smooth);
   }
 
-  public spectateDeath(death: Protocol.Packet.Input.Death, dt: number) {
-    console.log(death);
-    const killerTank = this.entities.tanks.get(death.killerId);
-    if (killerTank) this.spectate(dt, killerTank.pos, killerTank.fov);
-    else {
-      const killerShape = this.entities.shapes.get(death.killerId);
-      if (killerShape) this.spectate(dt, killerShape.pos);
-      else this.spectate(dt, {x: 0, y: 0});
-    }
+  public spectateTarget(target: Entity | null, dt: number) {
+    if (target && this.isAlive(target)) this.spectate(dt, target.pos);
   }
 }
 

@@ -30,7 +30,7 @@ pub struct BulletData {
 mod traits {
   use crate::entity::*;
   use crate::types::MouseInput;
-  use crate::world::Step;
+  use crate::world::sim::Step;
 
   impl Updatable for Bullet {
     type Ctx = MouseInput;
@@ -79,7 +79,7 @@ pub mod module {
   use super::BulletData;
   use crate::entity::{EntityModule, ModuleAction};
   use crate::types::MouseInput;
-  use crate::world::Step;
+  use crate::world::sim::Step;
 
   pub trait BulletModule: Send + Sync {
     fn on_create(&mut self, _bullet: &mut BulletData) {}

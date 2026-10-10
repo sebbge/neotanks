@@ -24,6 +24,7 @@ impl CannonModel {
       barrel: Barrel { secondary: self.secondary, bullet: self.bullet, pellets: self.pellets, spread: self.spread },
       retract_f: self.retract,
       recoil: 0.0,
+      shots: 0,
     }
   }
 }

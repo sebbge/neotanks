@@ -1,3 +1,5 @@
+import type {Bytes} from './Protocol/Wire';
+
 type Handler = (data: ArrayBuffer) => void;
 export class Connection {
   private ws: WebSocket | null = null;
@@ -25,7 +27,6 @@ export class Connection {
   public async connect(): Promise<boolean> {
     return new Promise((resolve, reject) => {
       this.ws = new WebSocket(this.url);
-      window.__test = this.ws; //DEBUG
       this.ws.binaryType = 'arraybuffer';
 
       let settled = false;
@@ -65,17 +66,9 @@ export class Connection {
     setTimeout(() => this.connect().catch(() => {}), 3000);
   }
 
-  public send(data: ArrayBufferLike): boolean {
+  public send(data: Bytes): boolean {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(data);
-      return true;
-    }
-    return false;
-  }
-
-  public sendText(text: string): boolean {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(text);
       return true;
     }
     return false;

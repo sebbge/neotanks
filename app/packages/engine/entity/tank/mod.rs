@@ -63,10 +63,16 @@ impl Tank {
     bullets
   }
 
-  pub(crate) fn input(&mut self, new_dir: Vec2, t_angle: Angle<Radians>, mouse: crate::types::MouseInput) {
+  pub(crate) fn input(&mut self, new_dir: Vec2, aim: Vec2, left: bool, right: bool) {
     self.i_dir = new_dir.normalized();
-    self.i_angle = t_angle;
-    self.i_mouse = mouse;
+    if aim.length_squared() > 0.0 {
+      let (x, y) = aim.split();
+      self.i_angle = Angle::radians(y.atan2(x));
+    }
+    self.i_aim = aim;
+    self.i_mouse.left = left;
+    self.i_mouse.right = right;
+    self.i_mouse.pos = self.pos + aim;
   }
 
   pub fn xp(&mut self, amount: u32) {
@@ -156,6 +162,7 @@ pub struct TankData {
   // user input
   pub i_dir: Vec2,
   pub i_angle: Angle<Radians>,
+  pub i_aim: Vec2,
   pub i_mouse: MouseInput,
 
   // timers
@@ -166,11 +173,12 @@ pub struct TankData {
 // =
 mod traits {
   use crate::entity::*;
-  use crate::world::{Step, sim::Cached};
+  use crate::world::sim::{Perception, Step};
 
   impl Updatable for Tank {
-    type Ctx = Cached;
+    type Ctx = Perception;
     fn update(&mut self, σ: &Step, world: &Self::Ctx) {
+      self.i_mouse.pos = self.pos + self.i_aim;
       self.cooldown1 = (self.cooldown1 - σ.dt).max(0.0);
       self.t_shoot = (self.t_shoot - σ.dt).max(0.0);
       self.t_invulnerable = (self.t_invulnerable - σ.dt).max(0.0);
@@ -219,7 +227,7 @@ pub mod module {
   use super::TankData;
   use crate::entity::bullet::BulletData;
   use crate::entity::{EntityModule, ModuleAction};
-  use crate::world::{Step, sim::Cached};
+  use crate::world::sim::{Perception, Step};
 
   pub type ModuleSet = &'static [fn() -> Box<dyn TankModule>];
 
@@ -236,7 +244,7 @@ pub mod module {
     fn stat_upgrade(&mut self) {}
     fn pre_shoot(&self, _tank: &mut TankData, _bullet: &mut BulletData) {}
 
-    fn on_update(&mut self, _tank: &mut TankData, _σ: &Step, _world: &Cached) -> ModuleAction {
+    fn on_update(&mut self, _tank: &mut TankData, _σ: &Step, _world: &Perception) -> ModuleAction {
       ModuleAction::Keep
     }
     fn on_hit(&mut self, _tank: &mut TankData, _damage: f32) {}
@@ -244,7 +252,7 @@ pub mod module {
   }
 
   impl<T: EntityModule> TankModule for T {
-    fn on_update(&mut self, base: &mut TankData, σ: &Step, _world: &Cached) -> ModuleAction {
+    fn on_update(&mut self, base: &mut TankData, σ: &Step, _world: &Perception) -> ModuleAction {
       self.on_update(&mut base.base, σ)
     }
     fn on_hit(&mut self, base: &mut TankData, damage: f32) {

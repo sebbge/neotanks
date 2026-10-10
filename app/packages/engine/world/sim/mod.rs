@@ -1,25 +1,41 @@
-use super::{Entities, Step};
+use super::Entities;
+use crate::entity::Tank;
+use crate::types::Rect;
 
-mod delta;
-use delta::Delta;
-pub use delta::{BulletUpdate, Cached, Death, DeltaSnapshot, FullSnapshot, GridEntity, ShapeUpdate, TankUpdate};
+mod grid;
+pub use grid::{GridEntity, GridEntry, SpatialGrid, Visible};
 
-use std::collections::{HashMap, HashSet};
+mod perception;
+pub use perception::{Perception, SeenBullet, SeenShape, SeenTank};
 
-type Deaths = HashMap<u32, Death>;
+mod step;
+pub use step::Step;
+
+use rustc_hash::FxHashMap;
+
+pub type Death = (Tank, GridEntity);
+type Deaths = FxHashMap<u32, Death>;
 
 pub(super) struct Sim {
-  pub delta: Delta,
-  seen_pairs: HashSet<(GridEntity, GridEntity)>,
+  pub grid: SpatialGrid,
+  pub deaths: Deaths,
+  perception: Perception,
+  dead_ids: Vec<u32>,
 }
 impl Sim {
-  pub(super) fn new(cell_size: f32) -> Self {
-    Self { delta: Delta::new(cell_size), seen_pairs: HashSet::new() }
+  pub(super) fn new(cell_size: f32, bounds: Rect) -> Self {
+    Self {
+      grid: SpatialGrid::new(cell_size, bounds),
+      deaths: Deaths::default(),
+      perception: Perception::new(bounds),
+      dead_ids: Vec::new(),
+    }
   }
 
   pub(super) fn simulate(&mut self, σ: &Step, ids: &crate::Ids, entities: &mut Entities) {
-    let dead_bullets: Vec<u32> = entities.bullets.values().filter(|b| b.is_dead()).map(|b| b.id).collect();
-    let dead_shapes: Vec<u32> = entities.shapes.values().filter(|s| s.is_dead()).map(|s| s.id).collect();
+    self.dead_ids.clear();
+    self.dead_ids.extend(entities.bullets.values().filter(|b| b.is_dead()).map(|b| b.id));
+    self.dead_ids.extend(entities.shapes.values().filter(|s| s.is_dead()).map(|s| s.id));
 
     entities.tanks.retain(|_, t| !t.is_dead());
     entities.shapes.retain(|_, s| !s.is_dead());
@@ -27,45 +43,68 @@ impl Sim {
 
     {
       let mut alloc = ids.lock().unwrap();
-      for id in dead_bullets {
-        alloc.free(id);
-      }
-      for id in dead_shapes {
+      for &id in &self.dead_ids {
         alloc.free(id);
       }
     }
 
     self.collide(entities);
-    self.delta.update_and_refill(σ, ids, entities);
+    self.perception.rebuild(entities);
+    self.update_and_refill(σ, ids, entities);
   }
 
-  fn collide(&mut self, entities: &mut Entities) {
-    self.seen_pairs.clear();
-    let seen = &mut self.seen_pairs;
+  fn update_and_refill(&mut self, σ: &Step, ids: &crate::Ids, entities: &mut Entities) {
+    use crate::entity::Updatable;
 
-    let deaths = &mut self.delta.deaths;
-    for cell in self.delta.grid.cells() {
-      for a in 0..cell.len() {
-        let e1 = cell[a];
-        for e2 in cell.iter().skip(a + 1).copied() {
-          let (p1, p2) = if e1 < e2 { (e1, e2) } else { (e2, e1) };
-          if !seen.insert((p1, p2)) {
-            continue;
-          }
+    self.grid.clear();
 
-          match (p1, p2) {
-            (GridEntity::Bullet(b), GridEntity::Shape(s)) => Self::coll_bullet_shape(b, s, entities),
-            (GridEntity::Tank(t), GridEntity::Shape(s)) => Self::coll_tank_shape(t, s, entities, deaths),
-            (GridEntity::Bullet(b), GridEntity::Tank(t)) => Self::coll_bullet_tank(b, t, entities, deaths),
-
-            (GridEntity::Tank(t1), GridEntity::Tank(t2)) => Self::coll_tank_tank(t1, t2, entities, deaths),
-            (GridEntity::Bullet(b1), GridEntity::Bullet(b2)) => Self::coll_bullet_bullet(b1, b2, entities),
-            (GridEntity::Shape(s1), GridEntity::Shape(s2)) => Self::coll_shape_shape(s1, s2, entities),
-            _ => {}
-          }
+    {
+      let tanks = &mut entities.tanks;
+      let bullets = &mut entities.bullets;
+      for tank in tanks.values_mut() {
+        tank.prev_pos = tank.pos;
+        tank.update(σ, &self.perception);
+        self.grid.add_tank(tank.id, tank.pos, tank.bbox.radius);
+        for bullet in tank.shoot(ids) {
+          bullets.insert(bullet.id, bullet);
         }
       }
     }
+
+    for bullet in entities.bullets.values_mut() {
+      let owner = entities.tanks.get(&bullet.owner_id);
+      if bullet.weak && owner.is_none() {
+        bullet.health = 0.0;
+      }
+
+      let i = owner.map(|t| t.i_mouse).unwrap_or_default();
+      bullet.prev_pos = bullet.pos;
+      bullet.update(σ, &i);
+      self.grid.add_bullet(bullet.id, bullet.pos, bullet.bbox.radius);
+    }
+
+    for shape in entities.shapes.values_mut() {
+      shape.prev_pos = shape.pos;
+      shape.update(σ, &());
+      self.grid.add_shape(shape.id, shape.pos, shape.bbox.radius);
+    }
+  }
+
+  fn collide(&mut self, entities: &mut Entities) {
+    let deaths = &mut self.deaths;
+    self.grid.for_each_pair(|e1, e2| {
+      let (p1, p2) = if e1 < e2 { (e1, e2) } else { (e2, e1) };
+      match (p1, p2) {
+        (GridEntity::Bullet(b), GridEntity::Shape(s)) => Self::coll_bullet_shape(b, s, entities),
+        (GridEntity::Tank(t), GridEntity::Shape(s)) => Self::coll_tank_shape(t, s, entities, deaths),
+        (GridEntity::Bullet(b), GridEntity::Tank(t)) => Self::coll_bullet_tank(b, t, entities, deaths),
+
+        (GridEntity::Tank(t1), GridEntity::Tank(t2)) => Self::coll_tank_tank(t1, t2, entities, deaths),
+        (GridEntity::Bullet(b1), GridEntity::Bullet(b2)) => Self::coll_bullet_bullet(b1, b2, entities),
+        (GridEntity::Shape(s1), GridEntity::Shape(s2)) => Self::coll_shape_shape(s1, s2, entities),
+        _ => {}
+      }
+    });
   }
 
   fn coll_bullet_shape(b_id: u32, s_id: u32, entities: &mut Entities) {
@@ -115,6 +154,7 @@ impl Sim {
       let xp_reward = 50 + (tank.level as u32 * 10);
       if let Some(killer) = entities.tanks.get_mut(&bullet.owner_id) {
         killer.xp(xp_reward);
+        killer.kills += 1;
       }
 
       if let Some(victim) = entities.tanks.remove(&t_id) {
@@ -133,6 +173,13 @@ impl Sim {
     let Some((t1_died, t2_died)) = t1.collide(t2) else {
       return;
     };
+
+    if t1_died && !t2_died {
+      t2.kills += 1;
+    }
+    if t2_died && !t1_died {
+      t1.kills += 1;
+    }
 
     if t1_died && let Some(victim) = entities.tanks.remove(&id1) {
       deaths.insert(id1, (victim, GridEntity::Tank(id2)));

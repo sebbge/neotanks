@@ -2,25 +2,17 @@ use super::*;
 
 pub fn list(s: Server) -> Command {
   Command::new("list", "list <games|clients>", "List games or clients", move |args| match args.first().copied() {
+    Some("games") if s.games.is_empty() => Ok("No games.".to_string()),
     Some("games") => {
-      if s.games.is_empty() {
-        println!("  No games.");
-        return;
-      }
-      for entry in s.games.iter() {
-        println!("  [{}] {} tps | {} players", entry.id, entry.tps(), entry.player_count());
-      }
+      let lines: Vec<String> =
+        s.games.iter().map(|g| format!("[{}] {} tps | {} players", g.id, g.tps(), g.player_count())).collect();
+      Ok(lines.join("\n"))
     }
+    Some("clients") if s.clients.is_empty() => Ok("No clients.".to_string()),
     Some("clients") => {
-      if s.clients.is_empty() {
-        println!("  No clients.");
-        return;
-      }
-      for entry in s.clients.iter() {
-        let game = entry.game.as_ref().map(|g| g.id.as_str()).unwrap_or("-");
-        println!("  @{} | {} | game: {}", entry.id, entry.name, game);
-      }
+      let lines: Vec<String> = s.clients.iter().map(|c| format!("@{} | game: {}", c.id, c.game_id())).collect();
+      Ok(lines.join("\n"))
     }
-    _ => println!("  Usage: list <games|clients>"),
+    _ => Err(CommandError::Usage),
   })
 }

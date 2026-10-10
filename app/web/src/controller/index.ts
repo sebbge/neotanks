@@ -1,22 +1,26 @@
 import type {Game} from '@/index';
 
-import {Protocol} from './Protocol';
+import {Protocol, type Bytes} from './Protocol';
 import {Connection} from './Connection';
 export class Controller {
   private connection: Connection;
   private protocol: Protocol;
   public latency = 0;
   public avgPacketSize = 0;
+  public bytesPerSec = 0;
   public tps = 0;
+
+  private windowBytes = 0;
+  private windowStart = performance.now();
 
   private pingInterval: number | null = null;
   private lastPing: number | null = null;
 
-  private inputInterval = 33;
-  private lastInput: Uint8Array | null = null;
+  private inputInterval = 40;
+  private lastInput: Bytes | null = null;
   private lastInputSentAt = 0;
 
-  private pendingInput: Uint8Array | null = null;
+  private pendingInput: Bytes | null = null;
   private pendingInputTimer: number | null = null;
 
   constructor(private game: Game) {
@@ -32,35 +36,52 @@ export class Controller {
     this.connection.setUrl(url);
   }
 
+  public setTickRate(rate: number) {
+    this.inputInterval = 1000 / Math.max(1, rate);
+  }
+
   private onPacket(game: Game, data: ArrayBuffer): void {
-    if (this.avgPacketSize === 0) this.avgPacketSize = data.byteLength;
-    else if (data.byteLength > 20) this.avgPacketSize = this.avgPacketSize * 0.9 + data.byteLength * 0.1;
+    const now = performance.now();
+    this.windowBytes += data.byteLength;
+    if (now - this.windowStart >= 1000) {
+      this.bytesPerSec = (this.windowBytes * 1000) / (now - this.windowStart);
+      this.windowBytes = 0;
+      this.windowStart = now;
+    }
 
-    const decoded = this.protocol.in.decode(data);
-    if (!decoded) return;
-    const {type, payload} = decoded;
+    let decoded: ReturnType<Protocol['in']['decode']>;
+    try {
+      decoded = this.protocol.in.decode(data, game.sink());
+    } catch (e) {
+      console.error('Protocol error, reconnecting', e);
+      this.connection.disconnect();
+      return;
+    }
 
-    switch (type) {
-      case Protocol.Packet.Input.Opcode.Pong: {
+    if (!decoded) {
+      this.avgPacketSize =
+        this.avgPacketSize === 0 ? data.byteLength : this.avgPacketSize * 0.95 + data.byteLength * 0.05;
+      return;
+    }
+
+    switch (decoded.type) {
+      case Protocol.Packet.Input.Opcode.Pong:
         if (this.lastPing != null) {
-          this.latency = performance.now() - this.lastPing;
+          this.latency = now - this.lastPing;
           this.lastPing = null;
         }
-        const pong = payload as Protocol.Packet.Input.Pong;
-        this.tps = pong.tps;
-        game.p_pong(pong);
-        break;
-      }
+        this.tps = decoded.payload.tps;
+        return;
       case Protocol.Packet.Input.Opcode.Welcome:
-        return game.p_welcome(payload as Protocol.Packet.Input.Welcome);
-      case Protocol.Packet.Input.Opcode.Delta:
-        return game.p_delta(payload as Protocol.Packet.Input.Delta);
-      case Protocol.Packet.Input.Opcode.PlayerJoined:
-        return game.p_playerJoined(payload as Protocol.Packet.Input.PlayerJoined);
-      case Protocol.Packet.Input.Opcode.PlayerLeft:
-        return game.p_playerLeft(payload as Protocol.Packet.Input.PlayerLeft);
+        this.setTickRate(decoded.payload.tickRate);
+        return game.p_welcome(decoded.payload);
       case Protocol.Packet.Input.Opcode.Death:
-        return game.p_death(payload as Protocol.Packet.Input.Death);
+        return game.p_death(decoded.payload);
+      case Protocol.Packet.Input.Opcode.Leaderboard:
+        return game.p_leaderboard(decoded.payload);
+      case Protocol.Packet.Input.Opcode.Error:
+        console.warn('Server error:', decoded.payload.message);
+        return;
     }
   }
 
@@ -94,7 +115,7 @@ export class Controller {
 
   // output
   public switchLobby(lobbyId: string) {
-    this.connection.sendText(lobbyId);
+    this.connection.send(this.protocol.out.lobby({id: lobbyId}));
   }
 
   public joinGame(name: string) {
@@ -110,8 +131,7 @@ export class Controller {
   }
 
   public input(input: Protocol.Packet.Output.Input) {
-    const buf = this.protocol.out.input(input);
-    const bytes = new Uint8Array(buf);
+    const bytes = this.protocol.out.input(input);
 
     if (this.bytesEqual(bytes, this.pendingInput ?? this.lastInput)) return;
 
@@ -120,7 +140,7 @@ export class Controller {
   }
   //
 
-  private bytesEqual(a: Uint8Array, b: Uint8Array | null): boolean {
+  private bytesEqual(a: Bytes, b: Bytes | null): boolean {
     if (!b) return false;
     if (a.byteLength !== b.byteLength) return false;
     for (let i = 0; i < a.byteLength; i++) {
@@ -146,7 +166,7 @@ export class Controller {
 
       if (this.bytesEqual(bytes, this.lastInput)) return;
 
-      const sent = this.connection.send(bytes.buffer as ArrayBuffer);
+      const sent = this.connection.send(bytes);
       if (sent) {
         this.lastInput = bytes;
         this.lastInputSentAt = now;

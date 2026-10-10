@@ -1,4 +1,4 @@
-use engine::meta::tree::*;
+use engine::meta::rules::tree::*;
 
 use super::tanks::*;
 pub static EVOLVE_TREE: EvolveTree = EvolveTree(tanks! {

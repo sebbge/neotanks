@@ -53,7 +53,6 @@ export class Minimap {
 
     ctx.fillStyle = tank.color;
     ctx.fill();
-    console.log(canvas.darkenColor('85e37d'));
     ctx.strokeStyle = canvas.darkenColor(tank.color);
     ctx.lineWidth = 1.5;
     ctx.stroke();

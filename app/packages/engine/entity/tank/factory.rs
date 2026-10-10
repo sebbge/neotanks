@@ -33,7 +33,9 @@ impl TankModel {
       data: TankData {
         base: Entity {
           id: tid,
+          serial: 0,
           pos,
+          prev_pos: pos,
           vel: Vec2::ZERO,
           color,
           health: self.max_health,
@@ -61,6 +63,7 @@ impl TankModel {
 
         i_dir: Vec2::ZERO,
         i_angle: Angle::ZERO,
+        i_aim: Vec2::ZERO,
         i_mouse: MouseInput { left: false, right: false, pos: Vec2::ZERO },
         t_shoot: 0.0,
         t_invulnerable: 3.0,
@@ -78,6 +81,9 @@ pub trait TankFactory {
 
   fn spawn_from(prev: &TankData) -> Tank {
     let mut next = Self::MODEL.create(prev.id, prev.pos, prev.name.clone(), prev.color, prev.xp);
+    next.base.serial = prev.base.serial;
+    next.base.prev_pos = prev.base.prev_pos;
+    next.base.vel = prev.base.vel;
 
     next.xp = prev.xp;
     next.level = prev.level;
@@ -90,6 +96,7 @@ pub trait TankFactory {
 
     next.i_dir = prev.i_dir;
     next.i_angle = prev.i_angle;
+    next.i_aim = prev.i_aim;
     next.i_mouse = prev.i_mouse;
     next
   }

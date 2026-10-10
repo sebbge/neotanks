@@ -1,5 +1,4 @@
-import type {Canvas} from '@/world/render';
-import type {Player} from '@/player';
+import type {Canvas, NetStats} from '@/world/render';
 
 const GREEN = '#85E37D';
 const ORANGE = '#FFB347';
@@ -20,17 +19,16 @@ function colorLow(v: number, green: number, red: number): string {
 export class GameStats {
   public render(
     canvas: Canvas,
-    latency: number,
+    net: NetStats,
     counts: {tanks: number; bullets: number; shapes: number},
-    avgPacketSize: number,
-    tps: number,
     fps: number,
-    player: Player
+    players: number
   ): void {
     const ctx = canvas.getCtx();
+    const {latency, avgPacketSize, bytesPerSec, tps} = net;
 
     const panelW = 180;
-    const panelH = 236;
+    const panelH = 252;
     const radius = 10;
 
     ctx.lineWidth = 2;
@@ -57,7 +55,7 @@ export class GameStats {
 
     canvas.drawText(ctx, 'Region: Brazil', textX, y, fontSize, outline, opts, '#777', '#f0f0eb');
     y += 18;
-    canvas.drawText(ctx, 'Players: 27', textX, y, fontSize, outline, opts, '#777', '#f0f0eb');
+    canvas.drawText(ctx, `Players: ${players}`, textX, y, fontSize, outline, opts, '#777', '#f0f0eb');
     y += 24;
 
     canvas.drawText(ctx, 'I/O', textX, y, fontSize + 1, outline, {...opts, fontWeight: 'bold'}, '#555', '#eee');
@@ -71,10 +69,23 @@ export class GameStats {
     dot(y, colorLow(latency, 60, 120));
     canvas.drawText(ctx, `Avg. Ping: ${latency.toFixed(0)}ms`, textX, y, fontSize, outline, opts, '#777', '#f0f0eb');
     y += 16;
-    dot(y, colorLow(avgPacketSize, 1000, 1800));
+    dot(y, colorLow(avgPacketSize, 150, 400));
     canvas.drawText(
       ctx,
       `Avg. Packet: ~${avgPacketSize.toFixed(0)}B`,
+      textX,
+      y,
+      fontSize,
+      outline,
+      opts,
+      '#777',
+      '#f0f0eb'
+    );
+    y += 16;
+    dot(y, colorLow(bytesPerSec, 4096, 12288));
+    canvas.drawText(
+      ctx,
+      `Bandwidth: ${(bytesPerSec / 1024).toFixed(1)} KB/s`,
       textX,
       y,
       fontSize,

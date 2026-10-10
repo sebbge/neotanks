@@ -1,5 +1,4 @@
-pub mod defs;
-pub mod tree;
+pub use crate::world::rules;
 
 mod x_factory {
   pub use crate::entity::mod_;
@@ -21,7 +20,7 @@ pub mod shape_factory {
 mod x_module {
   pub use crate::entity::{EntityModule, ModuleAction};
   pub use crate::types::*;
-  pub use crate::world::Step;
+  pub use crate::world::sim::Step;
 }
 pub mod common_module {
   pub use super::x_module::*;
@@ -31,7 +30,8 @@ pub mod tank_module {
   pub use super::x_module::*;
   pub use crate::entity::bullet::BulletData;
   pub use crate::entity::tank::{TankData, module::*};
-  pub use crate::world::sim::Cached;
+  pub use crate::world::View;
+  pub use crate::world::sim::{Perception, SeenBullet, SeenShape, SeenTank};
 }
 pub mod bullet_module {
   pub use super::x_module::*;

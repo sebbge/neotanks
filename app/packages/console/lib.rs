@@ -1,7 +1,34 @@
 use std::collections::HashMap;
 use tokio::io::AsyncBufReadExt;
 
-type Handler = Box<dyn Fn(&[&str]) + Send + Sync>;
+pub struct Style;
+impl Style {
+  pub const BOLD: &str = "\x1b[1m";
+  pub const GRAY: &str = "\x1b[90m";
+  pub const RED: &str = "\x1b[31m";
+  pub const GREEN: &str = "\x1b[32m";
+  pub const YELLOW: &str = "\x1b[33m";
+  pub const CYAN: &str = "\x1b[36m";
+  pub const RESET: &str = "\x1b[0m";
+}
+
+pub enum CommandError {
+  Usage,
+  Msg(String),
+}
+impl From<&str> for CommandError {
+  fn from(msg: &str) -> Self {
+    Self::Msg(msg.to_string())
+  }
+}
+impl From<String> for CommandError {
+  fn from(msg: String) -> Self {
+    Self::Msg(msg)
+  }
+}
+
+pub type Reply = Result<String, CommandError>;
+type Handler = Box<dyn Fn(&[&str]) -> Reply + Send + Sync>;
 
 pub struct Command {
   name: String,
@@ -14,28 +41,32 @@ impl Command {
     name: impl Into<String>,
     usage: impl Into<String>,
     description: impl Into<String>,
-    handler: impl Fn(&[&str]) + Send + Sync + 'static,
+    handler: impl Fn(&[&str]) -> Reply + Send + Sync + 'static,
   ) -> Self {
     Self { name: name.into(), usage: usage.into(), description: description.into(), handler: Box::new(handler) }
   }
+
+  fn run(&self, args: &[&str]) {
+    match (self.handler)(args) {
+      Ok(text) => text.lines().for_each(|line| println!("  {line}")),
+      Err(CommandError::Usage) => println!("  Usage: {}", self.usage),
+      Err(CommandError::Msg(msg)) => println!("  {msg}"),
+    }
+  }
 }
 
+#[derive(Default)]
 pub struct Console {
   commands: HashMap<String, Command>,
 }
-
 impl Console {
-  pub fn new() -> Self {
-    Self { commands: HashMap::new() }
-  }
-
   pub fn register(&mut self, cmd: Command) -> &mut Self {
     self.commands.insert(cmd.name.clone(), cmd);
     self
   }
 
   pub fn start(self) {
-    println!("\x1b[90m Console ready. Type 'help' for commands. \x1b[0m");
+    println!("{} Console ready. Type 'help' for commands. {}", Style::GRAY, Style::RESET);
 
     tokio::spawn(async move {
       let stdin = tokio::io::stdin();
@@ -44,12 +75,7 @@ impl Console {
 
       loop {
         match lines.next_line().await {
-          Ok(Some(line)) => {
-            let trimmed = line.trim().to_string();
-            if !trimmed.is_empty() {
-              self.dispatch(&trimmed);
-            }
-          }
+          Ok(Some(line)) => self.dispatch(&line),
           Ok(None) => break,
           Err(e) => {
             eprintln!("[console] read error: {e}");
@@ -62,49 +88,37 @@ impl Console {
 
   fn dispatch(&self, input: &str) {
     let parts: Vec<&str> = input.split_whitespace().collect();
-    if parts.is_empty() {
+    let Some((&name, args)) = parts.split_first() else {
       return;
-    }
-
-    let name = parts[0];
-    let args = &parts[1..];
+    };
 
     match name {
-      "help" => self.cmd_help(args),
-      _ => {
-        if let Some(cmd) = self.commands.get(name) {
-          (cmd.handler)(args);
-        } else {
-          println!("Unknown command: \x1b[33m{name}\x1b[0m — type 'help' for a list.");
-        }
-      }
+      "help" => self.help(args),
+      _ => match self.commands.get(name) {
+        Some(cmd) => cmd.run(args),
+        None => println!("Unknown command: {}{name}{}. Type 'help' for a list.", Style::YELLOW, Style::RESET),
+      },
     }
   }
 
-  fn cmd_help(&self, args: &[&str]) {
-    if let Some(&name) = args.first() {
-      if name == "help" {
-        println!("  help [command] — Show help for a command or list all.");
-        return;
-      }
-      if let Some(cmd) = self.commands.get(name) {
-        println!("  \x1b[36m{}\x1b[0m — {}", cmd.usage, cmd.description);
-      } else {
-        println!("Unknown command: \x1b[33m{name}\x1b[0m");
-      }
-    } else {
-      println!("\x1b[1mCommands:\x1b[0m");
-      println!("  \x1b[36mhelp [command]\x1b[0m — Show this help");
+  fn help(&self, args: &[&str]) {
+    let Some(&name) = args.first() else {
+      println!("{}Commands:{}", Style::BOLD, Style::RESET);
+      println!("  {}help [command]{}: Show this help", Style::CYAN, Style::RESET);
       let mut entries: Vec<_> = self.commands.iter().collect();
       entries.sort_by_key(|(k, _)| *k);
       for (_, cmd) in entries {
-        println!("  \x1b[36m{}\x1b[0m — {}", cmd.usage, cmd.description);
+        println!("  {}{}{}: {}", Style::CYAN, cmd.usage, Style::RESET, cmd.description);
       }
+      return;
+    };
+    if name == "help" {
+      println!("  help [command]: Show help for a command or list all.");
+      return;
     }
-  }
-}
-impl Default for Console {
-  fn default() -> Self {
-    Self::new()
+    match self.commands.get(name) {
+      Some(cmd) => println!("  {}{}{}: {}", Style::CYAN, cmd.usage, Style::RESET, cmd.description),
+      None => println!("Unknown command: {}{name}{}", Style::YELLOW, Style::RESET),
+    }
   }
 }

@@ -1,5 +1,5 @@
 use super::Entity;
-use crate::world::Step;
+use crate::world::sim::Step;
 
 pub trait EntityModule: Send + Sync {
   fn on_update(&mut self, _entity: &mut Entity, _σ: &Step) -> ModuleAction {

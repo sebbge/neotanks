@@ -10,6 +10,8 @@ path = "lib.rs"
 engine = { path = "../engine" }
 domain = { path = "../domain" }
 
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time", "rt", "macros"] }
 dashmap = { workspace = true }
 rand = { workspace = true }
+bytes = { workspace = true }
+rustc-hash = { workspace = true }

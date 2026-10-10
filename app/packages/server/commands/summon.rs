@@ -7,37 +7,26 @@ pub fn summon(s: Server) -> Command {
     "Summon one or more entities into a game",
     move |args| {
       let (Some(&gid), Some(&kind)) = (args.first(), args.get(1)) else {
-        println!("  Usage: summon <gid> <bot|boss|shape> [count]");
-        return;
+        return Err(CommandError::Usage);
       };
       let count = match args.get(2) {
-        Some(n) => match n.parse::<u32>() {
-          Ok(n) if n > 0 => n,
-          _ => {
-            println!("  Invalid count '{n}'.");
-            return;
-          }
-        },
+        Some(n) => n.parse::<u32>().ok().filter(|&n| n > 0).ok_or(format!("Invalid count '{n}'."))?,
         None => 1,
       };
       match kind {
         "bot" => {
-          if let Some(game) = s.games.get(gid) {
-            let ids: Vec<u32> = (0..count).map(|_| s.client_id()).collect();
-            let game = game.clone();
-            tokio::spawn(async move {
-              for id in ids {
-                game.op(Operation::SummonBot { id }).await;
-              }
-            });
-            println!("  {count} bot(s) summoned into '{gid}'.");
-          } else {
-            println!("  Game '{gid}' not found.");
-          }
+          let game = s.games.get(gid).map(|g| g.clone()).ok_or(format!("Game '{gid}' not found."))?;
+          let ids: Vec<u32> = (0..count).map(|_| s.client_id()).collect();
+          tokio::spawn(async move {
+            for id in ids {
+              game.op(ServerInputCommand::SummonBot { id }).await;
+            }
+          });
+          Ok(format!("{count} bot(s) summoned into '{gid}'."))
         }
-        "boss" => println!("  Unimplemented."),
-        "shape" => println!("  Unimplemented."),
-        _ => println!("  Unknown kind '{kind}'. Use: bot | boss | shape"),
+        "boss" => Err("Unimplemented.".into()),
+        "shape" => Err("Unimplemented.".into()),
+        _ => Err(format!("Unknown kind '{kind}'. Use: bot | boss | shape").into()),
       }
     },
   )

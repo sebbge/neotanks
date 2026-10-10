@@ -2,34 +2,22 @@ use super::*;
 
 pub fn info(s: Server) -> Command {
   Command::new("info", "info <gid> | @<cid>", "Detailed info about a game or client", move |args| {
-    let Some(&target) = args.first() else {
-      println!("  Usage: info <gid> | @<cid>");
-      return;
-    };
-    if let Some(cid_str) = target.strip_prefix('@') {
-      let Ok(cid) = cid_str.parse::<u32>() else {
-        println!("  Invalid client id.");
-        return;
-      };
-      if let Some(c) = s.clients.get(&cid) {
-        let game = c.game.as_ref().map(|g| g.id.as_str()).unwrap_or("-");
-        println!("  Client @{}", c.id);
-        println!("  Name:  {}", c.name);
-        println!("  Game:  {}", game);
-      } else {
-        println!("  @{cid} not found.");
+    let &target = args.first().ok_or(CommandError::Usage)?;
+    Ok(match Target::parse(target)? {
+      Target::Client(cid) => {
+        let c = s.clients.get(&cid).ok_or(format!("@{cid} not found."))?;
+        format!("Client @{}\nGame:  {}", c.id, c.game_id())
       }
-    } else if let Some(game) = s.games.get(target) {
-      let ids = game.player_ids();
-      println!("  Game:    {}", game.id);
-      println!("  TPS:     {}", game.tps());
-      println!("  Players: {}", game.player_count());
-      if !ids.is_empty() {
-        let id_strs: Vec<String> = ids.iter().map(|id| format!("@{id}")).collect();
-        println!("  IDs:     {}", id_strs.join(", "));
+      Target::Game(gid) => {
+        let game = s.games.get(gid).ok_or(format!("Game '{gid}' not found."))?;
+        let mut text = format!("Game:    {}\nTPS:     {}\nPlayers: {}", game.id, game.tps(), game.player_count());
+        let ids = game.player_ids();
+        if !ids.is_empty() {
+          let ids: Vec<String> = ids.iter().map(|id| format!("@{id}")).collect();
+          text += &format!("\nIDs:     {}", ids.join(", "));
+        }
+        text
       }
-    } else {
-      println!("  Game '{target}' not found.");
-    }
+    })
   })
 }

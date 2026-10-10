@@ -3,32 +3,19 @@ use super::*;
 pub fn setlvl(s: Server) -> Command {
   Command::new("setlvl", "setlvl @<cid> <level>", "Set a player's level and xp", move |args| {
     let (Some(&target), Some(&lvl)) = (args.first(), args.get(1)) else {
-      println!("  Usage: setlvl @<cid> <level>");
-      return;
+      return Err(CommandError::Usage);
     };
-    let Some(Ok(cid)) = target.strip_prefix('@').map(str::parse::<u32>) else {
-      println!("  Invalid client id.");
-      return;
+    let Target::Client(cid) = Target::parse(target)? else {
+      return Err("Invalid client id.".into());
     };
     let max = controller::MAX_LEVEL;
-    let level = match lvl.parse::<u8>() {
-      Ok(l) if (1..=max).contains(&l) => l,
-      _ => {
-        println!("  Invalid level '{lvl}'. Use: 1-{max}");
-        return;
-      }
-    };
-    let Some(c) = s.clients.get(&cid) else {
-      println!("  @{cid} not found.");
-      return;
-    };
-    let Some(game) = c.game.clone() else {
-      println!("  @{cid} is not in a game.");
-      return;
-    };
+    let level =
+      lvl.parse::<u8>().ok().filter(|l| (1..=max).contains(l)).ok_or(format!("Invalid level '{lvl}'. Use: 1-{max}"))?;
+    let c = s.clients.get(&cid).ok_or(format!("@{cid} not found."))?;
+    let game = c.game.clone().ok_or(format!("@{cid} is not in a game."))?;
     tokio::spawn(async move {
-      game.op(Operation::SetLevel { id: cid, level }).await;
+      game.op(ServerInputCommand::SetLevel { id: cid, level }).await;
     });
-    println!("  @{cid} set to level {level}.");
+    Ok(format!("@{cid} set to level {level}."))
   })
 }

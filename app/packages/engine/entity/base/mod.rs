@@ -1,16 +1,18 @@
 use crate::{
   types::{Incr, RPoly, Vec2},
-  world::Step,
+  world::sim::Step,
 };
 
 #[non_exhaustive]
 pub struct Entity {
   pub id: u32,
+  pub serial: u32,
   pub bbox: RPoly,
   pub absorb: f32,
   pub push: f32,
 
   pub pos: Vec2,
+  pub prev_pos: Vec2,
   pub vel: Vec2,
   pub color: u32,
 
@@ -22,6 +24,11 @@ impl Entity {
   #[inline]
   pub fn is_dead(&self) -> bool {
     self.health <= 0.001
+  }
+
+  #[inline]
+  pub fn motion(&self) -> Vec2 {
+    self.pos - self.prev_pos
   }
 
   #[inline]
@@ -57,7 +64,7 @@ impl Entity {
 }
 
 mod physics {
-  use crate::{types::Vec2, world::Step};
+  use crate::{types::Vec2, world::sim::Step};
 
   pub trait Updatable {
     type Ctx;

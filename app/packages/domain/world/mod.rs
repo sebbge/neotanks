@@ -1,9 +1,9 @@
 use crate::entity::shapes::{Hexagon, Pentagon, Square, Triangle};
 use crate::types::Rect;
 
+use engine::meta::rules::{WorldRules, tree::EvolveTree};
 use engine::meta::shape_factory::{Shape, ShapeFactory};
-use engine::meta::tree::EvolveTree;
-use engine::world::{GameRules, IdAllocator, WorldManager};
+use engine::world::{IdAllocator, WorldManager};
 use rand::Rng;
 
 type Odds = (fn() -> Shape, u32);
@@ -31,7 +31,7 @@ pub struct FreeForAll(WorldManager);
 impl FreeForAll {
   pub fn new(tanks: EvolveTree, shapes: fn() -> Shape) -> Self {
     let arena = Rect::square(22300.0);
-    let rules = GameRules { max_players: 50, max_shapes: 1000 };
+    let rules = WorldRules { max_players: 50, max_shapes: 1000, leaderboard_size: 10 };
     let ids = IdAllocator::new();
 
     let world = WorldManager::new(arena, rules, tanks, shapes, ids);

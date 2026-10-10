@@ -1,4 +1,4 @@
-import type {Protocol} from '@/controller/Protocol';
+import type {Protocol, SnapshotSink} from '@/controller/Protocol';
 
 import {Controller} from '@/controller';
 import {World} from './world';
@@ -15,6 +15,7 @@ export class Game {
   private world: World;
   private player: Player;
   private ui: UI;
+  private leaderboard: Protocol.Packet.Input.Leaderboard | null = null;
 
   constructor(app: HTMLElement) {
     const canvas = document.createElement('canvas');
@@ -76,37 +77,27 @@ export class Game {
   }
 
   // onPacket
-  public p_pong(payload: Protocol.Packet.Input.Pong) {
-    this.player.setId(payload.playerId);
+  public sink(): SnapshotSink {
+    return this.world.update;
   }
 
   public p_welcome(payload: Protocol.Packet.Input.Welcome) {
     this.world.clear();
     this.player.reset();
+    this.leaderboard = null;
     this.player.setId(payload.playerId);
     this.world.setBounds(payload.worldBounds);
     this.world.setDefs(payload.defs);
-  }
-
-  public p_delta(payload: Protocol.Packet.Input.Delta) {
-    this.world.update.applyDelta(payload, this.controller.tps);
-  }
-
-  public p_playerJoined(payload: Protocol.Packet.Input.PlayerJoined) {
-    console.log('Player ' + payload.id + ' joined');
-    if (payload.id === this.player.getId()) {
-      this.world.clear();
-      this.player.clearDeath();
-      this.state = Game.State.Playing;
-    }
-  }
-
-  public p_playerLeft(payload: Protocol.Packet.Input.PlayerLeft) {
-    console.log('Player ' + payload.id + ' left');
+    this.world.setTickRate(payload.tickRate);
+    this.world.setXpTable(payload.xpPerLevel);
   }
 
   public p_death(payload: Protocol.Packet.Input.Death) {
-    this.player.setDeath(payload);
+    this.player.setDeath(payload, this.world.entity(payload.killerSlot) ?? null);
+  }
+
+  public p_leaderboard(payload: Protocol.Packet.Input.Leaderboard) {
+    this.leaderboard = payload;
   }
 
   //
@@ -130,13 +121,22 @@ export class Game {
       return;
     }
 
+    const renderTick = this.world.update.renderTick(now);
+    this.world.update.locals(dt);
+    this.player.retrieve(this.world);
+    const localTank = this.player.getTank();
+    if (this.state === Game.State.Ready && localTank) this.state = Game.State.Playing;
+
+    const net = {
+      latency: this.controller.latency,
+      avgPacketSize: this.controller.avgPacketSize,
+      bytesPerSec: this.controller.bytesPerSec,
+      tps: this.controller.tps,
+    };
+
     if (this.state === Game.State.Playing) {
       this.ui.setVisible(false);
 
-      this.world.update.locals(dt);
-
-      this.player.retrieve(this.world.getTank.bind(this.world));
-      const localTank = this.player.getTank();
       if (localTank) {
         const input = this.player.buildInput(this.world.render.canvas);
         if (input) {
@@ -144,20 +144,9 @@ export class Game {
           this.controller.input(input);
         }
         this.world.spectate(dt, localTank.pos, localTank.fov);
-      } else {
-        const death = this.player.getDeath();
-        if (death) this.world.spectateDeath(death, dt);
-        else console.error('No player & no death');
-      }
+      } else this.world.spectateTarget(this.player.getDeathTarget(), dt);
 
-      this.world.render.render(
-        this.player,
-        this.controller.latency,
-        this.controller.avgPacketSize,
-        this.controller.tps,
-        this.world.bounds,
-        dt
-      );
+      this.world.render.render(this.player, net, this.world.bounds, this.leaderboard, renderTick, dt);
 
       if (localTank) {
         this.ui.renderEvolution(this.world.render.canvas, localTank, this.world.render.defs.get(), dt);
@@ -167,7 +156,7 @@ export class Game {
       this.ui.setVisible(true);
 
       this.world.spectate(dt, {x: 0, y: 0}, SYNC_READY_FOV, 0);
-      this.world.render.render(this.player, 0, 0, 0, this.world.bounds, dt);
+      this.world.render.render(this.player, net, this.world.bounds, null, renderTick, dt);
     }
   };
 }

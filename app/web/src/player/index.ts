@@ -2,12 +2,15 @@ import type {Protocol} from '@/controller/Protocol';
 import type {Canvas} from '@/world/render';
 
 import {Vec2} from '@/types';
-import {Tank} from '@/world/entity';
+import type {World} from '@/world';
+import type {Entity, Tank} from '@/world/entity';
 
 export class Player {
   private id: number | null = null;
   private tank: Tank | null | undefined;
   private death: Protocol.Packet.Input.Death | null = null;
+  private deathTarget: Entity | null = null;
+  private deadTank: Tank | null = null;
   public inputs: Inputs = new Inputs();
 
   public getId(): number | null {
@@ -26,22 +29,26 @@ export class Player {
     return this.death;
   }
 
-  public setDeath(death: Protocol.Packet.Input.Death) {
-    if (death.victimId === this.id) {
-      this.death = death;
-      this.id = null;
-      this.tank = null;
-    }
+  public getDeathTarget(): Entity | null {
+    return this.deathTarget;
+  }
+
+  public setDeath(death: Protocol.Packet.Input.Death, killer: Entity | null) {
+    this.death = death;
+    this.deathTarget = killer;
+    this.deadTank = this.tank ?? null;
+    this.tank = null;
   }
 
   public clearDeath(): void {
     this.death = null;
+    this.deathTarget = null;
+    this.deadTank = null;
   }
 
   public reset(): void {
-    this.id = null;
     this.tank = null;
-    this.death = null;
+    this.clearDeath();
   }
   //
 
@@ -49,10 +56,18 @@ export class Player {
     return this.tank ?? null;
   }
 
-  public retrieve(getTank: (id: number) => Tank | undefined): void {
-    if (!this.id) return;
-    if (this.tank && this.tank.id === this.id) return;
-    this.tank = getTank(this.id);
+  public retrieve(world: World): void {
+    const tank = world.selfTank() ?? null;
+    this.tank = tank && tank !== this.deadTank ? tank : null;
+    if (!this.tank) return;
+
+    const self = world.update.self;
+    this.tank.level = self.level;
+    this.tank.xp = self.xp;
+    this.tank.statPoints = self.statPoints;
+    this.tank.stats = self.stats;
+    this.tank.fov = self.fov;
+    if (this.death) this.clearDeath();
   }
 
   public buildInput(canvas: Canvas): Protocol.Packet.Output.Input | null {
@@ -66,18 +81,18 @@ export class Player {
     if (this.inputs.keys.has('KeyD') || this.inputs.keys.has('ArrowRight')) moveX += 1;
 
     const mouseWorldPos = canvas.camera.screenToWorld(this.inputs.mousePos.x, this.inputs.mousePos.y);
-    const targetAngle = Math.atan2(mouseWorldPos.y - this.tank.pos.y, mouseWorldPos.x - this.tank.pos.x);
+    const dx = Math.round(mouseWorldPos.x - this.tank.pos.x);
+    const dy = Math.round(mouseWorldPos.y - this.tank.pos.y);
 
-    this.tank.tAngle = targetAngle;
+    if (dx !== 0 || dy !== 0) this.tank.tAngle = Math.atan2(dy, dx);
 
     return {
       x: moveX,
       y: moveY,
-      angle: targetAngle,
+      dx,
+      dy,
       leftClick: this.inputs.leftClick,
       rightClick: this.inputs.rightClick,
-      mouseX: mouseWorldPos.x,
-      mouseY: mouseWorldPos.y,
     };
   }
 }

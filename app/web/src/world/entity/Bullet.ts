@@ -1,62 +1,22 @@
 import type {Canvas} from '@/world';
 
-import {Vec2, Rect} from '@/types';
+import {NetEntity} from './NetEntity';
 
-interface BulletState {
-  id: number;
-  ownerId: number;
-  pos: Vec2;
-  vel: Vec2;
-  radius: number;
-  color: string;
-  sides: number;
-}
-export class Bullet implements BulletState {
-  id: number;
-  ownerId: number;
-  pos: Vec2;
-  vel: Vec2;
-  radius: number;
-  color: string;
-  sides: number;
-  //
-  tPos: Vec2;
-
-  constructor(data: BulletState) {
-    this.id = data.id;
-    this.ownerId = data.ownerId;
-    this.pos = new Vec2(data.pos.x, data.pos.y);
-    this.radius = data.radius;
-    this.color = data.color;
-    this.sides = data.sides;
-    //
-    this.tPos = new Vec2(data.pos.x, data.pos.y);
-    this.vel = new Vec2(0, 0);
+export class Bullet extends NetEntity {
+  constructor(
+    slot: number,
+    tick: number,
+    public sides: number,
+    public radius: number,
+    public color: string
+  ) {
+    super(slot, tick);
   }
 
-  public partialUpdate(fresh: Partial<Bullet>) {
-    if (fresh.vel !== undefined) this.vel = fresh.vel;
-    if (fresh.pos !== undefined) this.tPos = fresh.pos;
-    //
-    if (fresh.radius !== undefined) this.radius = fresh.radius;
-    if (fresh.color !== undefined) this.color = fresh.color;
-    if (fresh.sides !== undefined) this.sides = fresh.sides;
-    if (fresh.ownerId !== undefined) this.ownerId = fresh.ownerId;
-  }
-
-  private interpolate(dt: number, smoothing: number) {
-    const predictedX = this.tPos.x + this.vel.x * dt;
-    const predictedY = this.tPos.y + this.vel.y * dt;
-
-    const factor = Math.min(1, smoothing * dt);
-    this.pos.x += (predictedX - this.pos.x) * factor;
-    this.pos.y += (predictedY - this.pos.y) * factor;
-  }
-
-  public render(canvas: Canvas, dt: number) {
+  public render(canvas: Canvas, renderTick: number, dt: number) {
     const ctx = canvas.getCtx();
 
-    this.interpolate(dt, 9);
+    this.advance(renderTick, dt);
 
     const screen = canvas.camera.worldToScreen(this.pos);
     const screenRadius = this.radius * canvas.camera.getScale();

@@ -31,7 +31,20 @@ export class Canvas {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
+  private darkCache = new Map<string, string>();
+
   public darkenColor(hex: string, intensity: number = 0.75) {
+    const key = intensity === 0.75 ? hex : `${hex}|${intensity}`;
+    let out = this.darkCache.get(key);
+    if (out === undefined) {
+      out = this.computeDarken(hex, intensity);
+      if (this.darkCache.size > 4096) this.darkCache.clear();
+      this.darkCache.set(key, out);
+    }
+    return out;
+  }
+
+  private computeDarken(hex: string, intensity: number) {
     hex = hex.replace(/^#/, '');
     if (hex.length === 3) {
       hex = hex

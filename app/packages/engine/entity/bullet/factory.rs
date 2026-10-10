@@ -41,10 +41,12 @@ impl BulletModel {
       data: BulletData {
         base: Entity {
           id,
+          serial: 0,
           bbox,
           push,
           absorb: self.absorb,
           pos,
+          prev_pos: pos,
           vel: dir * initial_speed,
 
           color: tank.color,

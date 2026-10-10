@@ -3,7 +3,7 @@ import type {Protocol} from '@/controller/Protocol';
 import {Deferred, Err} from '@/types/result';
 import {Rect} from '@/types';
 
-import type {Entities} from '@/world/entity';
+import {type Entities, Tank} from '@/world/entity';
 
 import {XPBar, Leaderboard, DeathScreen, GameStats, Minimap} from '@/ui';
 
@@ -15,6 +15,7 @@ export class Renderer {
   public canvas: Canvas;
 
   public defs = new Deferred<Protocol.Defs>(null, Err.Render.NoRenderRefs);
+  private defsById = new Map<number, Protocol.TankDef>();
   private gridSize: number = 112;
 
   private xpBar: XPBar;
@@ -28,11 +29,17 @@ export class Renderer {
 
   public updateDefs(defs: Protocol.Defs) {
     this.defs.set(defs);
+    this.defsById = new Map(defs.tanks.map((d) => [d.mId, d]));
   }
+
+  public setXpTable(table: number[]) {
+    this.xpBar.setTable(table);
+  }
+
   constructor(entities: Entities, canvas: HTMLCanvasElement, defs: Protocol.Defs) {
     this.entities = entities;
     this.canvas = new Canvas(canvas);
-    this.defs.set(defs);
+    this.updateDefs(defs);
     this.xpBar = new XPBar(0);
     this.leaderboard = new Leaderboard();
     this.deathScreen = new DeathScreen();
@@ -96,31 +103,37 @@ export class Renderer {
     ctx.fillRect(bottomRight.x, topLeft.y, canvasD.width - bottomRight.x, bottomRight.y - topLeft.y);
   }
 
-  public entity(bounds: Rect | null, dt: number): void {
+  public entity(bounds: Rect | null, renderTick: number, dt: number): void {
     const ctx = this.canvas.getCtx();
 
     for (const shape of this.entities.shapes.values()) {
-      const hitTimer = this.entities.shapeHitTimers.get(shape.id);
-      shape.render(this.canvas, hitTimer, bounds, dt, this.DEBUG_DARKTHEME);
+      shape.render(this.canvas, bounds, renderTick, dt, this.DEBUG_DARKTHEME);
       if (this.DEBUG_MODE) {
         this.debug__showHitbox(ctx, shape);
       }
     }
     for (const bullet of this.entities.bullets.values()) {
-      bullet.render(this.canvas, dt);
+      bullet.render(this.canvas, renderTick, dt);
       if (this.DEBUG_MODE) {
         this.debug__showHitbox(ctx, bullet);
       }
     }
     for (const tank of this.entities.tanks.values()) {
-      const tankDef = this.defs.get().tanks.find((d) => d.mId === tank.kindId);
-      const hitTimer = this.entities.tankHitTimers.get(tank.id);
-      if (tankDef) tank.render(this.canvas, tankDef, hitTimer, bounds, dt);
-      else console.warn('No tank def');
+      this.renderTank(tank, bounds, renderTick, dt);
       if (this.DEBUG_MODE) {
         this.debug__showHitbox(ctx, tank);
       }
     }
+    for (const e of this.entities.dying) {
+      if (e instanceof Tank) this.renderTank(e, bounds, renderTick, dt);
+      else e.render(this.canvas, bounds, renderTick, dt, this.DEBUG_DARKTHEME);
+    }
+  }
+
+  private renderTank(tank: Tank, bounds: Rect | null, renderTick: number, dt: number) {
+    const tankDef = this.defsById.get(tank.kindId);
+    if (tankDef) tank.render(this.canvas, tankDef, bounds, renderTick, dt);
+    else console.warn('No tank def');
   }
 
   private debug__showHitbox(ctx: CanvasRenderingContext2D, entity: {pos: {x: number; y: number}; radius: number}) {
@@ -230,10 +243,10 @@ export class Renderer {
 
   public render(
     player: Player,
-    latency: number,
-    avgPacketSize: number,
-    tps: number,
+    net: NetStats,
     bounds: Rect | null,
+    leaderboard: Protocol.Packet.Input.Leaderboard | null,
+    renderTick: number,
     dt: number
   ): void {
     this.clear();
@@ -244,7 +257,7 @@ export class Renderer {
 
     this.grid();
     if (bounds) this.worldBounds(bounds);
-    this.entity(bounds, dt);
+    this.entity(bounds, renderTick, dt);
     this.deathEffects();
 
     if (this.DEBUG_MODE) this.debug__showFov(player);
@@ -255,7 +268,6 @@ export class Renderer {
     if (localTank) {
       this.xpBar.render(this.canvas, localTank, dt);
     } else if (localDeath) {
-      let killer = this.entities.tanks.get(localDeath.killerId);
       this.deathScreen.render(this.canvas, localDeath);
       return;
     } else return;
@@ -268,11 +280,18 @@ export class Renderer {
     let fps = 60;
     fps += ((dt > 0 ? 1 / dt : 0) - fps) * 0.1;
 
-    this.gameStats.render(this.canvas, latency, counts, avgPacketSize, tps, fps, player);
-    this.leaderboard.render(this.canvas, Array.from(this.entities.tanks.values()), localTank?.id || -1);
+    this.gameStats.render(this.canvas, net, counts, fps, leaderboard?.players ?? 0);
+    if (leaderboard) this.leaderboard.render(this.canvas, leaderboard.entries, player.getId() ?? -1);
     if (localTank && bounds) this.minimap.render(this.canvas, localTank, bounds);
   }
 }
 
 export type {Canvas};
+
+export interface NetStats {
+  latency: number;
+  avgPacketSize: number;
+  bytesPerSec: number;
+  tps: number;
+}
 export type {Camera} from './canvas';

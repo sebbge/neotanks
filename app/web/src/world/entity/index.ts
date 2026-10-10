@@ -15,6 +15,8 @@ export interface DeathEffect {
   maxLifetime: number;
 }
 
+export const HEALTH_MAX = 100;
+
 type HealtBarPhase = 'normal' | 'damage' | 'recovery';
 export class HealthBar {
   private display: number;
@@ -129,24 +131,53 @@ import {Bullet} from './Bullet';
 import {Shape} from './Shape';
 
 import type {MapN} from '@/types';
+export type Entity = Tank | Shape | Bullet;
+
 export class Entities {
+  public slots: (Entity | undefined)[] = [];
   public tanks: MapN<Tank> = new Map();
-  public tankHealTimers: MapN<number> = new Map();
-  public tankHitTimers: MapN<number> = new Map();
   public bullets: MapN<Bullet> = new Map();
   public shapes: MapN<Shape> = new Map();
-  public shapeHitTimers: MapN<number> = new Map();
+  public dying: (Tank | Shape)[] = [];
   public deathFX: MapN<DeathEffect> = new Map();
+  private nextFX = 0;
+
+  public get(slot: number): Entity | undefined {
+    return this.slots[slot];
+  }
+
+  public put(entity: Entity) {
+    const slot = entity.slot;
+    if (this.slots[slot]) this.take(slot);
+    this.slots[slot] = entity;
+    if (entity instanceof Tank) this.tanks.set(slot, entity);
+    else if (entity instanceof Shape) this.shapes.set(slot, entity);
+    else this.bullets.set(slot, entity);
+  }
+
+  public take(slot: number): Entity | undefined {
+    const entity = this.slots[slot];
+    if (!entity) return undefined;
+    this.slots[slot] = undefined;
+    this.tanks.delete(slot);
+    this.shapes.delete(slot);
+    this.bullets.delete(slot);
+    return entity;
+  }
+
+  public addFX(effect: DeathEffect) {
+    this.deathFX.set(this.nextFX++, effect);
+  }
 
   public clear() {
+    this.slots.length = 0;
     this.tanks.clear();
-    this.tankHealTimers.clear();
-    this.tankHitTimers.clear();
     this.bullets.clear();
     this.shapes.clear();
-    this.shapeHitTimers.clear();
+    this.dying.length = 0;
     this.deathFX.clear();
   }
 }
 
 export {Tank, Bullet, Shape};
+export type {TankStat} from './Tank';

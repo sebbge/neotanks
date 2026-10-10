@@ -9,7 +9,7 @@ pub use bot::*;
 
 pub struct BasicMovement(pub bool);
 impl TankModule for BasicMovement {
-  fn on_update(&mut self, tank: &mut TankData, σ: &Step, _: &Cached) -> ModuleAction {
+  fn on_update(&mut self, tank: &mut TankData, σ: &Step, _: &Perception) -> ModuleAction {
     const TANK_FRICTION: f32 = 0.9;
 
     tank.base.vel.offset(tank.i_dir * σ.per_s(tank.acceleration.actual()));
@@ -28,7 +28,7 @@ impl TankModule for BasicMovement {
 #[derive(Default)]
 pub struct Upgradable;
 impl TankModule for Upgradable {
-  fn on_update(&mut self, _base: &mut TankData, _state: &Step, _: &Cached) -> ModuleAction {
+  fn on_update(&mut self, _base: &mut TankData, _state: &Step, _: &Perception) -> ModuleAction {
     ModuleAction::Keep
   }
 

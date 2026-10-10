@@ -1,128 +1,95 @@
 import type {Protocol} from '@/controller/Protocol';
 import type {Canvas} from '@/world';
 
-import {Vec2, Rect} from '@/types';
+import {Rect} from '@/types';
 
-import {HealthBar} from '.';
+import {HealthBar, HEALTH_MAX} from '.';
+import {NetEntity} from './NetEntity';
+
+const RECOIL_RETURN_SECS = 0.3;
+const ANGLE_SMOOTHING = 24;
 
 export interface TankStat {
   value: number;
   max: number;
 }
 
-export interface TankState {
-  id: number;
-  kindId: number;
-  pos: Vec2;
-  vel: Vec2;
-  angle: number;
-  radius: number;
-  fov: number;
-  recoils: number[];
-  health: number;
-  maxHealth: number;
-  level: number;
-  xp: number;
-  statPoints: number;
-  stats: TankStat[];
-  color: string;
-  name: string;
-  sides: number;
-}
-export class Tank implements TankState {
-  id: number;
-  kindId: number;
-  pos: Vec2;
-  vel: Vec2;
-  angle: number;
-  radius: number;
-  fov: number;
-  recoils: number[];
-  health: number;
-  maxHealth: number;
-  level: number;
-  xp: number;
-  statPoints: number;
-  stats: TankStat[];
-  color: string;
-  name: string;
-  sides: number;
-  //
-  tPos: Vec2;
-  tAngle: number;
-  tRecoils: number[];
+export class Tank extends NetEntity {
+  public radius = 0;
+  public level = 1;
+  public health = HEALTH_MAX;
+  public maxHealth = HEALTH_MAX;
+  public angle = 0;
+  public tAngle = 0;
+  public recoils: number[] = [];
+  public hitTimer = 0;
 
-  //
+  public xp = 0;
+  public statPoints = 0;
+  public stats: TankStat[] = [];
+  public fov = 0.55;
+  public isSelf = false;
+
   public dying: boolean = false;
-  healthBar: HealthBar;
+  public healthBar: HealthBar = new HealthBar(HEALTH_MAX);
 
-  constructor(data: TankState) {
-    this.id = data.id;
-    this.kindId = data.kindId;
-    this.pos = new Vec2(data.pos.x, data.pos.y);
-    this.vel = new Vec2(data.vel.x, data.vel.y);
-    this.angle = data.angle;
-    this.radius = data.radius;
-    this.fov = data.fov;
-    this.recoils = [...data.recoils];
-    this.health = data.health;
-    this.maxHealth = data.maxHealth;
-    this.level = data.level;
-    this.xp = data.xp;
-    this.statPoints = data.statPoints;
-    this.stats = [...data.stats];
-    this.color = data.color;
-    this.name = '';
-    this.sides = data.sides;
-    //
-    this.tPos = new Vec2(data.pos.x, data.pos.y);
-    this.tAngle = data.angle;
-    this.tRecoils = [...data.recoils];
-    //
-    this.healthBar = new HealthBar(data.health);
+  constructor(
+    slot: number,
+    tick: number,
+    public kindId: number,
+    public color: string,
+    public name: string
+  ) {
+    super(slot, tick);
   }
 
-  public partialUpdate(fresh: Partial<Tank>) {
-    if (fresh.vel !== undefined) this.vel = fresh.vel;
-    if (fresh.pos !== undefined) this.tPos = fresh.pos;
-    if (fresh.angle !== undefined) this.tAngle = fresh.angle;
-    if (fresh.recoils !== undefined) this.tRecoils = [...fresh.recoils];
-    //
-    if (fresh.kindId !== undefined) this.kindId = fresh.kindId;
-    if (fresh.radius !== undefined) this.radius = fresh.radius;
-    if (fresh.fov !== undefined) this.fov = fresh.fov;
-    if (fresh.health !== undefined) this.health = fresh.health;
-    if (fresh.maxHealth !== undefined) this.maxHealth = fresh.maxHealth;
-    if (fresh.level !== undefined) this.level = fresh.level;
-    if (fresh.xp !== undefined) this.xp = fresh.xp;
-    if (fresh.statPoints !== undefined) this.statPoints = fresh.statPoints;
-    if (fresh.stats !== undefined) this.stats = [...fresh.stats];
-    if (fresh.color !== undefined) this.color = fresh.color;
-    if (fresh.sides !== undefined) this.sides = fresh.sides;
+  public override endMotion(renderTick: number, spawn: boolean) {
+    super.endMotion(renderTick, spawn);
+    if (!this.isSelf) this.tAngle = this.track.angle(renderTick);
+    if (spawn) this.angle = this.tAngle;
   }
 
-  private interpolate(dt: number, smoothing: number, angleSmoothing: number, bounds: Rect | null) {
-    const predictedX = this.tPos.x + this.vel.x * dt;
-    const predictedY = this.tPos.y + this.vel.y * dt;
+  public setHealth(health: number) {
+    if (health < this.health) this.hitTimer = 0.2;
+    this.health = health;
+  }
 
-    const factor = Math.min(1, smoothing * dt);
-    this.pos.x += (predictedX - this.pos.x) * factor;
-    this.pos.y += (predictedY - this.pos.y) * factor;
+  public fire(mask: number) {
+    for (let i = 0; i < 32; i++) {
+      if (mask & (1 << i)) this.recoils[i] = 1;
+    }
+  }
 
-    if (bounds) {
-      const clamped = bounds.clampCircle(this.pos, this.radius);
-      this.pos.x = clamped.x;
-      this.pos.y = clamped.y;
+  public setLevel(level: number, radius: number) {
+    this.level = level;
+    this.radius = radius;
+  }
+
+  public setModel(kindId: number) {
+    this.kindId = kindId;
+    this.recoils = [];
+  }
+
+  private animate(renderTick: number, dt: number, bounds: Rect | null) {
+    if (!this.dying) {
+      this.advance(renderTick, dt);
+      if (bounds) {
+        const clamped = bounds.clampCircle(this.pos, this.radius);
+        this.pos.x = clamped.x;
+        this.pos.y = clamped.y;
+      }
     }
 
-    for (let i = 0; i < this.recoils.length && i < this.tRecoils.length; i++) {
-      this.recoils[i]! += (this.tRecoils[i]! - this.recoils[i]!) * factor;
+    for (let i = 0; i < this.recoils.length; i++) {
+      this.recoils[i] = Math.max(0, (this.recoils[i] ?? 0) - dt / RECOIL_RETURN_SECS);
     }
 
     let angleDiff = this.tAngle - this.angle;
     while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-    this.angle += angleDiff * Math.min(1, angleSmoothing * dt);
+    this.angle += angleDiff * Math.min(1, ANGLE_SMOOTHING * dt);
+
+    this.hitTimer = Math.max(0, this.hitTimer - dt);
   }
 
   public static draw(
@@ -207,7 +174,7 @@ export class Tank implements TankState {
     ctx.restore();
   }
 
-  public render(canvas: Canvas, def: Protocol.TankDef, hitTimer: number | undefined, bounds: Rect | null, dt: number) {
+  public render(canvas: Canvas, def: Protocol.TankDef, bounds: Rect | null, renderTick: number, dt: number) {
     const ctx = canvas.getCtx();
     ctx.lineWidth = canvas.camera.lineWidth();
     ctx.lineJoin = 'round';
@@ -215,14 +182,14 @@ export class Tank implements TankState {
 
     this.healthBar.update(dt, this.health, this.maxHealth);
 
-    this.interpolate(dt, 7, 24, bounds);
+    this.animate(renderTick, dt, bounds);
 
     const screen = canvas.camera.worldToScreen(this.pos);
     const screenRadius = this.radius * canvas.camera.getScale();
 
     let color = this.color;
-    if (hitTimer !== undefined) {
-      const flashIntensity = hitTimer / 0.2;
+    if (this.hitTimer > 0) {
+      const flashIntensity = this.hitTimer / 0.2;
       color = canvas.blendTo(this.color, '#FF0000', flashIntensity * 0.7);
     }
 

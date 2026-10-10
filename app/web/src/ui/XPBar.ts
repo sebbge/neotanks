@@ -1,18 +1,16 @@
 import type {Canvas} from '@/world/render';
 import {Tank} from '@/world/entity';
 
-// must be aligned with server XP_PER_LEVEL
-const XP_PER_LEVEL = [
-  0, 30, 91, 174, 276, 394, 527, 675, 836, 1009, 1194, 1391, 1599, 1817, 2046, 2285, 2533, 2792, 3059, 3335, 3621, 3914,
-  4217, 4528, 4847, 5174, 5509, 5852, 6203, 6561, 6927, 7300, 7680, 8068, 8462, 8864, 9273, 9688, 10111, 10540, 10975,
-  11418, 11866, 12322, 12783, 13251, 13726, 14206, 14693, 15186,
-];
-
 type XPBarPhase = 'normal' | 'fill' | 'reset' | 'progress';
 export class XPBar {
   public phase: XPBarPhase;
   public level: number;
   public percent: number;
+  private xpPerLevel: number[] = [0];
+
+  public setTable(table: number[]) {
+    this.xpPerLevel = table.length ? table : [0];
+  }
 
   constructor(percent: number) {
     this.phase = 'normal';
@@ -31,10 +29,11 @@ export class XPBar {
     const left = centerX - barWidth / 2;
     const y = canvasD.height - 52;
 
-    const xpCurrentLevel = XP_PER_LEVEL[tank.level - 1] ?? 0;
-    const xpNextLevel = XP_PER_LEVEL[tank.level] ?? xpCurrentLevel;
+    const xpCurrentLevel = this.xpPerLevel[tank.level - 1] ?? 0;
+    const xpNextLevel = this.xpPerLevel[tank.level] ?? xpCurrentLevel;
 
-    const rawProgress = (tank.xp - xpCurrentLevel) / (xpNextLevel - xpCurrentLevel);
+    const span = xpNextLevel - xpCurrentLevel;
+    const rawProgress = span > 0 ? (tank.xp - xpCurrentLevel) / span : 1;
 
     const targetPercent = Math.max(0, Math.min(1, rawProgress));
 

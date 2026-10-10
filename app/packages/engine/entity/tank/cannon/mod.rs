@@ -12,6 +12,7 @@ pub struct Cannon {
   // visual
   pub retract_f: f32, // %
   pub recoil: f32,    // [0..1]
+  pub shots: u8,
 }
 impl Cannon {
   const RECOIL_RETURN_SECS: f32 = 0.3; // (s)
@@ -34,6 +35,7 @@ impl Cannon {
     let mut rng = rand::rng();
 
     self.recoil = 1.0;
+    self.shots = self.shots.wrapping_add(1);
 
     let mount_dir = self.mount.dir.rotate(self.mount.angle_offset).rotate(tank.i_angle);
     let (dist_fwd, dist_side) = self.mount.dist.split();
@@ -56,7 +58,8 @@ impl Cannon {
       let shot_angle = base_shot_angle + barrel_offset + jitter;
       let dir = Vec2::from_angle(shot_angle).normalized();
 
-      let bullet = self.barrel.bullet.create(tank, self, ids.alloc(), world_spawn, dir);
+      let mut bullet = self.barrel.bullet.create(tank, self, ids.alloc(), world_spawn, dir);
+      bullet.base.serial = ids.next_serial();
       out.push(bullet);
     }
   }

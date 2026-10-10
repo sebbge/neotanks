@@ -1,27 +1,136 @@
-import type {Protocol} from '@/controller/Protocol';
+import {hexColor, type SnapshotSink} from '@/controller/Protocol';
+import {Vec2} from '@/types';
 
-import {type Entities, Tank, Bullet, Shape} from '@/world/entity';
+import {type Entities, type Entity, type TankStat, Tank, Bullet, Shape} from '@/world/entity';
+import {NetClock} from './clock';
 
-export class Updater {
-  private entities: Entities;
+export class SelfState {
+  public slot: number | null = null;
+  public level = 1;
+  public xp = 0;
+  public statPoints = 0;
+  public stats: TankStat[] = [];
+  public fov = 0.55;
 
-  constructor(entities: Entities) {
-    this.entities = entities;
+  public reset() {
+    this.slot = null;
+    this.level = 1;
+    this.xp = 0;
+    this.statPoints = 0;
+    this.stats = [];
+    this.fov = 0.55;
+  }
+}
+
+export class Updater implements SnapshotSink {
+  public clock = new NetClock();
+  public self = new SelfState();
+  private renderTickAtPacket = 0;
+
+  constructor(private entities: Entities) {}
+
+  public renderTick(now: number = performance.now()): number {
+    return this.clock.renderTick(now);
   }
 
+  public clear() {
+    this.entities.clear();
+    this.self.reset();
+    this.clock.reset();
+  }
+
+  public selfTank(): Tank | undefined {
+    if (this.self.slot === null) return undefined;
+    const e = this.entities.get(this.self.slot);
+    return e instanceof Tank ? e : undefined;
+  }
+
+  // sink
+  public beginSnapshot(tick16: number) {
+    const now = performance.now();
+    const tick = this.clock.onSnapshot(tick16, now);
+    this.renderTickAtPacket = this.clock.renderTick(now);
+    return {tick, renderTick: this.renderTickAtPacket};
+  }
+
+  public reset() {
+    this.entities.clear();
+    this.self.reset();
+  }
+
+  public remove(slot: number, died: boolean) {
+    const e = this.entities.take(slot);
+    if (!e || !died) return;
+
+    if (e instanceof Bullet) {
+      this.entities.addFX({
+        pos: e.pos,
+        vel: new Vec2(e.track.velX(this.clock.rate), e.track.velY(this.clock.rate)),
+        radius: e.radius,
+        color: e.color,
+        type: 'bullet',
+        sides: e.sides,
+        angle: Math.atan2(e.track.v1, e.track.v0),
+        alpha: 1,
+        scale: 1,
+        lifetime: 0,
+        maxLifetime: 0.15,
+      });
+      return;
+    }
+
+    e.dying = true;
+    e.health = 0;
+    this.entities.dying.push(e);
+  }
+
+  public spawnTank(slot: number, tick: number, kindId: number, color: number, name: string): Entity {
+    const tank = new Tank(slot, tick, kindId, hexColor(color), name);
+    tank.isSelf = slot === this.self.slot;
+    this.entities.put(tank);
+    return tank;
+  }
+
+  public spawnShape(slot: number, tick: number, sides: number, radius: number, color: number): Entity {
+    const shape = new Shape(slot, tick, sides, radius, hexColor(color));
+    this.entities.put(shape);
+    return shape;
+  }
+
+  public spawnBullet(slot: number, tick: number, sides: number, radius: number, color: number): Entity {
+    const bullet = new Bullet(slot, tick, sides, radius, hexColor(color));
+    this.entities.put(bullet);
+    return bullet;
+  }
+
+  public entity(slot: number): Entity | undefined {
+    return this.entities.get(slot);
+  }
+
+  public selfSlot(slot: number | null) {
+    const prev = this.selfTank();
+    if (prev) prev.isSelf = false;
+    this.self.slot = slot;
+    const next = this.selfTank();
+    if (next) next.isSelf = true;
+  }
+
+  public selfProgress(level: number, xp: number, statPoints: number) {
+    this.self.level = level;
+    this.self.xp = xp;
+    this.self.statPoints = statPoints;
+  }
+
+  public selfStats(stats: TankStat[]) {
+    this.self.stats = stats;
+  }
+
+  public selfFov(fov: number) {
+    this.self.fov = fov;
+  }
+
+  //
   public locals(dt: number) {
-    for (const [id, timer] of this.entities.tankHealTimers) {
-      const nt = timer - dt;
-      if (nt <= 0) this.entities.tankHealTimers.delete(id);
-      else this.entities.tankHealTimers.set(id, nt);
-    }
-
-    for (const [id, timer] of this.entities.tankHitTimers) {
-      const nt = timer - dt;
-      if (nt <= 0) this.entities.tankHitTimers.delete(id);
-      else this.entities.tankHitTimers.set(id, nt);
-    }
-
     for (const [id, effect] of this.entities.deathFX) {
       effect.lifetime += dt;
 
@@ -37,136 +146,26 @@ export class Updater {
       if (effect.lifetime >= effect.maxLifetime) this.entities.deathFX.delete(id);
     }
 
-    for (const [id, timer] of this.entities.shapeHitTimers) {
-      const newTimer = timer - dt;
-      if (newTimer <= 0) this.entities.shapeHitTimers.delete(id);
-      else this.entities.shapeHitTimers.set(id, newTimer);
-    }
+    const dying = this.entities.dying;
+    for (let i = dying.length - 1; i >= 0; i--) {
+      const e = dying[i]!;
+      if (Math.abs(e.healthBar.getValue()) >= 1) continue;
 
-    for (const [id, tank] of this.entities.tanks) {
-      if (tank.dying) {
-        if (Math.abs(tank.healthBar.getValue()) < 1) {
-          this.entities.deathFX.set(tank.id, {
-            pos: tank.pos,
-            vel: tank.vel,
-            radius: tank.radius,
-            color: tank.color,
-            type: 'tank',
-            sides: tank.sides,
-            angle: tank.angle,
-            alpha: 1,
-            scale: 1,
-            lifetime: 0,
-            maxLifetime: 0.4,
-          });
-
-          this.entities.tankHealTimers.delete(id);
-          this.entities.tankHitTimers.delete(id);
-          this.entities.tanks.delete(id);
-        }
-      }
-    }
-
-    for (const [id, shape] of this.entities.shapes) {
-      if (shape.dying) {
-        if (Math.abs(shape.healthBar.getValue()) < 1) {
-          this.entities.deathFX.set(shape.id, {
-            pos: shape.pos,
-            vel: shape.vel,
-            radius: shape.radius,
-            color: shape.color,
-            type: 'shape',
-            sides: shape.sides,
-            angle: shape.angle,
-            alpha: 1,
-            scale: 1,
-            lifetime: 0,
-            maxLifetime: 0.3,
-          });
-
-          this.entities.shapeHitTimers.delete(id);
-          this.entities.shapes.delete(id);
-        }
-      }
-    }
-  }
-
-  public applyDelta(data: Protocol.Packet.Input.Delta, tps: number): void {
-    // console.log(`DELTA: T:${data.tanksUpdated.length} S:${data.shapesUpdated.length}`);
-
-    // tanks
-    for (const u of data.tanksUpdated) {
-      const existing = this.entities.tanks.get(u.id);
-      if (existing) {
-        if (u.fields.health !== undefined) {
-          if (u.fields.health > existing.health && !this.entities.tankHealTimers.has(u.id)) {
-            this.entities.tankHealTimers.set(u.id, 1);
-          } else {
-            this.entities.tankHealTimers.delete(u.id);
-
-            if (u.fields.health < existing.health) {
-              this.entities.tankHitTimers.set(u.id, 0.2);
-            }
-          }
-        }
-
-        existing.partialUpdate(u.fields);
-      } else if (u.fields instanceof Tank) this.entities.tanks.set(u.id, u.fields);
-    }
-
-    for (const id of data.tanksRemoved) {
-      const tank = this.entities.tanks.get(id);
-      if (tank && !tank.dying) {
-        tank.dying = true;
-        tank.health = 0;
-      }
-    }
-
-    // bullets
-    for (const u of data.bulletsUpdated) {
-      const existing = this.entities.bullets.get(u.id);
-      if (existing) existing.partialUpdate(u.fields);
-      else if (u.fields instanceof Bullet) this.entities.bullets.set(u.id, u.fields);
-    }
-
-    for (const id of data.bulletsRemoved) {
-      const bullet = this.entities.bullets.get(id);
-      if (bullet) {
-        if (!this.entities.deathFX.has(bullet.id)) {
-          this.entities.deathFX.set(bullet.id, {
-            pos: bullet.pos,
-            vel: bullet.vel,
-            radius: bullet.radius,
-            color: bullet.color,
-            type: 'bullet',
-            sides: bullet.sides,
-            angle: Math.atan2(bullet.vel.y, bullet.vel.x),
-            alpha: 1,
-            scale: 1,
-            lifetime: 0,
-            maxLifetime: 0.15,
-          });
-        }
-        this.entities.bullets.delete(id);
-      }
-    }
-
-    // shapes
-    for (const u of data.shapesUpdated) {
-      const existing = this.entities.shapes.get(u.id);
-      if (existing) {
-        if (u.fields.health !== undefined && u.fields.health < existing.health)
-          this.entities.shapeHitTimers.set(u.id, 0.2);
-        existing.partialUpdate(u.fields, tps);
-      } else if (u.fields instanceof Shape) this.entities.shapes.set(u.id, u.fields);
-    }
-
-    for (const id of data.shapesRemoved) {
-      const shape = this.entities.shapes.get(id);
-      if (shape && !shape.dying) {
-        shape.dying = true;
-        shape.health = 0;
-      }
+      const tank = e instanceof Tank;
+      this.entities.addFX({
+        pos: e.pos,
+        vel: new Vec2(e.track.velX(this.clock.rate), e.track.velY(this.clock.rate)),
+        radius: e.radius,
+        color: e.color,
+        type: tank ? 'tank' : 'shape',
+        sides: e instanceof Shape ? e.sides : undefined,
+        angle: e.angle,
+        alpha: 1,
+        scale: 1,
+        lifetime: 0,
+        maxLifetime: tank ? 0.4 : 0.3,
+      });
+      dying.splice(i, 1);
     }
   }
 }

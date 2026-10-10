@@ -28,7 +28,7 @@ pub struct ShapeData {
 mod traits {
   use crate::entity::*;
 
-  use crate::world::Step;
+  use crate::world::sim::Step;
 
   impl Updatable for Shape {
     type Ctx = ();
@@ -68,7 +68,7 @@ pub mod factory;
 pub mod module {
   use super::ShapeData;
   use crate::entity::{EntityModule, ModuleAction};
-  use crate::world::Step;
+  use crate::world::sim::Step;
 
   pub trait ShapeModule: Send + Sync {
     fn on_update(&mut self, _shape: &mut ShapeData, _σ: &Step) -> ModuleAction {

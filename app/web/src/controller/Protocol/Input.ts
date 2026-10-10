@@ -1,45 +1,144 @@
 import {Err} from '@/types/result';
 import {Vec2, Rect} from '@/types';
 
-import {Tank, Bullet, Shape} from '@/world/entity';
+import {Tank, Shape} from '@/world/entity';
+import type {Entity, TankStat} from '@/world/entity';
+import {POS_SCALE, RADIUS_SCALE, FOV_SCALE} from '@/world/entity/Track';
 
 import type {Protocol} from '.';
-export class InputPacket {
-  constructor(private varint: Protocol.Tools.Varint) {}
+import {Reader} from './Wire';
 
-  public decode(data: ArrayBuffer): Decoded {
+export interface SnapshotSink {
+  beginSnapshot(tick16: number): {tick: number; renderTick: number};
+  reset(): void;
+  remove(slot: number, died: boolean): void;
+  spawnTank(slot: number, tick: number, kindId: number, color: number, name: string): Entity;
+  spawnShape(slot: number, tick: number, sides: number, radius: number, color: number): Entity;
+  spawnBullet(slot: number, tick: number, sides: number, radius: number, color: number): Entity;
+  entity(slot: number): Entity | undefined;
+  selfSlot(slot: number | null): void;
+  selfProgress(level: number, xp: number, statPoints: number): void;
+  selfStats(stats: TankStat[]): void;
+  selfFov(fov: number): void;
+}
+
+const HEALTH_SCALE = 100 / 255;
+
+export class InputPacket {
+  public decode(data: ArrayBuffer, sink: SnapshotSink): Decoded | null {
     if (data.byteLength === 0) throw Err.Protocol.InvalidPacket('Empty packet');
-    const view = new DataView(data);
-    const type = view.getUint8(0);
-    const r = new Reader(view, this.varint, 1);
+    const r = new Reader(data);
+    const type = r.u8();
 
     switch (type) {
-      case InputPacket.Opcode.Pong:
-        return {type, payload: this.pong(r)};
-      case InputPacket.Opcode.PlayerJoined:
-        return {type, payload: this.playerJoined(r)};
-      case InputPacket.Opcode.PlayerLeft:
-        return {type, payload: this.playerLeft(r)};
-      case InputPacket.Opcode.Delta:
-        return {type, payload: this.delta(r)};
-      case InputPacket.Opcode.Death:
-        return {type, payload: this.death(r)};
-      case InputPacket.Opcode.Error:
-        return {type, payload: this.error(r)};
+      case InputPacket.Opcode.Snapshot:
+        this.snapshot(r, sink);
+        return null;
       case InputPacket.Opcode.Welcome:
         return {type, payload: this.welcome(r)};
+      case InputPacket.Opcode.Death:
+        return {type, payload: this.death(r)};
+      case InputPacket.Opcode.Leaderboard:
+        return {type, payload: this.leaderboard(r)};
+      case InputPacket.Opcode.Pong:
+        return {type, payload: {tps: r.u16(), tick: r.u16()}};
+      case InputPacket.Opcode.Error:
+        return {type, payload: {message: r.strVar()}};
     }
 
-    throw Err.Protocol.UnknownPacket;
+    throw Err.Protocol.UnknownPacket();
   }
 
-  private pong(r: Reader): InputPacket.Pong {
-    return {playerId: r.vu32(), tps: r.u16()};
+  private snapshot(r: Reader, sink: SnapshotSink) {
+    const {Flag, Field, Kind, SelfField} = InputPacket;
+    const {tick, renderTick} = sink.beginSnapshot(r.u16());
+    const flags = r.u8();
+
+    if (flags & Flag.Reset) sink.reset();
+
+    if (flags & Flag.Removals) {
+      for (let n = r.varU32(); n > 0; n--) {
+        const v = r.varU32();
+        sink.remove(v >>> 1, (v & 1) === 1);
+      }
+    }
+
+    if (flags & Flag.Updates) {
+      for (let n = r.varU32(); n > 0; n--) {
+        const slot = r.varU32();
+        const mask = r.u8();
+        const spawn = (mask & Field.Spawn) !== 0;
+
+        let e: Entity | undefined;
+        if (spawn) {
+          const kind = r.u8();
+          if (kind === Kind.Tank) e = sink.spawnTank(slot, tick, r.varU32(), r.u24(), r.str8());
+          else if (kind === Kind.Shape) e = sink.spawnShape(slot, tick, r.u8(), r.varU32() / RADIUS_SCALE, r.u24());
+          else if (kind === Kind.Bullet) e = sink.spawnBullet(slot, tick, r.u8(), r.varU32() / RADIUS_SCALE, r.u24());
+        } else e = sink.entity(slot);
+        if (!e) throw Err.Protocol.InvalidPacket(`Unknown slot ${slot}`);
+
+        if (mask & (Field.Pos | Field.Vel | Field.Angle)) {
+          const track = e.track;
+          e.beginMotion(renderTick);
+          track.rebase(tick);
+          if (mask & Field.Pos) {
+            track.p0 = (track.p0 + r.varI32()) | 0;
+            track.p1 = (track.p1 + r.varI32()) | 0;
+          }
+          if (mask & Field.Vel) {
+            track.v0 = (track.v0 + r.varI32()) | 0;
+            track.v1 = (track.v1 + r.varI32()) | 0;
+          }
+          if (mask & Field.Angle) {
+            track.a = (track.a + r.varI32()) & 0xffff;
+            if (e instanceof Shape) track.w = (track.w + r.varI32()) | 0;
+          }
+          e.endMotion(renderTick, spawn);
+        }
+
+        if (mask & Field.Health && !(e instanceof Tank || e instanceof Shape)) {
+          throw Err.Protocol.InvalidPacket('Health on bullet');
+        }
+        if (mask & Field.Health) (e as Tank | Shape).setHealth(r.u8() * HEALTH_SCALE);
+
+        if (e instanceof Tank) {
+          if (mask & Field.Fire) e.fire(r.varU32());
+          if (mask & Field.Level) e.setLevel(r.u8(), r.varU32() / RADIUS_SCALE);
+          if (mask & Field.Model) e.setModel(r.varU32());
+        }
+      }
+    }
+
+    if (flags & Flag.Self) {
+      const mask = r.u8();
+      if (mask & SelfField.Slot) {
+        const v = r.varU32();
+        sink.selfSlot(v === 0 ? null : v - 1);
+      }
+      if (mask & SelfField.Progress) sink.selfProgress(r.u8(), r.varU32(), r.u8());
+      if (mask & SelfField.Stats) {
+        const stats: TankStat[] = [];
+        for (let n = r.u8(); n > 0; n--) {
+          const id = r.u8();
+          stats[id] = {value: r.u8(), max: r.u8()};
+        }
+        sink.selfStats(stats);
+      }
+      if (mask & SelfField.View) sink.selfFov(r.varU32() / FOV_SCALE);
+    }
+
+    if (r.remaining !== 0) throw Err.Protocol.InvalidPacket('Trailing bytes in snapshot');
   }
 
   private welcome(r: Reader): InputPacket.Welcome {
-    const playerId = r.vu32();
-    const worldBounds = new Rect(new Vec2(r.pos(), r.pos()), new Vec2(r.pos(), r.pos()));
+    const playerId = r.varU32();
+    const tickRate = r.u8();
+    const pos = () => r.varI32() / POS_SCALE;
+    const worldBounds = new Rect(new Vec2(pos(), pos()), new Vec2(pos(), pos()));
+
+    const xpPerLevel: number[] = [];
+    for (let n = r.u8(); n > 0; n--) xpPerLevel.push(r.varU32());
 
     const tankDefCount = r.u8();
     const tanks: Protocol.TankDef[] = [];
@@ -67,324 +166,114 @@ export class InputPacket {
         const cannonBbox = {radius: cRadius, vertices};
 
         const retract = r.f32();
-        const bulletBbox = {radius: r.f32(), sides: r.u8()};
 
-        cannons.push({dist, angleOffset, bbox: cannonBbox, retract, bulletBbox});
+        cannons.push({dist, angleOffset, bbox: cannonBbox, retract});
       }
 
       tanks.push({mId: kindId, to, bbox, cannons});
     }
 
-    return {playerId, worldBounds, defs: {tanks}};
-  }
-
-  private delta(r: Reader): InputPacket.Delta {
-    const TANK_FULL_MASK = 0x7f;
-    const BULLET_FULL_MASK = 0x03;
-    const SHAPE_FULL_MASK = 0x0f;
-
-    // tanks+
-    const tanksUpdatedCount = r.vu32();
-    const tanksUpdated: Array<{id: number; mask: number; fields: any}> = [];
-    for (let i = 0; i < tanksUpdatedCount; i++) {
-      const id = r.vu32();
-      const mask = r.u8();
-      let fields: any = {};
-
-      if (mask & 0x01) {
-        fields.pos = new Vec2(r.pos(), r.pos());
-        fields.vel = new Vec2(r.f32(), r.f32());
-      }
-      if (mask & 0x02) fields.angle = r.angle();
-      if (mask & 0x04) {
-        const recoilsCount = r.u8();
-        fields.recoils = [];
-        for (let j = 0; j < recoilsCount; j++) fields.recoils.push(r.f32());
-      }
-      if (mask & 0x08) {
-        fields.health = r.f32();
-      }
-      if (mask & 0x10) {
-        fields.level = r.u8();
-        fields.xp = r.vu32();
-        fields.statPoints = r.u8();
-        const statsCount = r.u8();
-        fields.stats = [];
-        for (let j = 0; j < statsCount; j++) {
-          const statId = r.u8();
-          fields.stats[statId] = {value: r.u8(), max: r.u8()};
-        }
-      }
-      if (mask & 0x20) {
-        fields.maxHealth = r.f32();
-        fields.fov = r.f32();
-      }
-      if (mask & 0x40) {
-        fields.kindId = r.u16();
-        fields.color = r.color();
-        fields.radius = r.f32();
-        fields.sides = r.u8();
-      }
-
-      if (mask === TANK_FULL_MASK) {
-        fields = new Tank({
-          id,
-          name: '',
-          kindId: fields.kindId,
-          pos: fields.pos,
-          vel: fields.vel,
-          angle: fields.angle,
-          radius: fields.radius,
-          fov: fields.fov,
-          recoils: fields.recoils,
-          health: fields.health,
-          maxHealth: fields.maxHealth,
-          level: fields.level,
-          xp: fields.xp,
-          statPoints: fields.statPoints,
-          stats: fields.stats,
-          color: fields.color,
-          sides: fields.sides,
-        });
-      }
-
-      tanksUpdated.push({id, mask, fields});
-    }
-
-    // tanks-
-    const tanksRemovedCount = r.vu32();
-    const tanksRemoved: number[] = [];
-    for (let i = 0; i < tanksRemovedCount; i++) tanksRemoved.push(r.vu32());
-
-    // bullets+
-    const bulletsUpdatedCount = r.vu32();
-    const bulletsUpdated: Array<{id: number; mask: number; fields: any}> = [];
-    for (let i = 0; i < bulletsUpdatedCount; i++) {
-      const id = r.vu32();
-      const mask = r.u8();
-      let fields: any = {};
-
-      if (mask & 0x01) {
-        fields.pos = new Vec2(r.pos(), r.pos());
-        fields.vel = new Vec2(r.f32(), r.f32());
-      }
-      if (mask & 0x02) {
-        fields.color = r.color();
-        fields.radius = r.f32();
-        fields.sides = r.u8();
-        fields.ownerId = r.vu32();
-      }
-
-      if (mask === BULLET_FULL_MASK) {
-        fields = new Bullet({
-          id,
-          ownerId: fields.ownerId,
-          pos: fields.pos,
-          vel: fields.vel,
-          radius: fields.radius,
-          color: fields.color,
-          sides: fields.sides,
-        });
-      }
-
-      bulletsUpdated.push({id, mask, fields});
-    }
-
-    // bullets-
-    const bulletsRemovedCount = r.vu32();
-    const bulletsRemoved: number[] = [];
-    for (let i = 0; i < bulletsRemovedCount; i++) bulletsRemoved.push(r.vu32());
-
-    // shapes+
-    const shapesUpdatedCount = r.vu32();
-    const shapesUpdated: Array<{id: number; mask: number; fields: any}> = [];
-    for (let i = 0; i < shapesUpdatedCount; i++) {
-      const id = r.vu32();
-      const mask = r.u8();
-      let fields: any = {};
-
-      if (mask & 0x01) {
-        fields.pos = new Vec2(r.pos(), r.pos());
-        fields.vel = new Vec2(r.f32(), r.f32());
-      }
-      if (mask & 0x02) fields.angle = r.angle();
-      if (mask & 0x04) {
-        fields.health = r.f32();
-        fields.maxHealth = r.f32();
-      }
-      if (mask & 0x08) {
-        fields.color = r.color();
-        fields.radius = r.f32();
-        fields.sides = r.u8();
-      }
-
-      if (mask === SHAPE_FULL_MASK) {
-        fields = new Shape({
-          id,
-          pos: fields.pos,
-          vel: fields.vel,
-          angle: fields.angle,
-          radius: fields.radius,
-          color: fields.color,
-          sides: fields.sides,
-          health: fields.health,
-          maxHealth: fields.maxHealth,
-        });
-      }
-
-      shapesUpdated.push({id, mask, fields});
-    }
-
-    // shapes-
-    const shapesRemovedCount = r.vu32();
-    const shapesRemoved: number[] = [];
-    for (let i = 0; i < shapesRemovedCount; i++) shapesRemoved.push(r.vu32());
-
-    return {tanksUpdated, tanksRemoved, bulletsUpdated, bulletsRemoved, shapesUpdated, shapesRemoved};
-  }
-
-  private playerLeft(r: Reader): InputPacket.PlayerLeft {
-    return {id: r.vu32()};
-  }
-
-  private playerJoined(r: Reader): InputPacket.PlayerJoined {
-    return {id: r.vu32(), x: r.pos(), y: r.pos(), name: r.utf8(r.u8())};
+    return {playerId, tickRate, worldBounds, xpPerLevel, defs: {tanks}};
   }
 
   private death(r: Reader): InputPacket.Death {
+    const killerSlot = r.varU32();
     return {
-      victimId: r.vu32(),
-      killerId: r.vu32(),
+      killerSlot: killerSlot === 0 ? null : killerSlot - 1,
       level: r.u8(),
-      score: r.vu32(),
-      kills: r.vu32(),
-      victimName: r.utf8(r.u8()),
-      killerName: r.utf8(r.u8()),
+      score: r.varU32(),
+      kills: r.varU32(),
+      victimName: r.str8(),
+      killerName: r.str8(),
     };
   }
 
-  private error(r: Reader): InputPacket.Error {
-    return {message: r.utf8(r.vu32())};
+  private leaderboard(r: Reader): InputPacket.Leaderboard {
+    const players = r.u16();
+    const entries: InputPacket.LeaderEntry[] = [];
+    for (let n = r.u8(); n > 0; n--) {
+      entries.push({id: r.varU32(), color: hexColor(r.u24()), level: r.u8(), score: r.varU32(), name: r.str8()});
+    }
+    return {players, entries};
   }
 }
+
+const colorCache = new Map<number, string>();
+export function hexColor(rgb: number): string {
+  let hex = colorCache.get(rgb);
+  if (hex === undefined) {
+    hex = '#' + rgb.toString(16).padStart(6, '0');
+    colorCache.set(rgb, hex);
+  }
+  return hex;
+}
+
 export namespace InputPacket {
   export const Opcode = {
-    Pong: 0x07,
-    PlayerJoined: 0x08,
-    PlayerLeft: 0x09,
-    Delta: 0x0b,
-    Death: 0x0c,
-    Error: 0x0d,
-    Welcome: 0x0e,
+    Welcome: 0x01,
+    Snapshot: 0x02,
+    Death: 0x03,
+    Leaderboard: 0x04,
+    Pong: 0x05,
+    Error: 0x06,
   } as const;
 
-  export interface PlayerJoined {
-    id: number;
-    name: string;
-    x: number;
-    y: number;
-  }
-  export interface PlayerLeft {
-    id: number;
-  }
+  export const Flag = {Reset: 1 << 0, Removals: 1 << 1, Updates: 1 << 2, Self: 1 << 3} as const;
+  export const Kind = {Tank: 0, Shape: 1, Bullet: 2} as const;
+  export const Field = {
+    Pos: 1 << 0,
+    Vel: 1 << 1,
+    Angle: 1 << 2,
+    Health: 1 << 3,
+    Fire: 1 << 4,
+    Level: 1 << 5,
+    Model: 1 << 6,
+    Spawn: 1 << 7,
+  } as const;
+  export const SelfField = {Slot: 1 << 0, Progress: 1 << 1, Stats: 1 << 2, View: 1 << 3} as const;
+
   export interface Pong {
-    playerId: number;
     tps: number;
-  }
-  type UpdatedEntity<T> = {id: number; mask: number; fields: Partial<T> | T};
-  export interface Delta {
-    tanksUpdated: Array<UpdatedEntity<Tank>>;
-    tanksRemoved: number[];
-    bulletsUpdated: Array<UpdatedEntity<Bullet>>;
-    bulletsRemoved: number[];
-    shapesUpdated: Array<UpdatedEntity<Shape>>;
-    shapesRemoved: number[];
+    tick: number;
   }
   export interface Death {
-    victimId: number;
+    killerSlot: number | null;
     victimName: string;
-    killerId: number;
     killerName: string;
     level: number;
     score: number;
     kills: number;
+  }
+  export interface LeaderEntry {
+    id: number;
+    name: string;
+    color: string;
+    level: number;
+    score: number;
+  }
+  export interface Leaderboard {
+    players: number;
+    entries: LeaderEntry[];
   }
   export interface Error {
     message: string;
   }
   export interface Welcome {
     playerId: number;
+    tickRate: number;
     worldBounds: Rect;
+    xpPerLevel: number[];
     defs: {tanks: Protocol.TankDef[]};
   }
 }
 
 type PacketMap = {
   [InputPacket.Opcode.Welcome]: InputPacket.Welcome;
-  [InputPacket.Opcode.Delta]: InputPacket.Delta;
-  [InputPacket.Opcode.PlayerJoined]: InputPacket.PlayerJoined;
-  [InputPacket.Opcode.PlayerLeft]: InputPacket.PlayerLeft;
-  [InputPacket.Opcode.Pong]: InputPacket.Pong;
   [InputPacket.Opcode.Death]: InputPacket.Death;
+  [InputPacket.Opcode.Leaderboard]: InputPacket.Leaderboard;
+  [InputPacket.Opcode.Pong]: InputPacket.Pong;
   [InputPacket.Opcode.Error]: InputPacket.Error;
 };
 export type Decoded<K extends keyof PacketMap = keyof PacketMap> = {
-  type: K;
-  payload: PacketMap[K];
-};
-
-class Reader {
-  private readonly POS_SCALE = 64;
-  private readonly TAU = Math.PI * 2;
-
-  constructor(
-    private view: DataView,
-    private varint: Protocol.Tools.Varint,
-    public offset = 0
-  ) {}
-
-  public u8() {
-    return this.view.getUint8(this.offset++);
-  }
-  public u16() {
-    const v = this.view.getUint16(this.offset, true);
-    this.offset += 2;
-    return v;
-  }
-  public u32() {
-    const v = this.view.getUint32(this.offset, true);
-    this.offset += 4;
-    return v;
-  }
-  public f32() {
-    const v = this.view.getFloat32(this.offset, true);
-    this.offset += 4;
-    return v;
-  }
-
-  public vu32() {
-    const {value, offset} = this.varint.readU32(this.view, this.offset);
-    this.offset = offset;
-    return value;
-  }
-
-  public pos() {
-    const {value, offset} = this.varint.readI32(this.view, this.offset);
-    this.offset = offset;
-    return value / this.POS_SCALE;
-  }
-
-  public angle() {
-    return (this.u16() / 65535) * this.TAU - Math.PI;
-  }
-
-  public color() {
-    return '#' + this.u32().toString(16).padStart(6, '0');
-  }
-
-  public utf8(len: number) {
-    const s = new TextDecoder().decode(new Uint8Array(this.view.buffer, this.view.byteOffset + this.offset, len));
-    this.offset += len;
-    return s;
-  }
-}
+  [P in K]: {type: P; payload: PacketMap[P]};
+}[K];

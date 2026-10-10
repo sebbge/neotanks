@@ -1,5 +1,5 @@
 use axum::extract::{Path, State, ws::WebSocketUpgrade};
-use axum::{response::Response, routing};
+use axum::{response::Response, routing, serve::ListenerExt};
 use dashmap::DashMap;
 use std::sync::{Arc, atomic::AtomicU32};
 use tokio::net::TcpListener;
@@ -23,20 +23,23 @@ impl Server {
     Self(Arc::new(InnerServer { clients: DashMap::new(), games: DashMap::new(), ids: AtomicU32::new(1) }))
   }
 
-  pub(super) async fn run(self, port: u16) {
+  pub(super) async fn run(self, port: u16) -> std::io::Result<()> {
     let service = axum::Router::new()
       .route("/", routing::get(Self::on_conn))
       .route("/{gid}", routing::get(Self::on_conn))
       .layer(CorsLayer::permissive())
       .with_state(self);
-    let listener = TcpListener::bind(format!("0.0.0.0:{}", port)).await.unwrap();
-    axum::serve(listener, service).await.unwrap();
+    let listener = TcpListener::bind(format!("0.0.0.0:{}", port)).await?.tap_io(|tcp| {
+      let _ = tcp.set_nodelay(true);
+    });
+    axum::serve(listener, service).await
   }
 
   async fn on_conn(ws: WebSocketUpgrade, gid: Option<Path<String>>, State(server): State<Server>) -> Response {
-    println!("test");
     let gid = gid.map(|Path(g)| g);
-    ws.on_upgrade(move |socket| Client::dispatch(socket, gid, server))
+    ws.max_message_size(Client::MAX_MESSAGE_SIZE)
+      .max_frame_size(Client::MAX_MESSAGE_SIZE)
+      .on_upgrade(move |socket| Client::dispatch(socket, gid, server))
   }
 
   fn connect(&self, client: &Client) {
@@ -60,7 +63,7 @@ impl Server {
   }
 
   pub fn create_game(&self, gid: &str, world: impl World, rate: Rate) {
-    let game = Game::new(gid, world, rate);
+    let game = Game::spawn(gid, world, rate);
     self.games.insert(game.id.clone(), game);
   }
 }

@@ -27,8 +27,9 @@ impl Default for BotAI {
 }
 
 impl TankModule for BotAI {
-  fn on_update(&mut self, tank: &mut TankData, σ: &Step, world: &Cached) -> ModuleAction {
+  fn on_update(&mut self, tank: &mut TankData, σ: &Step, world: &Perception) -> ModuleAction {
     let pos = tank.base.pos;
+    let view = View::rect(pos, tank.fov.actual());
     let mut rng = rand::rng();
 
     self.state_timer -= σ.dt;
@@ -42,7 +43,7 @@ impl TankModule for BotAI {
     }
 
     let mut my_bullet_damage = 5.0;
-    for bullet in world.bullets.values() {
+    for bullet in world.bullets_in(view) {
       if bullet.owner_id == tank.base.id {
         my_bullet_damage = bullet.damage;
         break;
@@ -50,9 +51,9 @@ impl TankModule for BotAI {
     }
     let dps = (my_bullet_damage * 1.8).max(1.0);
 
-    let nearest_tank = world.tanks.iter().filter(|(id, _)| **id != tank.base.id).min_by(|(_, a), (_, b)| {
-      let da = pos.distance_squared(Vec2::new(a.x, a.y));
-      let db = pos.distance_squared(Vec2::new(b.x, b.y));
+    let nearest_tank = world.tanks_in(view).filter(|t| t.id != tank.base.id).min_by(|a, b| {
+      let da = pos.distance_squared(a.pos);
+      let db = pos.distance_squared(b.pos);
       let score_a = da * (1.0 + (a.level as f32 / tank.level.max(1) as f32)) * (a.health / a.max_health);
       let score_b = db * (1.0 + (b.level as f32 / tank.level.max(1) as f32)) * (b.health / b.max_health);
       score_a.partial_cmp(&score_b).unwrap()
@@ -63,9 +64,8 @@ impl TankModule for BotAI {
 
     if self.pause_timer <= 0.0 {
       let best_shape = world
-        .shapes
-        .iter()
-        .filter(|(_, s)| {
+        .shapes_in(view)
+        .filter(|s| {
           if s.max_health > 200.0 {
             let ttk_seconds = s.health / dps;
             ttk_seconds < 60.0
@@ -73,9 +73,9 @@ impl TankModule for BotAI {
             true
           }
         })
-        .min_by(|(_, a), (_, b)| {
-          let da = pos.distance_squared(Vec2::new(a.x, a.y)).sqrt();
-          let db = pos.distance_squared(Vec2::new(b.x, b.y)).sqrt();
+        .min_by(|a, b| {
+          let da = pos.distance_squared(a.pos).sqrt();
+          let db = pos.distance_squared(b.pos).sqrt();
 
           let score_a = ((a.health / dps) * 6.0 + da * 5.0) / a.xp.max(1) as f32;
           let score_b = ((b.health / dps) * 6.0 + db * 5.0) / b.xp.max(1) as f32;
@@ -83,8 +83,8 @@ impl TankModule for BotAI {
           score_a.partial_cmp(&score_b).unwrap_or(std::cmp::Ordering::Equal)
         });
 
-      if let Some((&id, shape)) = best_shape {
-        current_shape_id = Some(id);
+      if let Some(shape) = best_shape {
+        current_shape_id = Some(shape.id);
         nearest_shape = Some(shape);
       }
     }
@@ -106,8 +106,8 @@ impl TankModule for BotAI {
     let mut shooting = true;
     let mut is_panicking = false;
 
-    if let Some((_, enemy)) = nearest_tank {
-      let e_pos = Vec2::new(enemy.x, enemy.y);
+    if let Some(enemy) = nearest_tank {
+      let e_pos = enemy.pos;
       let delta = e_pos - pos;
       let dist = delta.length_squared().sqrt();
 
@@ -132,7 +132,7 @@ impl TankModule for BotAI {
 
     if target_pos.is_none() {
       if let Some(shape) = nearest_shape {
-        let s_pos = Vec2::new(shape.x, shape.y);
+        let s_pos = shape.pos;
         target_pos = Some(s_pos);
         shooting = true;
 
@@ -186,9 +186,9 @@ impl TankModule for BotAI {
     let mut dodge_vector = Vec2::ZERO;
     let mut danger_close = false;
 
-    for bullet in world.bullets.values() {
+    for bullet in world.bullets_in(view) {
       if bullet.owner_id != tank.base.id {
-        let b_pos = Vec2::new(bullet.x, bullet.y);
+        let b_pos = bullet.pos;
         let b_delta = pos - b_pos;
         let b_dist_sq = b_delta.length_squared();
 

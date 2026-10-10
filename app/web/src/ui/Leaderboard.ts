@@ -1,10 +1,10 @@
+import type {Protocol} from '@/controller/Protocol';
 import type {Canvas} from '@/world/render';
-import {Tank} from '@/world/entity';
 
 export class Leaderboard {
-  public render(canvas: Canvas, tanks: Tank[], localPlayerId: number): void {
+  public render(canvas: Canvas, entries: Protocol.Packet.Input.LeaderEntry[], localPlayerId: number): void {
     const ctx = canvas.getCtx();
-    const sortedTanks = [...tanks].sort((a, b) => b.level * 1000 + b.xp - (a.level * 1000 + a.xp)).slice(0, 10);
+    const sortedTanks = entries;
 
     const dim = canvas.getDimensions();
     const panelW = 190;

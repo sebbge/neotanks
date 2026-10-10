@@ -31,7 +31,9 @@ impl ShapeModel {
         name: self.name.to_string(),
         base: Entity {
           id: 0,
+          serial: 0,
           pos: Vec2::ZERO,
+          prev_pos: Vec2::ZERO,
           vel: Vec2::from_angle(Angle::random(&mut rng)),
           color: self.color,
           health: self.max_health,

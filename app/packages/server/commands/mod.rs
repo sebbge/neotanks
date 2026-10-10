@@ -1,21 +1,29 @@
 use crate::core::Server;
-use console::Command;
-use controller::Operation;
-
-mod ping;
-pub use ping::*;
-
-mod list;
-pub use list::*;
+use console::{Command, CommandError, Console, Style};
+use controller::ServerInputCommand;
 
 mod info;
-pub use info::*;
-
-mod summon;
-pub use summon::*;
-
+mod list;
+mod ping;
 mod setlvl;
-pub use setlvl::*;
-
 mod stop;
-pub use stop::*;
+mod summon;
+
+pub fn register(console: &mut Console, server: &Server) {
+  for command in [ping::ping, list::list, info::info, summon::summon, setlvl::setlvl, stop::stop] {
+    console.register(command(server.clone()));
+  }
+}
+
+enum Target<'a> {
+  Game(&'a str),
+  Client(u32),
+}
+impl<'a> Target<'a> {
+  fn parse(arg: &'a str) -> Result<Self, CommandError> {
+    match arg.strip_prefix('@') {
+      Some(cid) => cid.parse().map(Self::Client).map_err(|_| "Invalid client id.".into()),
+      None => Ok(Self::Game(arg)),
+    }
+  }
+}
