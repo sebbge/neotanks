@@ -3,6 +3,7 @@ use engine::world::{Death, GridEntity, World, WorldCommand, WorldEvent};
 
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 
 mod bots;
@@ -25,24 +26,31 @@ mod clock;
 pub use clock::Rate;
 use clock::{Clock, ClockHandle};
 
+mod arena;
+use arena::Phase;
+
 pub struct Game {
   pub id: String,
   world: World,
   clock: Clock,
   rate: Rate,
   world_info: WorldInfo,
+  bases_version: u32,
   players: Arc<PlayerRegistry>,
   player_ids: Vec<u32>,
   sessions: FxHashMap<u32, Session>,
   deaths: Vec<(u32, Death)>,
   encoder: Encoder,
   bots: BotRoster,
+  ids: IdSource,
+  phase: Phase,
 }
 
 impl Game {
-  pub fn spawn(gid: &str, world: World, rate: Rate, ids: IdSource) -> GameHandle {
+  pub fn spawn(gid: &str, mut world: World, rate: Rate, ids: IdSource) -> GameHandle {
     let (tx, rx) = mpsc::channel(256);
 
+    world.seed(|| ids.fetch_add(1, Ordering::Relaxed));
     let mode = world.mode();
     let world_info = WorldInfo::new(rate.hz() as u8, &world);
 
@@ -52,12 +60,15 @@ impl Game {
       clock: Clock::new(),
       rate,
       world_info,
+      bases_version: 0,
       players: PlayerRegistry::new(mode.rules.max_players),
       player_ids: Vec::new(),
       sessions: FxHashMap::default(),
       deaths: Vec::new(),
       encoder: Encoder::default(),
-      bots: BotRoster::new(ids, mode.bots),
+      bots: BotRoster::new(ids.clone(), mode.bots),
+      ids,
+      phase: Phase::Open,
     };
     let handle = GameHandle::new(&game, tx);
 
@@ -82,6 +93,8 @@ impl Game {
   fn tick(&mut self, dt: f32) {
     self.simulation_tick(dt);
     self.death_tick();
+    self.bases_tick();
+    self.arena_tick(dt);
     self.bots_tick(dt);
     self.network_tick(dt);
     if self.clock.tick().is_multiple_of(self.rate.hz()) {
@@ -117,8 +130,13 @@ impl Game {
       return;
     };
 
+    self.greet(id);
+  }
+
+  fn greet(&mut self, id: u32) {
     self.sessions.insert(id, Session::new(id));
     let _ = self.players.send_to(id, output::Welcome { player_id: id, world: &self.world_info }.encode());
+    let _ = self.players.send_to(id, output::Bases(self.world.bases()).encode());
     let _ = self.players.send_to(id, self.world.leaderboard().encode());
   }
 

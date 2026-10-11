@@ -159,8 +159,10 @@ export class EvolutionUI {
       }
     };
     for (const c of def.cannons) {
-      extend(c.dist, c.bbox);
-      for (const p of c.parts) extend({x: c.dist.x + p.offset.x, y: c.dist.y + p.offset.y}, p.bbox);
+      const mount = c.turret === null ? null : def.turrets[c.turret]?.offset;
+      const dist = mount ? {x: c.dist.x + Math.hypot(mount.x, mount.y), y: c.dist.y} : c.dist;
+      extend(dist, c.bbox);
+      for (const p of c.parts) extend({x: dist.x + p.offset.x, y: dist.y + p.offset.y}, p.bbox);
     }
 
     this.reachCache.set(def.mId, reach);

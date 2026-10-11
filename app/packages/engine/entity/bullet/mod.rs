@@ -1,5 +1,6 @@
+use super::Contact;
 use super::Entity;
-use crate::types::{Angle, Incr, MouseInput, Radians, Team, Vec2};
+use crate::types::{Angle, Incr, MouseInput, Radians, Tags, Team, Vec2};
 use crate::world::sim::{Effects, Perception, Step};
 
 use module::BulletModule;
@@ -17,6 +18,11 @@ impl Bullet {
   pub fn add_module(&mut self, m: fn() -> Box<dyn BulletModule>) {
     self.modules.push(m());
   }
+
+  pub(crate) fn touch(&mut self, by: Toucher, fx: &mut Effects) -> Contact {
+    let data = &mut self.data;
+    self.modules.iter_mut().map(|m| m.touch(data, by, fx)).max().unwrap_or(Contact::Hit)
+  }
 }
 
 #[non_exhaustive]
@@ -25,6 +31,7 @@ pub struct BulletData {
   pub owner_id: u32,
   pub team: Option<Team>,
   pub weak: bool,
+  pub tags: Tags,
   pub speed: Incr<f32>,
   pub dir: Vec2,
   pub spread: f32,
@@ -61,6 +68,13 @@ pub struct Owner {
   pub radius: f32,
   pub mouse: MouseInput,
   pub auto: bool,
+}
+
+#[derive(Clone, Copy)]
+#[non_exhaustive]
+pub struct Toucher {
+  pub tank: Option<u32>,
+  pub team: Option<Team>,
 }
 
 #[non_exhaustive]
@@ -141,8 +155,9 @@ mod traits {
 //
 pub mod factory;
 pub mod module {
-  use super::{BulletCtx, BulletData};
-  use crate::entity::{EntityModule, ModuleAction};
+  use super::{BulletCtx, BulletData, Toucher};
+  use crate::entity::{Contact, EntityModule, ModuleAction};
+  use crate::world::sim::Effects;
 
   pub trait BulletModule: Send + Sync {
     fn on_create(&mut self, _bullet: &mut BulletData) {}
@@ -150,6 +165,9 @@ pub mod module {
       ModuleAction::Keep
     }
     fn on_hit(&mut self, _bullet: &mut BulletData, _damage: f32) {}
+    fn touch(&mut self, _bullet: &mut BulletData, _by: Toucher, _fx: &mut Effects) -> Contact {
+      Contact::Hit
+    }
   }
 
   impl<T: EntityModule> BulletModule for T {

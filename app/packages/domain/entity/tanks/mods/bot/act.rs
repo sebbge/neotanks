@@ -1,5 +1,5 @@
+use super::super::ballistics::Ballistics;
 use super::aim::Aim;
-use super::ballistics::Ballistics;
 use super::steer::{Context, Steer};
 use super::{BotAI, Mode};
 use engine::meta::tank_module::*;
@@ -14,6 +14,9 @@ impl BotAI {
 
     let desire = match self.mode {
       Mode::Fight => self.fight_desire(tank, b, hp),
+      Mode::Siege => self.siege_desire(tank, b),
+      Mode::Defend => self.guard_desire(tank),
+      Mode::Mend => self.target.map_or(Vec2::ZERO, |p| tank.dir_dist_to(p.pos).0),
       Mode::Flee => self.flee_desire(tank, σ.bounds, b.range()),
       Mode::Farm => self.farm_desire(tank, b, hp, rng),
       Mode::Explore => self.explore_desire(tank, σ.bounds, rng),
@@ -42,7 +45,9 @@ impl BotAI {
 
     self.fire_intent = match self.mode {
       Mode::Fight | Mode::Farm => self.target.is_some() || self.profile.autofire,
+      Mode::Siege => self.target.is_some_and(|t| t.pos.distance(tank.pos) <= b.range()) || self.profile.autofire,
       Mode::Flee => true,
+      Mode::Mend => !self.mend_own || self.profile.autofire,
       _ => self.profile.autofire,
     };
   }
@@ -64,6 +69,16 @@ impl BotAI {
       }
     }
     (dir * radial + strafe + wary * 0.6).clamp_length(1.0)
+  }
+
+  fn crowd_push(&self, pos: Vec2) -> Vec2 {
+    let mut away = Vec2::ZERO;
+    for t in self.senses.tanks.iter().chain(&self.senses.allies) {
+      let r = pos - t.pos;
+      let d = r.length().max(1.0);
+      away += r / d / (d / 600.0 + 0.5);
+    }
+    away
   }
 
   fn flee_desire(&self, tank: &TankData, bounds: &Rect, range: f32) -> Vec2 {
@@ -88,28 +103,13 @@ impl BotAI {
     (away + away.perp() * self.strafe * 0.35).normalized()
   }
 
-  fn farm_desire(&self, tank: &TankData, b: &Ballistics, hp: f32, rng: &mut impl Rng) -> Vec2 {
-    let Some(t) = self.target else { return self.steer.keys * 0.3 };
-    let (dir, d) = tank.dir_dist_to(t.pos);
-    let margin = 110.0 + 110.0 * (1.0 - hp) + self.profile.caution * 120.0;
-    let comfort = t.radius + tank.bbox.radius + margin + (b.range() * 0.08).min(120.0);
-    if d < comfort {
-      dir * -((comfort - d) / comfort * 2.5).min(1.0)
-    } else if d > comfort + 260.0 {
-      dir * ((d - comfort) / 300.0).min(1.0)
-    } else if rng.random_bool((self.profile.fidget * 0.25) as f64) {
-      dir.perp() * self.strafe * 0.4
-    } else {
-      Vec2::ZERO
-    }
-  }
-
   fn explore_desire(&mut self, tank: &TankData, bounds: &Rect, rng: &mut impl Rng) -> Vec2 {
     if self.heading_in <= 0.0 {
       self.heading = self.heading.rotate(Angle::radians(rng.random_range(-1.1..1.1)));
       self.heading_in = rng.random_range(2.0..6.0);
     }
-    self.heading = (self.heading + Steer::wall_pull(tank.pos, bounds)).normalized();
+    let crowd = self.crowd_push(tank.pos) * Self::CROWD_PUSH;
+    self.heading = (self.heading + Steer::wall_pull(tank.pos, bounds) + crowd).normalized();
     self.heading * 0.9
   }
 
@@ -120,7 +120,8 @@ impl BotAI {
     let ticks = self.since_think / dt.max(1e-3);
     let focus = match self.mode {
       Mode::Flee => self.foe,
-      Mode::Fight | Mode::Farm => self.target,
+      Mode::Fight | Mode::Farm | Mode::Siege => self.target,
+      Mode::Mend if !self.mend_own => self.target,
       _ => None,
     };
     let stress = self.recent_damage * 4.0 + if self.mode == Mode::Flee { 0.5 } else { 0.0 };

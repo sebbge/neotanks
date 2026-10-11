@@ -30,16 +30,40 @@ pub(super) struct BotRoster {
   bots: FxHashMap<u32, Bot>,
   spawns: Vec<(u32, BotProfile)>,
   leaves: Vec<u32>,
+  paused: bool,
+  ramp_in: f32,
 }
 impl BotRoster {
   const RESPAWN: Range<f32> = 3.0..12.0;
   const REPLACE: Range<f32> = 8.0..25.0;
-  const JOIN: Range<f32> = 0.5..6.0;
+  const RAMP: Range<f32> = 2.0..8.0;
   const LEAVE: Range<f32> = 2.0..20.0;
   const CHURN: f64 = 0.2;
 
   pub(super) fn new(ids: IdSource, target: u32) -> Self {
-    Self { ids, target, bots: FxHashMap::default(), spawns: Vec::new(), leaves: Vec::new() }
+    Self {
+      ids,
+      target,
+      bots: FxHashMap::default(),
+      spawns: Vec::new(),
+      leaves: Vec::new(),
+      paused: false,
+      ramp_in: 0.0,
+    }
+  }
+
+  pub(super) fn pause(&mut self, paused: bool) {
+    self.paused = paused;
+  }
+
+  pub(super) fn respawn_all(&mut self) {
+    let mut rng = rand::rng();
+    self.bots.retain(|_, bot| !matches!(bot.state, State::Leaving(_)));
+    let mut at = 0.0;
+    for bot in self.bots.values_mut() {
+      at += rng.random_range(Self::RAMP);
+      bot.state = State::Respawning(at);
+    }
   }
 
   pub(super) fn spawns(&mut self) -> Drain<'_, (u32, BotProfile)> {
@@ -83,6 +107,10 @@ impl BotRoster {
   }
 
   pub(super) fn tick(&mut self, dt: f32, humans: u32) {
+    if self.paused {
+      return;
+    }
+    self.ramp_in -= dt;
     self.balance(humans);
     let Self { bots, spawns, leaves, .. } = self;
     bots.retain(|&id, bot| match &mut bot.state {
@@ -120,8 +148,9 @@ impl BotRoster {
     let mut rng = rand::rng();
 
     if have < desired {
-      for _ in have..desired {
-        self.enlist(true, rng.random_range(Self::JOIN));
+      if self.ramp_in <= 0.0 {
+        self.enlist(true, 0.0);
+        self.ramp_in = rng.random_range(Self::RAMP);
       }
       return;
     }
@@ -165,21 +194,38 @@ mod tests {
     BotRoster::new(Arc::new(AtomicU32::new(1000)), 0)
   }
 
+  fn ramp(bots: u32) -> f32 {
+    BotRoster::RAMP.end * bots as f32 + 1.0
+  }
+
   #[test]
   fn fills_population_target() {
     let mut r = roster();
     r.command(BotCommand::Target(5));
-    let (spawn, leave) = run(&mut r, BotRoster::JOIN.end + 1.0, 0);
+    let (spawn, leave) = run(&mut r, ramp(5), 0);
     assert_eq!(spawn.len(), 5);
     assert!(leave.is_empty());
     assert_eq!(r.alive(), 5);
   }
 
   #[test]
+  fn bots_join_one_at_a_time() {
+    let mut r = roster();
+    r.command(BotCommand::Target(10));
+    let mut joined_at = Vec::new();
+    for tick in 0..(ramp(10) / DT) as u32 {
+      r.tick(DT, 0);
+      joined_at.extend(r.spawns().map(|_| tick as f32 * DT));
+    }
+    assert_eq!(joined_at.len(), 10);
+    assert!(joined_at.windows(2).all(|w| w[1] - w[0] >= BotRoster::RAMP.start - DT), "{joined_at:?}");
+  }
+
+  #[test]
   fn humans_push_managed_bots_out() {
     let mut r = roster();
     r.command(BotCommand::Target(5));
-    run(&mut r, BotRoster::JOIN.end + 1.0, 0);
+    run(&mut r, ramp(5), 0);
     let (spawn, leave) = run(&mut r, BotRoster::LEAVE.end + 1.0, 2);
     assert!(spawn.is_empty());
     assert_eq!(leave.len(), 2);
@@ -191,12 +237,29 @@ mod tests {
     let mut r = roster();
     r.command(BotCommand::Summon(2));
     r.command(BotCommand::Target(5));
-    let (spawn, _) = run(&mut r, BotRoster::JOIN.end + 1.0, 0);
+    let (spawn, _) = run(&mut r, ramp(3), 0);
     assert_eq!(spawn.len(), 5);
     r.command(BotCommand::Target(0));
     let (_, leave) = run(&mut r, BotRoster::LEAVE.end + 1.0, 0);
     assert_eq!(leave.len(), 3);
     assert_eq!(r.alive(), 2);
+  }
+
+  #[test]
+  fn paused_rosters_hold_respawns_until_resumed() {
+    let mut r = roster();
+    r.command(BotCommand::Summon(2));
+    run(&mut r, DT * 2.0, 0);
+    r.pause(true);
+    let id = *r.bots.keys().next().unwrap();
+    r.on_death(id);
+    let (spawn, _) = run(&mut r, BotRoster::REPLACE.end + 1.0, 0);
+    assert!(spawn.is_empty());
+
+    r.respawn_all();
+    r.pause(false);
+    let (spawn, _) = run(&mut r, ramp(2), 0);
+    assert_eq!(spawn.len(), 2, "every bot rejoins the restarted arena");
   }
 
   #[test]

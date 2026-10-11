@@ -3,7 +3,7 @@ use crate::entity::evolve_tree::EVOLVE_TREE;
 use crate::entity::shapes::{Crasher, Square};
 use crate::entity::tanks::mods::stat;
 use crate::entity::tanks::{ArenaCloser, Basic, Overseer};
-use engine::meta::rules::{GameMode, WorldRules};
+use engine::meta::rules::{GameMode, Layout, WorldRules};
 use engine::meta::shape_factory::ShapeFactory;
 use engine::meta::tank_factory::TankFactory;
 use engine::types::{Team, Vec2};
@@ -21,7 +21,8 @@ static DRONE_PEN: GameMode = GameMode {
   rules: WorldRules { max_shapes: 0, ..Standard::RULES },
   tree: &EVOLVE_TREE,
   shapes: |_, _| Square::spawn(),
-  bases: &[],
+  layout: Layout::default,
+  winner: GameMode::no_winner,
 };
 
 static CRASHER_PEN: GameMode = GameMode {
@@ -31,7 +32,8 @@ static CRASHER_PEN: GameMode = GameMode {
   rules: WorldRules { max_shapes: 3, ..Standard::RULES },
   tree: &EVOLVE_TREE,
   shapes: |_, _| Crasher::spawn(),
-  bases: &[],
+  layout: Layout::default,
+  winner: GameMode::no_winner,
 };
 
 fn join(world: &mut World, id: u32) {
@@ -49,7 +51,7 @@ fn input(world: &mut World, mov: Vec2, aim: Vec2, auto: bool) {
 fn home_of(world: &World, id: u32) -> (Team, bool) {
   let tank = world.tank(id).unwrap();
   let team = tank.team.unwrap();
-  (team, world.base(team).unwrap().area.contains(tank.pos))
+  (team, world.home(team).unwrap().area.contains(tank.pos))
 }
 
 #[test]
@@ -81,7 +83,7 @@ fn shapes_never_spawn_inside_bases() {
   world.query(*world.bounds(), &mut seen);
   assert!(seen.shapes.len() > 500);
   for shape in seen.shapes.iter().filter_map(|&id| world.shape(id)) {
-    let inside = world.mode().bases.iter().any(|b| b.area.overlaps_circle(shape.pos, shape.bbox.radius));
+    let inside = world.bases().iter().any(|b| b.area.overlaps_circle(shape.pos, shape.bbox.radius));
     assert!(!inside, "shape spawned inside a base");
   }
 }

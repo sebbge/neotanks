@@ -16,6 +16,10 @@ const REGIONS = {
         id: 't4',
         name: '4 Teams',
       },
+      {
+        id: 'dom',
+        name: 'Domination',
+      },
     ],
   },
 };

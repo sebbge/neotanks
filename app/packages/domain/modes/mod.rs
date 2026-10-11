@@ -7,7 +7,9 @@ use rand::Rng;
 mod ffa;
 pub use ffa::FFA;
 mod teams;
-pub use teams::{TEAMS2, TEAMS4};
+pub use teams::{TEAMS2, TEAMS4, Teams};
+mod domination;
+pub use domination::DOMINATION;
 
 #[cfg(test)]
 mod tests;
@@ -65,6 +67,7 @@ impl Standard {
     posthumous_bullets: false,
     base_damage: 0.0,
     base_push: 0.0,
+    bullet_tank_damage: 1.0,
   };
 
   fn shape(pos: Vec2, arena: &Rect) -> Shape {

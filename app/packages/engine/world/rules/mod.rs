@@ -26,6 +26,7 @@ pub struct WorldRules {
   pub posthumous_bullets: bool,
   pub base_damage: f32,
   pub base_push: f32,
+  pub bullet_tank_damage: f32,
 }
 impl WorldRules {
   pub fn max_level(&self) -> u8 {

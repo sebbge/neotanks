@@ -1,5 +1,6 @@
 use super::{GridEntity, Perception};
 use crate::entity::bullet::factory::Claim;
+use crate::types::Team;
 use crate::world::sim::Step;
 
 #[non_exhaustive]
@@ -11,6 +12,7 @@ pub struct Ctx<'a> {
 
 pub enum Effect {
   Convert { owner: u32, shape: u32, into: &'static Claim },
+  Heal { tank: u32, amount: f32 },
 }
 
 #[derive(Default)]
@@ -22,6 +24,10 @@ impl Effects {
 
   pub fn convert(&mut self, owner: u32, shape: u32, into: &'static Claim) {
     self.push(Effect::Convert { owner, shape, into });
+  }
+
+  pub fn heal(&mut self, tank: u32, amount: f32) {
+    self.push(Effect::Heal { tank, amount });
   }
 
   pub(super) fn is_empty(&self) -> bool {
@@ -37,6 +43,7 @@ impl Effects {
 pub enum SimEvent {
   Kill { victim: GridEntity, killer: GridEntity },
   Vanish(GridEntity),
+  SetTeam { id: u32, team: Option<Team> },
 }
 impl SimEvent {
   pub(super) fn kill(victim: GridEntity, killer: GridEntity) -> Self {

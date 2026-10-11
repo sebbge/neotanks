@@ -97,11 +97,20 @@ impl Ballistics {
   pub fn top_speed(accel: f32) -> f32 {
     accel / (1.0 - BasicMovement::FRICTION)
   }
+
+  pub fn segment_gap(r0: Vec2, r1: Vec2) -> f32 {
+    let d = r1 - r0;
+    let len2 = d.length_squared();
+    if len2 <= f32::EPSILON {
+      return r0.length();
+    }
+    let t = (-r0.dot(d) / len2).clamp(0.0, 1.0);
+    (r0 + d * t).length()
+  }
 }
 
 #[cfg(test)]
 mod tests {
-  use super::super::steer::Steer;
   use super::*;
 
   const DT: f32 = 1.0 / 25.0;
@@ -169,7 +178,7 @@ mod tests {
           let prev = pos - target;
           step(&mut pos, &mut vel, dir, shot.speed);
           target += target_vel;
-          best = best.min(Steer::segment_gap(prev, pos - target));
+          best = best.min(Ballistics::segment_gap(prev, pos - target));
         }
         if best < radius {
           hits += 1;

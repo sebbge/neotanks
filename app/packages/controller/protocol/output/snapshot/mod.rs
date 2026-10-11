@@ -33,19 +33,19 @@ impl Updates {
     self.count = 0;
   }
 
-  fn entry(&mut self, slot: u32, mask: u8, fields: &BytesMut) {
+  fn entry(&mut self, slot: u32, mask: u16, fields: &BytesMut) {
     if mask == 0 {
       return;
     }
     self.buf.var_u32(slot);
-    self.buf.u8(mask);
+    self.buf.var_u32(mask as u32);
     self.buf.extend_from_slice(fields);
     self.count += 1;
   }
 
-  fn spawn<E: Replicate>(&mut self, slot: u32, mask: u8, e: &E, cx: &Cx, fields: &BytesMut) {
+  fn spawn<E: Replicate>(&mut self, slot: u32, mask: u16, e: &E, cx: &Cx, fields: &BytesMut) {
     self.buf.var_u32(slot);
-    self.buf.u8(mask | Record::F_SPAWN);
+    self.buf.var_u32((mask | Record::F_SPAWN) as u32);
     self.buf.u8(E::KIND);
     e.header(&mut self.buf, cx);
     self.buf.extend_from_slice(fields);

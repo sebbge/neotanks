@@ -21,6 +21,21 @@ pub enum Paint {
   Rgb(u32),
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Tags(pub u32);
+impl Tags {
+  pub const NONE: Self = Self(0);
+
+  pub const fn with(self, other: Self) -> Self {
+    Self(self.0 | other.0)
+  }
+
+  #[inline]
+  pub const fn has(self, other: Self) -> bool {
+    self.0 & other.0 == other.0 && other.0 != 0
+  }
+}
+
 #[derive(Default, Clone, Copy)]
 pub struct MouseInput {
   pub pos: Vec2,

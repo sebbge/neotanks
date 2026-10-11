@@ -4,7 +4,7 @@ use crate::entity::{
   shape::ShapeData,
   tank::{TankData, cannon::Cannon},
 };
-use crate::types::{Angle, Incr, RPoly, Vec2};
+use crate::types::{Angle, Incr, Paint, RPoly, Tags, Vec2};
 
 pub type BulletModules = &'static [fn() -> Box<dyn BulletModule>];
 
@@ -36,6 +36,7 @@ impl Claim {
       owner_id: tank.id,
       team: tank.team,
       weak: false,
+      tags: Tags::NONE,
       speed: Incr::new(self.speed),
       dir: base.vel.normalized(),
       spread: 0.0,
@@ -58,6 +59,7 @@ pub struct BulletModel {
   pub lifetime: f32,
   pub absorb: f32,
   pub weak: bool,
+  pub paint: Option<Paint>,
   pub modules: BulletModules,
 }
 impl BulletModel {
@@ -98,7 +100,7 @@ impl BulletModel {
         prev_pos: pos,
         vel: Vec2::ZERO,
 
-        paint: tank.paint,
+        paint: self.paint.unwrap_or(tank.paint),
         health: shot.health,
         max_health: Incr::new(shot.health),
         damage: Incr::new(shot.damage),
@@ -106,6 +108,7 @@ impl BulletModel {
       owner_id: tank.id,
       team: tank.team,
       weak: self.weak,
+      tags: Tags::NONE,
       speed: Incr::new(shot.speed),
       dir,
       spread: cannon.barrel.spread,

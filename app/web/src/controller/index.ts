@@ -79,6 +79,10 @@ export class Controller {
         return game.p_death(decoded.payload);
       case Protocol.Packet.Input.Opcode.Leaderboard:
         return game.p_leaderboard(decoded.payload);
+      case Protocol.Packet.Input.Opcode.Bases:
+        return game.p_bases(decoded.payload);
+      case Protocol.Packet.Input.Opcode.Notify:
+        return game.p_notify(decoded.payload);
       case Protocol.Packet.Input.Opcode.Error:
         console.warn('Server error:', decoded.payload.message);
         return;

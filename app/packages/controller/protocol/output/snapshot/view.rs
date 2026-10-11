@@ -19,16 +19,18 @@ pub(super) struct Record {
   pub(super) mid: u16,
   pub(super) paint: Paint,
   pub(super) shots: Vec<u8>,
+  pub(super) turrets: Vec<u16>,
 }
 impl Record {
-  pub(super) const F_POS: u8 = 1 << 0;
-  pub(super) const F_VEL: u8 = 1 << 1;
-  pub(super) const F_ANGLE: u8 = 1 << 2;
-  pub(super) const F_HEALTH: u8 = 1 << 3;
-  pub(super) const F_FIRE: u8 = 1 << 4;
-  pub(super) const F_LEVEL: u8 = 1 << 5;
-  pub(super) const F_MODEL: u8 = 1 << 6;
-  pub(super) const F_SPAWN: u8 = 1 << 7;
+  pub(super) const F_POS: u16 = 1 << 0;
+  pub(super) const F_VEL: u16 = 1 << 1;
+  pub(super) const F_ANGLE: u16 = 1 << 2;
+  pub(super) const F_HEALTH: u16 = 1 << 3;
+  pub(super) const F_FIRE: u16 = 1 << 4;
+  pub(super) const F_SPAWN: u16 = 1 << 5;
+  pub(super) const F_TURRET: u16 = 1 << 6;
+  pub(super) const F_LEVEL: u16 = 1 << 7;
+  pub(super) const F_MODEL: u16 = 1 << 8;
 
   pub(super) fn new(key: GridEntity, serial: u32, tick: u32, seen: u32) -> Self {
     Self {
@@ -42,6 +44,7 @@ impl Record {
       mid: 0,
       paint: Paint::Auto,
       shots: Vec::new(),
+      turrets: Vec::new(),
     }
   }
 }
@@ -55,7 +58,7 @@ impl Focus {
   fn encode(self) -> u32 {
     match self {
       Self::Slot(slot) => (slot + 1) << 1,
-      Self::Base(team) => ((team as u32) << 1) | 1,
+      Self::Base(idx) => ((idx as u32) << 1) | 1,
     }
   }
 
@@ -236,7 +239,7 @@ impl ClientView {
 
   pub(super) fn focus(&self, target: Option<GridEntity>) -> Option<Focus> {
     match target? {
-      GridEntity::Base(team) => Some(Focus::Base(team)),
+      GridEntity::Base(idx) => Some(Focus::Base(idx)),
       key => self.slot_of(key).map(Focus::Slot),
     }
   }

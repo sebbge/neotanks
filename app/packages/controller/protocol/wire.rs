@@ -21,6 +21,7 @@ impl PaintTag {
 
 pub trait WireWrite {
   fn u8(&mut self, v: u8);
+  fn opt_u8(&mut self, v: Option<u8>);
   fn u16(&mut self, v: u16);
   fn u24(&mut self, v: u32);
   fn f32(&mut self, v: f32);
@@ -35,6 +36,11 @@ impl WireWrite for BytesMut {
   #[inline]
   fn u8(&mut self, v: u8) {
     self.put_u8(v);
+  }
+
+  #[inline]
+  fn opt_u8(&mut self, v: Option<u8>) {
+    self.put_u8(v.unwrap_or(u8::MAX));
   }
 
   #[inline]
@@ -136,6 +142,18 @@ impl<'a> Reader<'a> {
       PaintTag::RGB => self.u24().map(Paint::Rgb),
       _ => None,
     }
+  }
+
+  #[cfg(test)]
+  pub fn f32(&mut self) -> Option<f32> {
+    let bytes = self.take(4)?;
+    Some(f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+  }
+
+  #[cfg(test)]
+  pub fn str_var(&mut self) -> Option<&'a str> {
+    let len = self.var_u32()? as usize;
+    std::str::from_utf8(self.take(len)?).ok()
   }
 
   #[cfg(test)]

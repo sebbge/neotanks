@@ -63,7 +63,7 @@ impl Client {
     if flags & Encoder::UPDATES != 0 {
       for _ in 0..r.var_u32().unwrap() {
         let slot = r.var_u32().unwrap();
-        let mask = r.u8().unwrap();
+        let mask = r.var_u32().unwrap() as u16;
         if mask & Record::F_SPAWN != 0 {
           let kind = r.u8().unwrap();
           let mut m = Mirror { kind, track: Track::at(tick), health: 255, level: 0, radius: 0, mid: 0 };
@@ -115,6 +115,11 @@ impl Client {
         if mask & Record::F_MODEL != 0 {
           m.mid = r.var_u32().unwrap() as u16;
           r.paint().unwrap();
+        }
+        if mask & Record::F_TURRET != 0 {
+          for _ in 0..r.u8().unwrap() {
+            r.var_i32().unwrap();
+          }
         }
       }
     }

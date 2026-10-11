@@ -118,12 +118,12 @@ impl TankFactory for Assassin {
 
 pub struct Trapper;
 impl Trapper {
-  const TRAP: BulletModel = BulletModel {
-    bbox: RPoly::polygon(0.8, 3).starred(),
-    health: 2.0,
-    lifetime: 8.0,
-    modules: &[mod_!(Trap), mod_!(BasicDamage)],
-    ..Standard::BULLET
+  pub(super) const CANNON: CannonModel = CannonModel {
+    dist: Vec2::new(30.0, 0.0),
+    bbox: IPoly::barrel(60.0, 42.0),
+    parts: &[CannonPart { offset: Vec2::new(40.0, 0.0), bbox: IPoly::trapezoid(20.0, 42.0, 71.4) }],
+    bullet: &Standard::TRAP,
+    ..Standard::CANNON
   };
 }
 impl TankFactory for Trapper {
@@ -131,13 +131,25 @@ impl TankFactory for Trapper {
     mid: 31,
     traits: TankTraits::PLAYABLE.tagged(role::TRAPPER),
     cadence: 0.9,
-    cannons: &[CannonModel {
-      dist: Vec2::new(30.0, 0.0),
-      bbox: IPoly::barrel(60.0, 42.0),
-      parts: &[CannonPart { offset: Vec2::new(40.0, 0.0), bbox: IPoly::trapezoid(20.0, 42.0, 71.4) }],
-      bullet: &Self::TRAP,
-      ..Standard::CANNON
-    }],
+    cannons: &[Self::CANNON],
+    ..Standard::TANK
+  };
+}
+
+pub struct Sentry;
+impl Sentry {
+  const fn launcher(angle: f32) -> CannonModel {
+    CannonModel { angle_offset: Angle::new(angle), bullet: &HTrapper::TRAP, ..Trapper::CANNON }
+  }
+}
+impl TankFactory for Sentry {
+  const MODEL: TankModel = TankModel {
+    mid: 40,
+    traits: TankTraits::PLAYABLE.tagged(role::TRAPPER.with(role::SUPPORT)),
+    cadence: 0.9,
+    modules: standard_mods!(true, mod_!(AutoTurrets::new(Standard::AUTO_SIGHT))),
+    cannons: &[Self::launcher(0.0), Self::launcher(90.0), Self::launcher(180.0), Self::launcher(-90.0)],
+    turrets: &[Standard::AUTO_TURRET],
     ..Standard::TANK
   };
 }

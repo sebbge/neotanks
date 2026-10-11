@@ -32,6 +32,41 @@ impl BulletModule for Trap {
   }
 }
 
+pub struct Mend {
+  heal: f32,
+  clear: bool,
+}
+impl Mend {
+  pub const PICKUP: Tags = Tags(1 << 0);
+
+  pub const fn new(heal: f32) -> Self {
+    Self { heal, clear: false }
+  }
+}
+impl BulletModule for Mend {
+  fn on_create(&mut self, bullet: &mut BulletData) {
+    bullet.tags = bullet.tags.with(Self::PICKUP);
+  }
+
+  fn on_update(&mut self, bullet: &mut BulletData, ctx: &mut BulletCtx) -> ModuleAction {
+    self.clear = self.clear
+      || ctx.owner.is_none_or(|owner| {
+        let reach = owner.radius + bullet.bbox.radius;
+        owner.pos.distance_squared(bullet.pos) > reach * reach
+      });
+    ModuleAction::Keep
+  }
+
+  fn touch(&mut self, bullet: &mut BulletData, by: Toucher, fx: &mut Effects) -> Contact {
+    let Some(tank) = by.tank else { return Contact::Pass };
+    if tank != bullet.owner_id || self.clear {
+      bullet.health = 0.0;
+      fx.heal(tank, self.heal);
+    }
+    Contact::Pass
+  }
+}
+
 pub struct Drone {
   control: bool,
   range: f32,

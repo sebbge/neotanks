@@ -7,9 +7,11 @@ use crate::entity::bullet::{Bullet, factory::BulletModel};
 #[non_exhaustive]
 pub struct Cannon {
   pub index: u8,
+  pub turret: Option<u8>,
   pub mount: Mount,
   pub barrel: Barrel,
   pub alive_bullets: u8,
+  pub(crate) wait: u8,
 
   // visual
   pub retract_f: f32, // %
@@ -32,7 +34,9 @@ impl Cannon {
 
   pub(crate) fn fire_into(
     &mut self,
-    tank: &mut super::TankData,
+    tank: &super::TankData,
+    at: Vec2,
+    facing: Angle<Radians>,
     ids: &mut crate::world::IdAllocator,
     out: &mut Vec<Bullet>,
   ) {
@@ -44,16 +48,17 @@ impl Cannon {
 
     self.recoil = 1.0;
     self.shots = self.shots.wrapping_add(1);
+    self.wait = self.barrel.period;
 
-    let mount_dir = self.mount.dir.rotate(self.mount.angle_offset).rotate(tank.i_angle);
+    let mount_dir = self.mount.dir.rotate(self.mount.angle_offset).rotate(facing);
     let (_, dist_side) = self.mount.dist.split();
     let (dx, dy) = mount_dir.split();
     let world_mount_side = Vec2::new(-dy, dx);
     let scale = tank.scale();
     let bullet_radius = self.barrel.bullet.bbox.radius * self.mount.bbox.half_width();
     let muzzle = self.mount.tip - bullet_radius * Self::MUZZLE_DEPTH;
-    let world_spawn = tank.pos + (mount_dir * muzzle + world_mount_side * dist_side) * scale;
-    let base_shot_angle = tank.i_angle + self.mount.angle_offset;
+    let world_spawn = at + (mount_dir * muzzle + world_mount_side * dist_side) * scale;
+    let base_shot_angle = facing + self.mount.angle_offset;
 
     for i in 0..self.barrel.pellets {
       let barrel_offset = if self.barrel.pellets > 1 {
@@ -97,4 +102,5 @@ pub struct Barrel {
   pub spread: f32,
   pub kickback: f32,
   pub max_alive_bullets: Option<u8>,
+  pub period: u8,
 }

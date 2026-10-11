@@ -7,6 +7,7 @@ import {HealthBar, HEALTH_MAX} from '.';
 import {paintColor} from '@/world/palette';
 
 import {NetEntity} from './NetEntity';
+import {ANGLE_TO_RAD} from './Track';
 import {outline} from './outline';
 
 const RECOIL_RETURN_SECS = 0.3;
@@ -29,6 +30,8 @@ export class Tank extends NetEntity {
   public angle = 0;
   public tAngle = 0;
   public recoils: number[] = [];
+  public turrets: number[] = [];
+  private turretQ: number[] = [];
   public hitTimer = 0;
 
   public xp = 0;
@@ -70,13 +73,25 @@ export class Tank extends NetEntity {
     }
   }
 
+  public turn(deltas: number[]) {
+    for (let i = 0; i < deltas.length; i++) {
+      const q = ((this.turretQ[i] ?? 0) + (deltas[i] ?? 0)) & 0xffff;
+      this.turretQ[i] = q;
+      this.turrets[i] ??= q * ANGLE_TO_RAD;
+    }
+  }
+
   public setLevel(level: number, radius: number) {
     this.level = level;
     this.radius = radius;
   }
 
   public setModel(kindId: number, paint: Protocol.Paint) {
-    if (kindId !== this.kindId) this.recoils = [];
+    if (kindId !== this.kindId) {
+      this.recoils = [];
+      this.turrets = [];
+      this.turretQ = [];
+    }
     this.kindId = kindId;
     this.setPaint(paint);
   }
@@ -98,12 +113,19 @@ export class Tank extends NetEntity {
       this.recoils[i] = Math.max(0, (this.recoils[i] ?? 0) - dt / RECOIL_RETURN_SECS);
     }
 
-    let angleDiff = this.tAngle - this.angle;
-    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-    this.angle += angleDiff * Math.min(1, ANGLE_SMOOTHING * dt);
+    this.angle = Tank.approach(this.angle, this.tAngle, dt);
+    for (let i = 0; i < this.turretQ.length; i++) {
+      this.turrets[i] = Tank.approach(this.turrets[i] ?? 0, (this.turretQ[i] ?? 0) * ANGLE_TO_RAD, dt);
+    }
 
     this.hitTimer = Math.max(0, this.hitTimer - dt);
+  }
+
+  private static approach(from: number, to: number, dt: number) {
+    let diff = to - from;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return from + diff * Math.min(1, ANGLE_SMOOTHING * dt);
   }
 
   public static draw(
@@ -116,42 +138,32 @@ export class Tank extends NetEntity {
     color: string,
     recoils?: number[],
     darkenColor?: (c: string) => string,
-    tone: (c: string) => string = (c) => c
+    tone: (c: string) => string = (c) => c,
+    turrets?: number[]
   ) {
     if (!darkenColor) darkenColor = (c) => c;
 
     ctx.save();
     ctx.translate(x, y);
 
-    // cannons
-    ctx.fillStyle = tone(CANNON_FILL);
-    ctx.strokeStyle = tone(CANNON_STROKE);
-
-    const cannons = def.cannons.length ? def.cannons : null;
-    if (cannons) {
-      for (let i = 0; i < cannons.length; i++) {
-        const c = cannons[i];
-        if (!c) continue;
-        const recoilOffset = (recoils?.[i] ?? 0) * radius * c.retract;
-
-        const scale = radius / def.bbox.radius;
-
-        ctx.save();
-        ctx.rotate(angle + c.angleOffset);
-
-        ctx.translate(c.dist.x * radius, c.dist.y * radius);
-        ctx.translate(-recoilOffset, 0);
-
-        Tank.polygon(ctx, c.bbox.vertices, c.bbox.radius * scale);
-        for (const part of c.parts) {
-          ctx.save();
-          ctx.translate(part.offset.x * radius, part.offset.y * radius);
-          Tank.polygon(ctx, part.bbox.vertices, part.bbox.radius * scale);
-          ctx.restore();
-        }
-        ctx.restore();
+    const scale = radius / def.bbox.radius;
+    const cannonPaint = () => {
+      ctx.fillStyle = tone(CANNON_FILL);
+      ctx.strokeStyle = tone(CANNON_STROKE);
+    };
+    const mounted = (turret: number | null) => {
+      for (let i = 0; i < def.cannons.length; i++) {
+        const c = def.cannons[i];
+        if (c && c.turret === turret) Tank.cannon(ctx, c, radius, scale, recoils?.[i] ?? 0);
       }
-    }
+    };
+
+    // cannons
+    cannonPaint();
+    ctx.save();
+    ctx.rotate(angle);
+    mounted(null);
+    ctx.restore();
 
     // tank body
     ctx.save();
@@ -167,6 +179,42 @@ export class Tank extends NetEntity {
     ctx.stroke();
     ctx.restore();
 
+    def.turrets.forEach((t, ti) => {
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.translate(t.offset.x * radius, t.offset.y * radius);
+      ctx.rotate((turrets?.[ti] ?? angle + Math.atan2(t.offset.y, t.offset.x)) - angle);
+      cannonPaint();
+      mounted(ti);
+      ctx.beginPath();
+      ctx.arc(0, 0, t.radius * radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
+  private static cannon(
+    ctx: CanvasRenderingContext2D,
+    c: Protocol.CannonDef,
+    radius: number,
+    scale: number,
+    recoil: number
+  ) {
+    ctx.save();
+    ctx.rotate(c.angleOffset);
+    ctx.translate(c.dist.x * radius, c.dist.y * radius);
+    ctx.translate(-recoil * radius * c.retract, 0);
+
+    Tank.polygon(ctx, c.bbox.vertices, c.bbox.radius * scale);
+    for (const part of c.parts) {
+      ctx.save();
+      ctx.translate(part.offset.x * radius, part.offset.y * radius);
+      Tank.polygon(ctx, part.bbox.vertices, part.bbox.radius * scale);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -216,7 +264,8 @@ export class Tank extends NetEntity {
       color,
       this.recoils,
       (c) => canvas.edge(c),
-      (c) => canvas.tone(c)
+      (c) => canvas.tone(c),
+      this.turrets
     );
 
     if (this.health < this.maxHealth) {

@@ -2,6 +2,7 @@ pub mod cannon;
 pub mod factory;
 mod fire;
 mod progress;
+pub mod turret;
 pub use progress::StatLevel;
 
 use super::{
@@ -12,8 +13,9 @@ use super::{
 use crate::types::{Angle, Incr, MouseInput, Paint, Radians, Team, Vec2};
 use factory::TankTraits;
 
+use crate::entity::Contact;
 use crate::world::sim::Effects;
-use module::{Contact, TankModule};
+use module::{Outcome, TankModule};
 #[non_exhaustive]
 pub struct Tank {
   pub(crate) data: TankData,
@@ -47,8 +49,30 @@ impl Tank {
       return false;
     }
     self.team = team;
-    self.paint = self.traits.paint.unwrap_or(team.map_or(Paint::Auto, Paint::Team));
+    self.paint = team.map_or(self.traits.paint.unwrap_or(Paint::Auto), Paint::Team);
     true
+  }
+
+  pub(crate) fn on_dead(&mut self, killer: Option<Team>) -> Outcome {
+    let data = &self.data;
+    self
+      .modules
+      .iter_mut()
+      .map(|m| m.on_dead(data, killer))
+      .find(|outcome| *outcome != Outcome::Die)
+      .unwrap_or(Outcome::Die)
+  }
+
+  pub(crate) fn revive(&mut self) {
+    self.health = self.max_health.actual();
+    self.t_invulnerable = 0.0;
+    self.last_hit_by = None;
+  }
+
+  pub(crate) fn heal(&mut self, amount: f32) {
+    if !self.is_dead() {
+      self.health = (self.health + amount).min(self.max_health.actual());
+    }
   }
 
   pub(crate) fn set_health(&mut self, health: f32) {
@@ -103,6 +127,7 @@ pub struct TankData {
   pub cadence: Incr<f32>, // reload time (s)
   pub cooldown1: f32,     // (s) time remaining in current firing cycle
   pub shot_mask: u8,      // bit0: primary half fired, bit1: secondary half fired
+  pub turrets: Vec<turret::Turret>,
 
   pub shot: ShotProfile,
 
@@ -165,6 +190,9 @@ mod traits {
       let σ = ctx.σ;
       self.i_mouse.pos = self.pos + self.i_aim;
       self.cooldown1 = (self.cooldown1 - σ.dt).max(0.0);
+      for t in &mut self.data.turrets {
+        t.cooldown = (t.cooldown - σ.dt).max(0.0);
+      }
       self.t_shoot = (self.t_shoot - σ.dt).max(0.0);
       self.t_invulnerable = (self.t_invulnerable - σ.dt).max(0.0);
       self.t_since_hit += σ.dt;
@@ -223,7 +251,8 @@ pub mod module {
   use super::TankData;
   use crate::entity::bullet::BulletData;
   use crate::entity::shape::ShapeData;
-  use crate::entity::{EntityModule, ModuleAction};
+  use crate::entity::{Contact, EntityModule, ModuleAction};
+  use crate::types::Team;
   use crate::world::sim::{Ctx, Effects};
 
   pub type ModuleSet = &'static [fn() -> Box<dyn TankModule>];
@@ -242,12 +271,15 @@ pub mod module {
     fn touch(&mut self, _tank: &TankData, _shape: &ShapeData, _fx: &mut Effects) -> Contact {
       Contact::Hit
     }
+    fn on_dead(&mut self, _tank: &TankData, _killer: Option<Team>) -> Outcome {
+      Outcome::Die
+    }
   }
 
-  #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-  pub enum Contact {
-    Hit,
-    Push,
+  #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+  pub enum Outcome {
+    Die,
+    SetTeam(Option<Team>),
   }
 
   impl<T: EntityModule> TankModule for T {

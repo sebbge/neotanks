@@ -57,8 +57,8 @@ pub struct TrackDelta {
   pub da: Option<(i32, i32)>,
 }
 impl TrackDelta {
-  pub(super) fn write(&self, fields: &mut BytesMut, spin: bool) -> u8 {
-    let mut mask = 0u8;
+  pub(super) fn write(&self, fields: &mut BytesMut, spin: bool) -> u16 {
+    let mut mask = 0u16;
     if let Some(dp) = self.dp {
       fields.var_i32(dp[0]);
       fields.var_i32(dp[1]);

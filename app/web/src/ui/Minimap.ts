@@ -2,7 +2,7 @@ import type {Canvas} from '@/world/render';
 import type {Rect} from '@/types';
 import {Tank, type Bullet} from '@/world/entity';
 import type {Protocol} from '@/controller/Protocol';
-import {REGEN, healthColor, paintColor} from '@/world/palette';
+import {REGEN, healthColor, teamColor} from '@/world/palette';
 import {Theme} from '@/theme';
 
 const ICON_RADIUS = 4;
@@ -80,7 +80,7 @@ export class Minimap {
     ctx.save();
     ctx.globalAlpha = 0.3;
     for (const base of bases) {
-      ctx.fillStyle = paintColor({kind: 'team', team: base.team});
+      ctx.fillStyle = teamColor(base.team);
       const x = toMapX(base.area.min.x);
       const y = toMapY(base.area.min.y);
       ctx.fillRect(x, y, toMapX(base.area.max.x) - x, toMapY(base.area.max.y) - y);

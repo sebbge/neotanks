@@ -9,7 +9,7 @@ import {XPBar, Leaderboard, GameStats, Minimap} from '@/ui';
 
 import {Canvas} from './canvas';
 import {Player} from '@/player';
-import {paintColor} from '@/world/palette';
+import {teamColor} from '@/world/palette';
 import {Theme} from '@/theme';
 
 const FX_GROWTH = 0.5;
@@ -125,7 +125,7 @@ export class Renderer {
       const max = this.canvas.camera.worldToScreen(base.area.max);
       ctx.save();
       ctx.globalAlpha = BASE_ALPHA;
-      ctx.fillStyle = paintColor({kind: 'team', team: base.team});
+      ctx.fillStyle = teamColor(base.team);
       ctx.fillRect(min.x, min.y, max.x - min.x, max.y - min.y);
       ctx.restore();
     }
@@ -227,7 +227,8 @@ export class Renderer {
       tank.color,
       undefined,
       (c) => this.canvas.edge(c),
-      (c) => this.canvas.tone(c)
+      (c) => this.canvas.tone(c),
+      tank.turrets
     );
 
     const ctx = this.canvas.getCtx();

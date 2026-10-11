@@ -42,6 +42,7 @@ impl World {
       }
       WorldCommand::Evolve { id, mid } => self.evolve(id, mid)?,
       WorldCommand::Set { id, tweak } => self.tweak(id, tweak)?,
+      WorldCommand::Join { .. } | WorldCommand::Add { .. } if self.locked => {}
       WorldCommand::Join { id, name } => {
         let tank = self.spawn(id, name)?;
         return Some(self.join(tank));

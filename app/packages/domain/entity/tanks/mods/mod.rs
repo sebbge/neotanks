@@ -1,8 +1,13 @@
 use engine::meta::tank_module::*;
 // =========================== //
 
+mod ballistics;
 mod stats;
 pub use stats::*;
+mod turret;
+pub use turret::*;
+mod hunter;
+pub use hunter::*;
 mod bot;
 pub use bot::*;
 // =========================== //
@@ -25,6 +30,23 @@ impl TankModule for BasicMovement {
       tank.fov.set(tank.fov.base() / Self::FOV_PER_LEVEL.powf((tank.level as f32 - 1.0) / 2.0));
     }
     ModuleAction::Keep
+  }
+}
+
+#[derive(Default)]
+pub struct AutoFire;
+impl TankModule for AutoFire {
+  fn on_update(&mut self, tank: &mut TankData, _ctx: &mut Ctx) -> ModuleAction {
+    tank.i_auto = true;
+    ModuleAction::Keep
+  }
+}
+
+#[derive(Default)]
+pub struct Dominator;
+impl TankModule for Dominator {
+  fn on_dead(&mut self, tank: &TankData, killer: Option<Team>) -> Outcome {
+    Outcome::SetTeam(if tank.team.is_none() { killer } else { None })
   }
 }
 

@@ -1,21 +1,6 @@
 use super::module::ModuleSet;
-use super::{Entity, StatLevel, Tank, TankData, TankRequests, cannon::CannonModel};
-use crate::types::{Angle, Incr, MouseInput, Paint, RPoly, Vec2};
-
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub struct Tags(pub u32);
-impl Tags {
-  pub const NONE: Self = Self(0);
-
-  pub const fn with(self, other: Self) -> Self {
-    Self(self.0 | other.0)
-  }
-
-  #[inline]
-  pub const fn has(self, other: Self) -> bool {
-    self.0 & other.0 == other.0 && other.0 != 0
-  }
-}
+use super::{Entity, StatLevel, Tank, TankData, TankRequests, cannon::CannonModel, turret::TurretModel};
+use crate::types::{Angle, Incr, MouseInput, Paint, RPoly, Tags, Vec2};
 
 #[derive(Clone, Copy)]
 pub struct TankTraits {
@@ -24,16 +9,31 @@ pub struct TankTraits {
   pub levels: bool,
   pub paint: Option<Paint>,
   pub tags: Tags,
+  pub ghost: bool,
+  pub rigid: bool,
 }
 impl TankTraits {
-  pub const PLAYABLE: Self = Self { ranked: true, teams: true, levels: true, paint: None, tags: Tags::NONE };
+  const NPC: Self =
+    Self { ranked: false, teams: false, levels: false, paint: None, tags: Tags::NONE, ghost: false, rigid: false };
+
+  pub const PLAYABLE: Self = Self { ranked: true, teams: true, levels: true, ..Self::NPC };
+
+  pub const GHOST: Self = Self { teams: true, ghost: true, ..Self::NPC };
 
   pub const fn special(paint: Paint) -> Self {
-    Self { ranked: false, teams: false, levels: false, paint: Some(paint), tags: Tags::NONE }
+    Self { paint: Some(paint), ..Self::NPC }
   }
 
   pub const fn tagged(self, tags: Tags) -> Self {
     Self { tags: self.tags.with(tags), ..self }
+  }
+
+  pub const fn teamed(self) -> Self {
+    Self { teams: true, ..self }
+  }
+
+  pub const fn rigid(self) -> Self {
+    Self { rigid: true, ..self }
   }
 }
 
@@ -48,6 +48,7 @@ pub struct TankModel {
   pub traits: TankTraits,
   pub stats: &'static [StatDef],
   pub max_health: f32,
+  pub body_damage: f32,
   pub bbox: RPoly,
   pub fov: f32,
   pub cadence: f32,
@@ -57,8 +58,16 @@ pub struct TankModel {
 
   pub modules: ModuleSet,
   pub cannons: &'static [CannonModel],
+  pub turrets: &'static [TurretModel],
 }
 impl TankModel {
+  pub fn mounts(&self) -> impl Iterator<Item = (Option<u8>, &'static CannonModel)> {
+    let body = self.cannons.iter().map(|c| (None, c));
+    let turrets =
+      self.turrets.iter().enumerate().flat_map(|(t, turret)| turret.cannons.iter().map(move |c| (Some(t as u8), c)));
+    body.chain(turrets)
+  }
+
   pub fn create(&self, tid: u32, pos: Vec2, name: String, xp: u32) -> Tank {
     use std::f32::consts::SQRT_2;
 
@@ -81,7 +90,7 @@ impl TankModel {
           paint: self.traits.paint.unwrap_or_default(),
           health: self.max_health,
           max_health: Incr::new(self.max_health),
-          damage: Incr::new(5.0),
+          damage: Incr::new(self.body_damage),
           bbox,
           absorb: self.absorb,
           push: 8.0,
@@ -103,6 +112,7 @@ impl TankModel {
         cadence: Incr::new(self.cadence),
         cooldown1: 0.0,
         shot_mask: 0,
+        turrets: self.turrets.iter().map(TurretModel::create).collect(),
         shot: self
           .cannons
           .iter()
@@ -127,7 +137,7 @@ impl TankModel {
         t_since_damage: f32::INFINITY,
       },
       modules: self.modules.iter().map(|m| m()).collect(),
-      cannons: self.cannons.iter().enumerate().map(|(i, c)| c.create(i as u8)).collect(),
+      cannons: self.mounts().enumerate().map(|(i, (turret, c))| c.create(i as u8, turret)).collect(),
     }
   }
 }

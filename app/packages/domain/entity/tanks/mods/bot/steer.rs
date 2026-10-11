@@ -1,4 +1,4 @@
-use super::ballistics::Ballistics;
+use super::super::ballistics::Ballistics;
 use engine::meta::tank_module::*;
 use std::f32::consts::FRAC_1_SQRT_2 as D;
 
@@ -67,16 +67,6 @@ impl Steer {
     (bounds.center() - pos).normalized() * weight * 1.2
   }
 
-  pub(super) fn segment_gap(r0: Vec2, r1: Vec2) -> f32 {
-    let d = r1 - r0;
-    let len2 = d.length_squared();
-    if len2 <= f32::EPSILON {
-      return r0.length();
-    }
-    let t = (-r0.dot(d) / len2).clamp(0.0, 1.0);
-    (r0 + d * t).length()
-  }
-
   fn danger(option: Vec2, ctx: &Context) -> f32 {
     let path = Self::SAMPLES.map(|t| ctx.pos + Ballistics::drive(ctx.vel, ctx.accel, option, t));
     let gap = |pos: Vec2, vel: Vec2| {
@@ -84,7 +74,7 @@ impl Steer {
       for i in 1..Self::SAMPLES.len() {
         let r0 = pos + vel * Self::SAMPLES[i - 1] - path[i - 1];
         let r1 = pos + vel * Self::SAMPLES[i] - path[i];
-        best = best.min(Self::segment_gap(r0, r1));
+        best = best.min(Ballistics::segment_gap(r0, r1));
       }
       best
     };

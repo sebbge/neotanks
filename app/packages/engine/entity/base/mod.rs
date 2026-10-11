@@ -91,20 +91,36 @@ mod physics {
       other.push(dir * kb_other);
     }
 
-    fn damage(&mut self, other: &mut impl Physics, pair_factor: f32) {
-      if pair_factor > 0.0 {
-        let d_to_self = other.entity().damage.actual() * pair_factor;
-        let d_to_other = self.entity().damage.actual() * pair_factor;
-        let self_hp = self.entity().health;
-        let other_hp = other.entity().health;
+    fn brace(&mut self, other: &mut impl Physics) {
+      let (dir, dist) = self.entity().dir_dist_to(other.entity().pos);
+      let overlap = self.entity().bbox.radius + other.entity().bbox.radius - dist;
+      if overlap <= 0.0 {
+        return;
+      }
+      let shift = dir * (overlap * 0.5);
+      self.entity_mut().pos -= shift;
+      other.entity_mut().pos += shift;
 
-        if d_to_self > 0.0 && d_to_other > 0.0 {
-          let ratio = (1.0 - self_hp / d_to_self).max(1.0 - other_hp / d_to_other);
-          let f = (1.0 - ratio).clamp(0.0, 1.0);
+      let closing = (self.entity().vel - other.entity().vel).dot(dir);
+      if closing > 0.0 {
+        let cancel = dir * (closing * 0.5);
+        self.entity_mut().vel -= cancel;
+        other.entity_mut().vel += cancel;
+      }
+    }
 
-          self.hit(d_to_self * f);
-          other.hit(d_to_other * f);
-        }
+    fn damage(&mut self, other: &mut impl Physics, to_self: f32, to_other: f32) {
+      let d_to_self = other.entity().damage.actual() * to_self;
+      let d_to_other = self.entity().damage.actual() * to_other;
+      let self_hp = self.entity().health;
+      let other_hp = other.entity().health;
+
+      if d_to_self > 0.0 && d_to_other > 0.0 {
+        let ratio = (1.0 - self_hp / d_to_self).max(1.0 - other_hp / d_to_other);
+        let f = (1.0 - ratio).clamp(0.0, 1.0);
+
+        self.hit(d_to_self * f);
+        other.hit(d_to_other * f);
       }
     }
   }
@@ -113,6 +129,10 @@ mod physics {
     const PAIR_DMG_FACTOR: f32 = 1.0;
 
     fn collide(&mut self, other: &mut T) -> Option<(bool, bool)> {
+      self.collide_scaled(other, 1.0)
+    }
+
+    fn collide_scaled(&mut self, other: &mut T, outgoing: f32) -> Option<(bool, bool)> {
       if self.entity().is_dead() || other.entity().is_dead() {
         return None;
       }
@@ -121,7 +141,7 @@ mod physics {
       }
 
       self.knockback(other);
-      self.damage(other, Self::PAIR_DMG_FACTOR);
+      self.damage(other, Self::PAIR_DMG_FACTOR, Self::PAIR_DMG_FACTOR * outgoing);
 
       Some((self.entity().is_dead(), other.entity().is_dead()))
     }

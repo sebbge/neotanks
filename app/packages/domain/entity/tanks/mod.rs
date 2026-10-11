@@ -6,7 +6,7 @@ pub mod mods;
 use mods::*;
 
 macro_rules! standard_mods {
-  ($movement:expr) => {
+  ($movement:expr $(, $extra:expr)* $(,)?) => {
     &[
       mod_!(BasicMovement($movement)),
       mod_!(BasicDamage),
@@ -19,6 +19,7 @@ macro_rules! standard_mods {
       mod_!(BulletDamage),
       mod_!(Reload),
       mod_!(MovementSpeed),
+      $($extra,)*
     ]
   };
 }
@@ -35,6 +36,7 @@ pub mod role {
   pub const TRAPPER: Tags = Tags(1 << 6);
   pub const DRONES: Tags = Tags(1 << 7);
   pub const BOSS: Tags = Tags(1 << 8);
+  pub const SUPPORT: Tags = Tags(1 << 9);
 }
 
 struct Standard;
@@ -47,7 +49,18 @@ impl Standard {
     lifetime: 1.0,
     absorb: 1.0,
     weak: false,
+    paint: None,
     modules: &[mod_!(Projectile), mod_!(BasicDamage)],
+  };
+
+  const TRAP_SIZE: f32 = 1.2;
+
+  const TRAP: BulletModel = BulletModel {
+    bbox: RPoly::polygon(Self::TRAP_SIZE, 3).starred(),
+    health: 2.0,
+    lifetime: 8.0,
+    modules: &[mod_!(Trap), mod_!(BasicDamage)],
+    ..Self::BULLET
   };
 
   const CANNON: CannonModel = CannonModel {
@@ -61,6 +74,7 @@ impl Standard {
     spread: 0.08,
     kickback: 1.0,
     max_alive_bullets: None,
+    period: 1,
     retract: 0.2,
   };
 
@@ -82,16 +96,33 @@ impl Standard {
     bbox: RPoly::circle(50.0),
     fov: TankFov::Nearest.scale(),
     max_health: 50.0,
+    body_damage: 5.0,
     cadence: 0.6,
     speed: 1.0,
     absorb: 1.0,
     modules: standard_mods!(true),
     cannons: &[Self::CANNON],
+    turrets: &[],
   };
 
   const fn aimed(angle: f32) -> CannonModel {
     CannonModel { angle_offset: Angle::new(angle), ..Self::CANNON }
   }
+
+  const AUTO_SIGHT: f32 = 1700.0;
+
+  const AUTO_BULLET: BulletModel = BulletModel { speed: 1.2, damage: 0.3, ..Self::BULLET };
+
+  const AUTO_CANNON: CannonModel = CannonModel {
+    dist: Vec2::new(27.5, 0.0),
+    bbox: IPoly::barrel(55.0, 29.4),
+    bullet: &Self::AUTO_BULLET,
+    kickback: 0.3,
+    ..Self::CANNON
+  };
+
+  const AUTO_TURRET: TurretModel =
+    TurretModel { offset: Vec2::ZERO, radius: 25.0, cadence: 0.6, cannons: &[Self::AUTO_CANNON] };
 }
 
 // ============================ //
@@ -104,6 +135,8 @@ mod c;
 pub use c::*;
 mod dev;
 pub use dev::*;
+mod fixtures;
+pub use fixtures::*;
 
 // ============================ //
 // # utils

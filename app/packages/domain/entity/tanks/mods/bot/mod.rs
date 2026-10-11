@@ -6,11 +6,12 @@ use rand::Rng;
 
 mod act;
 mod aim;
-mod ballistics;
 mod decide;
+mod farm;
 mod names;
 mod profile;
 mod progression;
+mod siege;
 mod steer;
 
 pub use profile::{BotProfile, Build};
@@ -24,6 +25,9 @@ enum Mode {
   Explore,
   Farm,
   Fight,
+  Mend,
+  Defend,
+  Siege,
   Flee,
   Idle,
 }
@@ -39,6 +43,11 @@ struct Track {
 impl From<&SeenTank> for Track {
   fn from(t: &SeenTank) -> Self {
     Self { id: t.id, pos: t.pos, vel: t.vel, radius: t.radius, hp: t.health / t.max_health.max(1.0) }
+  }
+}
+impl From<&SeenBullet> for Track {
+  fn from(b: &SeenBullet) -> Self {
+    Self { id: b.id, pos: b.pos, vel: b.vel, radius: b.radius, hp: 1.0 }
   }
 }
 impl From<&SeenShape> for Track {
@@ -58,9 +67,16 @@ struct Threat {
 #[derive(Default)]
 struct Senses {
   tanks: Vec<SeenTank>,
+  allies: Vec<SeenTank>,
   threats: Vec<Threat>,
   shapes: Vec<SeenShape>,
   bullets: Vec<SeenBullet>,
+  pickups: Vec<SeenBullet>,
+  posts: Vec<SeenTank>,
+  squads: Vec<u32>,
+  holdings: Vec<SeenTank>,
+  veterans: u32,
+  home: Option<Vec2>,
   hostile: Vec<Rect>,
 }
 
@@ -79,6 +95,9 @@ pub struct BotAI {
   juke_in: f32,
   heading: Vec2,
   heading_in: f32,
+  siege_rest: f32,
+  siege_mark: Option<(u32, f32, f32)>,
+  engaged: f32,
   lead_bias: f32,
   recent_damage: f32,
   grudge: Option<(u32, f32)>,
@@ -87,14 +106,20 @@ pub struct BotAI {
   steer: Steer,
   progression: Progression,
   senses: Senses,
+  mend_own: bool,
 }
 
 impl BotAI {
   const THREAT_RADIUS: f32 = 1100.0;
   const DAMAGE_HALF_LIFE: f32 = 3.0;
   const CALM_RADIUS: f32 = 1200.0;
-  const CROWDED_SHAPE: f32 = 700.0;
   const AIM_CONE: f32 = 0.45;
+  const HURT: f32 = 0.6;
+  const PICKUP_REACH: f32 = 1000.0;
+  const PICKUP_DANGER: f32 = 600.0;
+  const CROWD_PUSH: f32 = 0.6;
+  const MATURE_LEVEL: f32 = 30.0;
+  const GREEN_BOLDNESS: f32 = 0.35;
 
   pub fn new(profile: BotProfile) -> Self {
     let mut rng = rand::rng();
@@ -114,6 +139,9 @@ impl BotAI {
       idle_for: 0.0,
       juke_in: 0.0,
       heading_in: 0.0,
+      siege_rest: 0.0,
+      siege_mark: None,
+      engaged: 0.0,
       lead_bias: 0.0,
       recent_damage: 0.0,
       grudge: None,
@@ -121,6 +149,7 @@ impl BotAI {
       steer: Steer::default(),
       progression: Progression::default(),
       senses: Senses::default(),
+      mend_own: false,
     }
   }
 
@@ -128,14 +157,21 @@ impl BotAI {
     if self.mode != mode {
       self.mode = mode;
       self.mode_time = 0.0;
+      self.siege_mark = None;
     }
   }
 
   fn aim_at(&mut self, track: Track, rng: &mut impl Rng) {
     if self.target.is_none_or(|t| t.id != track.id) {
       self.lead_bias = rng.random_range(-0.2..0.2) * (1.0 - self.profile.skill);
+      self.engaged = 0.0;
     }
     self.target = Some(track);
+  }
+
+  fn boldness(level: u8) -> f32 {
+    let growth = ((level as f32 - 1.0) / (Self::MATURE_LEVEL - 1.0)).clamp(0.0, 1.0);
+    Self::GREEN_BOLDNESS + (1.0 - Self::GREEN_BOLDNESS) * growth
   }
 
   fn power(level: u8, hp: f32) -> f32 {
@@ -185,8 +221,10 @@ impl TankModule for BotAI {
     self.idle_for -= dt;
     self.juke_in -= dt;
     self.heading_in -= dt;
+    self.siege_rest -= dt;
     self.recent_damage *= 0.5_f32.powf(dt / Self::DAMAGE_HALF_LIFE);
     self.grudge = self.grudge.map(|(id, left)| (id, left - dt)).filter(|&(_, left)| left > 0.0);
+    self.track_engagement(tank, dt);
 
     self.progression.update(tank, σ, &self.profile, &mut rng);
 

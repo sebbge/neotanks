@@ -1,6 +1,6 @@
 use super::{Deaths, Effects, GridEntity, Sim, SimEvent};
-use crate::entity::{CollideWith, tank::module::Contact};
-use crate::types::Allegiance;
+use crate::entity::{CollideWith, Physics, bullet::Toucher};
+use crate::types::{Allegiance, Team};
 use crate::world::{Entities, rules::WorldRules};
 
 struct Collisions<'a> {
@@ -34,6 +34,17 @@ impl Collisions<'_> {
     }
   }
 
+  fn fall(&mut self, id: u32, killer: GridEntity, killer_team: Option<Team>) -> bool {
+    Sim::fall(self.entities, self.deaths, self.events, id, killer, killer_team)
+  }
+
+  fn reward(&mut self, killer: u32, victim_xp: u32) {
+    if let Some(tank) = self.entities.tanks.get_mut(&killer) {
+      tank.gain_xp(self.rules.kill_xp(victim_xp, tank.level), self.rules);
+      tank.kills += 1;
+    }
+  }
+
   fn armed(&self, b_id: u32) -> Option<u32> {
     let owner = self.entities.bullets.get(&b_id)?.owner_id;
     (self.rules.posthumous_bullets || self.entities.tanks.contains_key(&owner)).then_some(owner)
@@ -47,6 +58,9 @@ impl Collisions<'_> {
     else {
       return;
     };
+    if !bullet.touching(shape) || !bullet.touch(Toucher { tank: None, team: None }, self.fx).settle(bullet, shape) {
+      return;
+    }
 
     let Some((_, shape_died)) = bullet.collide(shape) else {
       return;
@@ -67,8 +81,7 @@ impl Collisions<'_> {
     if !tank.touching(shape) {
       return;
     }
-    if tank.touch(shape, self.fx) == Contact::Push {
-      tank.separate(shape);
+    if !tank.touch(shape, self.fx).settle(tank, shape) {
       return;
     }
 
@@ -80,39 +93,37 @@ impl Collisions<'_> {
       self.events.push(SimEvent::kill(GridEntity::Shape(s_id), GridEntity::Tank(t_id)));
       tank.gain_xp(self.rules.shape_xp(shape.xp), self.rules);
     }
-    if tank_died && let Some(victim) = self.entities.tanks.remove(&t_id) {
-      self.events.push(SimEvent::kill(GridEntity::Tank(t_id), GridEntity::Shape(s_id)));
-      self.deaths.insert(t_id, (victim, GridEntity::Shape(s_id)));
+    if tank_died {
+      self.fall(t_id, GridEntity::Shape(s_id), None);
     }
   }
 
   fn bullet_tank(&mut self, b_id: u32, t_id: u32) {
-    if self.armed(b_id).is_none_or(|owner| owner == t_id) {
+    let Some(owner) = self.armed(b_id) else {
       return;
-    }
+    };
     let (Some(bullet), Some(tank)) = (self.entities.bullets.get_mut(&b_id), self.entities.tanks.get_mut(&t_id)) else {
       return;
     };
-    if bullet.team.allied(tank.team) {
+    if !bullet.touching(tank) {
+      return;
+    }
+    if !bullet.touch(Toucher { tank: Some(t_id), team: tank.team }, self.fx).settle(bullet, tank) {
+      return;
+    }
+    if owner == t_id || bullet.team.allied(tank.team) {
       return;
     }
 
-    let Some((_, tank_died)) = bullet.collide(tank) else {
+    let Some((_, tank_died)) = bullet.collide_scaled(tank, self.rules.bullet_tank_damage) else {
       return;
     };
     tank.mark_hit(Some(bullet.owner_id));
 
     if tank_died {
-      self.events.push(SimEvent::kill(GridEntity::Tank(t_id), GridEntity::Tank(bullet.owner_id)));
-      let victim_xp = tank.xp;
-      if let Some(killer) = self.entities.tanks.get_mut(&bullet.owner_id) {
-        let reward = self.rules.kill_xp(victim_xp, killer.level);
-        killer.gain_xp(reward, self.rules);
-        killer.kills += 1;
-      }
-
-      if let Some(victim) = self.entities.tanks.remove(&t_id) {
-        self.deaths.insert(t_id, (victim, GridEntity::Tank(bullet.owner_id)));
+      let (owner, team, victim_xp) = (bullet.owner_id, bullet.team, tank.xp);
+      if self.fall(t_id, GridEntity::Tank(owner), team) {
+        self.reward(owner, victim_xp);
       }
     }
   }
@@ -121,6 +132,10 @@ impl Collisions<'_> {
     let [Some(t1), Some(t2)] = self.entities.tanks.get_disjoint_mut([&id1, &id2]) else {
       return;
     };
+    if t1.traits.rigid && t2.traits.rigid {
+      t1.brace(t2);
+      return;
+    }
     if t1.team.allied(t2.team) {
       t1.separate(t2);
       return;
@@ -132,22 +147,14 @@ impl Collisions<'_> {
     t1.mark_hit(Some(id2));
     t2.mark_hit(Some(id1));
 
-    if t1_died && !t2_died {
-      t2.kills += 1;
-      t2.gain_xp(self.rules.kill_xp(t1.xp, t2.level), self.rules);
+    let (xp1, xp2, team1, team2) = (t1.xp, t2.xp, t1.team, t2.team);
+    let fell1 = t1_died && self.fall(id1, GridEntity::Tank(id2), team2);
+    let fell2 = t2_died && self.fall(id2, GridEntity::Tank(id1), team1);
+    if fell1 && !t2_died {
+      self.reward(id2, xp1);
     }
-    if t2_died && !t1_died {
-      t1.kills += 1;
-      t1.gain_xp(self.rules.kill_xp(t2.xp, t1.level), self.rules);
-    }
-
-    if t1_died && let Some(victim) = self.entities.tanks.remove(&id1) {
-      self.events.push(SimEvent::kill(GridEntity::Tank(id1), GridEntity::Tank(id2)));
-      self.deaths.insert(id1, (victim, GridEntity::Tank(id2)));
-    }
-    if t2_died && let Some(victim) = self.entities.tanks.remove(&id2) {
-      self.events.push(SimEvent::kill(GridEntity::Tank(id2), GridEntity::Tank(id1)));
-      self.deaths.insert(id2, (victim, GridEntity::Tank(id1)));
+    if fell2 && !t1_died {
+      self.reward(id1, xp2);
     }
   }
 
@@ -162,6 +169,14 @@ impl Collisions<'_> {
       if b1.slot.is_some() && b2.slot.is_some() {
         b1.separate(b2);
       }
+      return;
+    }
+    if !b1.touching(b2) {
+      return;
+    }
+    let c1 = b1.touch(Toucher { tank: Some(o2), team: b2.team }, self.fx);
+    let c2 = b2.touch(Toucher { tank: Some(o1), team: b1.team }, self.fx);
+    if !c1.max(c2).settle(b1, b2) {
       return;
     }
     if o1 != o2 && b1.team.allied(b2.team) {

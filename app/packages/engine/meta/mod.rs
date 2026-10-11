@@ -10,6 +10,7 @@ pub mod tank_factory {
     Tank,
     cannon::{CannonModel, CannonPart},
     factory::*,
+    turret::TurretModel,
   };
   pub use crate::types::Paint;
 }
@@ -23,7 +24,7 @@ pub mod shape_factory {
 }
 
 mod x_module {
-  pub use crate::entity::{EntityModule, ModuleAction};
+  pub use crate::entity::{Contact, EntityModule, ModuleAction};
   pub use crate::types::*;
   pub use crate::world::rules::{Base, WorldRules};
   pub use crate::world::{Ctx, Effect, Effects, sim::Step};
@@ -36,17 +37,13 @@ pub mod tank_module {
   pub use super::x_module::*;
   pub use crate::entity::bullet::{BulletData, ShotProfile, factory::Claim};
   pub use crate::entity::shape::ShapeData;
-  pub use crate::entity::tank::{
-    TankData,
-    factory::{Tags, TankTraits},
-    module::*,
-  };
+  pub use crate::entity::tank::{TankData, factory::TankTraits, module::*, turret::Turret};
   pub use crate::world::View;
   pub use crate::world::sim::{Perception, SeenBullet, SeenShape, SeenTank};
 }
 pub mod bullet_module {
   pub use super::x_module::*;
-  pub use crate::entity::bullet::{BulletCtx, BulletData, Owner, module::*};
+  pub use crate::entity::bullet::{BulletCtx, BulletData, Owner, Toucher, module::*};
   pub use crate::world::sim::{Perception, SeenShape, SeenTank};
 }
 pub mod shape_module {

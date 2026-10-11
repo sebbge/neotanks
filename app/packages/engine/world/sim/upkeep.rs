@@ -1,5 +1,6 @@
-use super::{Effect, GridEntity, Sim, SimEvent, Step};
-use crate::entity::Physics;
+use super::{Deaths, Effect, GridEntity, Sim, SimEvent, Step};
+use crate::entity::{Physics, tank::module::Outcome};
+use crate::types::Team;
 use crate::world::Entities;
 
 impl Sim {
@@ -27,6 +28,11 @@ impl Sim {
           self.vanished.insert(key);
           self.events.push(SimEvent::Vanish(key));
         }
+        Effect::Heal { tank, amount } => {
+          if let Some(tank) = entities.tanks.get_mut(&tank) {
+            tank.heal(amount);
+          }
+        }
       }
     }
   }
@@ -38,26 +44,50 @@ impl Sim {
     let damage = σ.rules.base_damage * σ.dt;
     let mut fallen = Vec::new();
     for tank in entities.tanks.values_mut() {
-      let Some(base) = σ.bases.iter().find(|b| b.guards_against(tank.team) && b.area.contains(tank.pos)) else {
+      let Some((idx, base)) =
+        σ.bases.iter().enumerate().find(|(_, b)| b.guards_against(tank.team) && b.area.contains(tank.pos))
+      else {
         continue;
       };
       let push = base.outward(σ.bounds) * σ.per_s(σ.rules.base_push * tank.absorb);
       tank.vel += push;
       tank.hit(damage);
       if tank.is_dead() {
-        fallen.push((tank.id, GridEntity::Base(base.team)));
+        fallen.push((tank.id, GridEntity::Base(idx as u8), base.team));
       }
     }
-    for (id, killer) in fallen {
-      let Some(victim) = entities.tanks.remove(&id) else { continue };
-      self.events.push(SimEvent::kill(GridEntity::Tank(id), killer));
-      self.deaths.insert(id, (victim, killer));
+    for (id, killer, team) in fallen {
+      Self::fall(entities, &mut self.deaths, &mut self.events, id, killer, team);
     }
     for bullet in entities.bullets.values_mut() {
       if σ.bases.iter().any(|b| b.guards_against(bullet.team) && b.area.contains(bullet.pos)) {
         bullet.health = 0.0;
       }
     }
+  }
+
+  pub(super) fn fall(
+    entities: &mut Entities,
+    deaths: &mut Deaths,
+    events: &mut Vec<SimEvent>,
+    id: u32,
+    killer: GridEntity,
+    killer_team: Option<Team>,
+  ) -> bool {
+    let Some(tank) = entities.tanks.get_mut(&id) else { return false };
+    if let Outcome::SetTeam(team) = tank.on_dead(killer_team) {
+      tank.set_team(team);
+      tank.revive();
+      for bullet in entities.bullets.values_mut().filter(|b| b.owner_id == id) {
+        bullet.health = 0.0;
+      }
+      events.push(SimEvent::SetTeam { id, team });
+      return false;
+    }
+    let Some(victim) = entities.tanks.remove(&id) else { return false };
+    events.push(SimEvent::kill(GridEntity::Tank(id), killer));
+    deaths.insert(id, (victim, killer));
+    true
   }
 
   pub(super) fn count_alive_bullets(entities: &mut Entities) {

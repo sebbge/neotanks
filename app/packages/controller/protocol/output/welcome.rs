@@ -10,13 +10,14 @@ impl WorldInfo {
     let mode = world.mode();
     let bounds = *world.bounds();
     let defs = world.defs();
+    let bases = world.bases();
     let mut buf = BytesMut::with_capacity(4096);
     buf.u8(tick_rate);
     buf.str8(mode.name);
     buf.f32(mode.rules.regen_delay);
     Self::rect(&mut buf, bounds);
 
-    let (levels, bases) = (mode.rules.levels, mode.bases);
+    let levels = mode.rules.levels;
 
     buf.u8(levels.len().min(255) as u8);
     for &xp in levels.iter().take(255) {
@@ -25,7 +26,7 @@ impl WorldInfo {
 
     buf.u8(bases.len().min(255) as u8);
     for base in bases.iter().take(255) {
-      buf.u8(base.team);
+      buf.opt_u8(base.team);
       Self::rect(&mut buf, base.area);
     }
 
@@ -53,6 +54,7 @@ impl WorldInfo {
         buf.f32(*c.angle_offset);
         Self::poly(&mut buf, &c.bbox);
         buf.f32(c.retract);
+        buf.opt_u8(c.turret);
         buf.u8(c.parts.len().min(255) as u8);
         for p in c.parts.iter().take(255) {
           let (ox, oy) = p.offset.split();
@@ -60,6 +62,14 @@ impl WorldInfo {
           buf.f32(oy);
           Self::poly(&mut buf, &p.bbox);
         }
+      }
+
+      buf.u8(def.turrets.len().min(255) as u8);
+      for t in def.turrets.iter().take(255) {
+        let (ox, oy) = t.offset.split();
+        buf.f32(ox);
+        buf.f32(oy);
+        buf.f32(t.radius);
       }
     }
 

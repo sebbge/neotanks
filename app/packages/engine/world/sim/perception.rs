@@ -1,5 +1,5 @@
 use super::Entities;
-use crate::types::{Rect, Team, Vec2};
+use crate::types::{Rect, Tags, Team, Vec2};
 
 #[derive(Clone, Copy)]
 pub struct SeenTank {
@@ -13,6 +13,7 @@ pub struct SeenTank {
   pub health: f32,
   pub max_health: f32,
   pub invulnerable: bool,
+  pub ranked: bool,
   pub aim: f32,
   pub firing: bool,
 }
@@ -31,12 +32,14 @@ pub struct SeenShape {
 
 #[derive(Clone, Copy)]
 pub struct SeenBullet {
+  pub id: u32,
   pub owner_id: u32,
   pub team: Option<Team>,
   pub pos: Vec2,
   pub vel: Vec2,
   pub radius: f32,
   pub damage: f32,
+  pub tags: Tags,
 }
 
 trait Located {
@@ -168,7 +171,7 @@ impl Perception {
   pub(in crate::world) fn rebuild(&mut self, entities: &Entities) {
     self.tanks.fill(
       &self.cells,
-      entities.tanks.values().map(|t| SeenTank {
+      entities.tanks.values().filter(|t| !t.traits.ghost).map(|t| SeenTank {
         id: t.id,
         mid: t.mid,
         team: t.team,
@@ -179,6 +182,7 @@ impl Perception {
         health: t.health,
         max_health: t.max_health.actual(),
         invulnerable: t.t_invulnerable > 0.0,
+        ranked: t.traits.ranked,
         aim: *t.i_angle,
         firing: t.i_mouse.left,
       }),
@@ -201,12 +205,14 @@ impl Perception {
     self.bullets.fill(
       &self.cells,
       entities.bullets.values().map(|b| SeenBullet {
+        id: b.id,
         owner_id: b.owner_id,
         team: b.team,
         pos: b.pos,
         vel: b.motion(),
         radius: b.bbox.radius,
         damage: b.damage.actual(),
+        tags: b.tags,
       }),
     );
   }

@@ -1,13 +1,14 @@
 use super::Standard;
 use crate::entity::evolve_tree::EVOLVE_TREE;
-use engine::meta::rules::GameMode;
+use engine::meta::rules::{GameMode, Layout};
 
 pub static FFA: GameMode = GameMode {
   name: "Free For All",
   arena: Standard::ARENA,
-  bots: 0,
+  bots: 24,
   rules: Standard::RULES,
   tree: &EVOLVE_TREE,
   shapes: Standard::shape,
-  bases: &[],
+  layout: Layout::default,
+  winner: GameMode::no_winner,
 };

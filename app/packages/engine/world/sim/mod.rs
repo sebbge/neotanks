@@ -84,7 +84,9 @@ impl Sim {
       for tank in tanks.values_mut() {
         tank.prev_pos = tank.pos;
         tank.update(&mut ctx);
-        self.grid.add_tank(tank.id, tank.pos, tank.bbox.radius);
+        if !tank.traits.ghost {
+          self.grid.add_tank(tank.id, tank.pos, tank.bbox.radius);
+        }
         for bullet in tank.shoot(ids) {
           bullets.insert(bullet.id, bullet);
         }

@@ -12,6 +12,7 @@ async fn main() -> std::io::Result<()> {
   server.create_game("ffa", World::new(&modes::FFA), Rate::normal());
   server.create_game("t2", World::new(&modes::TEAMS2), Rate::normal());
   server.create_game("t4", World::new(&modes::TEAMS4), Rate::normal());
+  server.create_game("dom", World::new(&modes::DOMINATION), Rate::normal());
 
   // console
   let mut console = console::Console::default();

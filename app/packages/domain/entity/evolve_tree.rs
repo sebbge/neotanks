@@ -2,12 +2,13 @@ use engine::meta::rules::tree::*;
 
 use super::tanks::*;
 pub static EVOLVE_TREE: EvolveTree = EvolveTree(tanks! {
-  // A class (Tier 1 & 2)
-  Basic       => { level: 15, to: [Twin, Sniper, MachineGun, FlankGuard] },
+  Basic       => { level: 15, to: [Twin, Sniper, MachineGun, FlankGuard, Trapper] },
+  // A class (Tier 1)
   Twin        => { level: 30, to: [TripleShot, QuadTank, TwinFlank] },
-  Sniper      => { level: 30, to: [Assassin, Trapper, Overseer] },
+  Sniper      => { level: 30, to: [Assassin, Trapper, Overseer, Sentry] },
   MachineGun  => { level: 30, to: [Destroyer] },
-  FlankGuard  => { level: 30, to: [TriAngle, QuadTank, TwinFlank] },
+  FlankGuard  => { level: 30, to: [TriAngle, QuadTank, TwinFlank, Sentry] },
+  Trapper     => { level: 30, to: [HTrapper, MegaTrapper, MegaHTrapper] },
   // B class (Tier 2)
   TripleShot  => { level: 45, to: [] },
   QuadTank    => { level: 45, to: [OctoTank] },
@@ -15,12 +16,19 @@ pub static EVOLVE_TREE: EvolveTree = EvolveTree(tanks! {
   Destroyer   => { level: 45, to: [] },
   TwinFlank   => { level: 45, to: [] },
   Assassin    => { level: 45, to: [] },
-  Trapper     => { level: 45, to: [] },
   Overseer    => { level: 45, to: [] },
+  Sentry      => { level: 45, to: [Bastion] },
+  HTrapper    => { level: 45, to: [MegaHTrapper] },
   // C class (Tier 3)
   OctoTank    => { level: 45, to: [] },
+  MegaTrapper => { level: 45, to: [] },
+  MegaHTrapper => { level: 45, to: [] },
+  Bastion     => { level: 45, to: [] },
   // dev tanks
   ArenaCloser => { level: 75, to: [] },
+  DestroyerDominator => { level: 75, to: [] },
+  GunnerDominator    => { level: 75, to: [] },
+  TrapperDominator   => { level: 75, to: [] },
 });
 
 #[cfg(test)]

@@ -37,6 +37,13 @@ export class World {
     this.render.bases = bases;
   }
 
+  public setBaseTeams(teams: (number | null)[]) {
+    teams.forEach((team, i) => {
+      const base = this.bases[i];
+      if (base) base.team = team;
+    });
+  }
+
   public setTickRate(rate: number) {
     this.update.clock.rate = rate;
     this.render.tickRate = rate;
@@ -61,7 +68,7 @@ export class World {
   public spectateFocus(dt: number, fov: number) {
     const focus = this.update.self.focus;
     const target = focus && 'slot' in focus ? this.entity(focus.slot) : undefined;
-    const base = focus && 'base' in focus ? this.bases.find((b) => b.team === focus.base) : undefined;
+    const base = focus && 'base' in focus ? this.bases[focus.base] : undefined;
     if (target) this.spectate(dt, target.pos, fov);
     else if (base) this.spectate(dt, base.area.center(), fov);
     else if (this.bounds) this.spectate(dt, this.bounds.center(), fov);

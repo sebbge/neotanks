@@ -2,7 +2,7 @@ use super::track::{Aim, Eps};
 use super::view::Record;
 use crate::protocol::{quant::Quant, wire::WireWrite};
 use bytes::BytesMut;
-use engine::entity::{Bullet, Entity, Shape, Tank};
+use engine::entity::{Bullet, Entity, Shape, Tank, tank::turret::Turret};
 use engine::types::RPoly;
 use engine::world::{GridEntity, Visible, World};
 
@@ -34,7 +34,7 @@ pub(super) trait Replicate {
 
   fn init(&self, _rec: &mut Record) {}
   fn header(&self, buf: &mut BytesMut, cx: &Cx);
-  fn diff(&self, rec: &mut Record, fields: &mut BytesMut, cx: &Cx, spawn: bool) -> u8;
+  fn diff(&self, rec: &mut Record, fields: &mut BytesMut, cx: &Cx, spawn: bool) -> u16;
 }
 
 impl Replicate for Tank {
@@ -69,7 +69,7 @@ impl Replicate for Tank {
     buf.str8(&self.name);
   }
 
-  fn diff(&self, rec: &mut Record, fields: &mut BytesMut, cx: &Cx, spawn: bool) -> u8 {
+  fn diff(&self, rec: &mut Record, fields: &mut BytesMut, cx: &Cx, spawn: bool) -> u16 {
     let is_self = self.id == cx.player_id;
     let aim = if is_self && !spawn { Aim::None } else { Aim::Fixed(Quant::angle(*self.i_angle)) };
     let d = rec.track.diff(cx.tick, Quant::vec(self.pos), Quant::vec(self.motion()), aim, &Self::EPS);
@@ -120,6 +120,25 @@ impl Replicate for Tank {
       mask |= Record::F_MODEL;
     }
 
+    if model_changed || rec.turrets.len() != self.turrets.len() {
+      rec.turrets.clear();
+      rec.turrets.resize(self.turrets.len(), 0);
+    }
+    let turn = |turret: &Turret, seen: u16| Quant::angle(*turret.angle).wrapping_sub(seen) as i16;
+    if self
+      .turrets
+      .iter()
+      .zip(&rec.turrets)
+      .any(|(turret, &seen)| turn(turret, seen).unsigned_abs() as i32 > Self::EPS.angle)
+    {
+      fields.u8(self.turrets.len().min(255) as u8);
+      for (turret, seen) in self.turrets.iter().zip(rec.turrets.iter_mut()).take(255) {
+        fields.var_i32(turn(turret, *seen) as i32);
+        *seen = Quant::angle(*turret.angle);
+      }
+      mask |= Record::F_TURRET;
+    }
+
     mask
   }
 }
@@ -150,7 +169,7 @@ impl Replicate for Shape {
     buf.paint(self.paint, false);
   }
 
-  fn diff(&self, rec: &mut Record, fields: &mut BytesMut, cx: &Cx, _spawn: bool) -> u8 {
+  fn diff(&self, rec: &mut Record, fields: &mut BytesMut, cx: &Cx, _spawn: bool) -> u16 {
     let aim = Aim::Spin(Quant::angle(*self.angle), Quant::angular(self.spin_speed * cx.dt));
     let d = rec.track.diff(cx.tick, Quant::vec(self.pos), Quant::vec(self.motion()), aim, &Self::EPS);
     let mut mask = d.write(fields, true);
@@ -195,7 +214,7 @@ impl Replicate for Bullet {
     buf.paint(self.paint, own);
   }
 
-  fn diff(&self, rec: &mut Record, fields: &mut BytesMut, cx: &Cx, _spawn: bool) -> u8 {
+  fn diff(&self, rec: &mut Record, fields: &mut BytesMut, cx: &Cx, _spawn: bool) -> u16 {
     let aim = if self.bbox.sides.is_some() { Aim::Fixed(Quant::angle(*self.angle)) } else { Aim::None };
     let d = rec.track.diff(cx.tick, Quant::vec(self.pos), Quant::vec(self.motion()), aim, &Self::EPS);
     d.write(fields, false)

@@ -1,5 +1,7 @@
-use super::ballistics::Ballistics;
+use super::super::Dominator;
+use super::super::ballistics::Ballistics;
 use super::{BotAI, Mode, Threat, Track};
+use crate::entity::bullets::mods::Mend;
 use engine::meta::tank_module::*;
 use rand::Rng;
 
@@ -10,23 +12,45 @@ impl BotAI {
     let view = View::rect(pos, tank.fov.actual());
 
     let team = tank.team;
-    let sheltered = |t: &SeenTank| σ.bases.iter().any(|b| Some(b.team) == t.team && b.area.contains(t.pos));
-    self.senses.tanks.clear();
-    self
-      .senses
-      .tanks
-      .extend(world.tanks_in(view).filter(|t| t.id != id && !t.team.allied(team) && !sheltered(t)).copied());
-    self.senses.hostile.clear();
-    self.senses.hostile.extend(σ.bases.iter().filter(|b| b.guards_against(team)).map(|b| b.area));
-    self.senses.shapes.clear();
-    self.senses.shapes.extend(world.shapes_in(view).copied());
+    let sheltered = |t: &SeenTank| σ.bases.iter().any(|b| b.shelters(t.team) && b.area.contains(t.pos));
+    let post = |t: &SeenTank| σ.bases.iter().any(|b| b.holder == Some(t.id));
+    let senses = &mut self.senses;
+    senses.tanks.clear();
+    senses.tanks.extend(
+      world.tanks_in(view).filter(|t| t.id != id && !post(t) && !t.team.allied(team) && !sheltered(t)).copied(),
+    );
+    senses.allies.clear();
+    senses.allies.extend(world.tanks_in(view).filter(|t| t.id != id && !post(t) && t.team.allied(team)).copied());
+    senses.posts.clear();
+    senses.holdings.clear();
+    for held in world.tanks_in(*σ.bounds).filter(|t| post(t)) {
+      let list = if held.team.allied(team) { &mut senses.holdings } else { &mut senses.posts };
+      list.push(*held);
+    }
+    let veteran = |t: &SeenTank| t.id != id && t.ranked && t.level >= Self::SUPPORT_LEVEL && t.team.allied(team);
+    senses.veterans = world.tanks_in(*σ.bounds).filter(|t| veteran(t)).count() as u32;
+    senses.home = σ.bases.iter().find(|b| b.shelters(team)).map(|b| b.area.center());
+    senses.squads.clear();
+    for post in &senses.posts {
+      let rally = Rect::squarec(post.pos, (Dominator::SIGHT + Self::RALLY_GAP * 2.0) * 2.0);
+      let squad = world.tanks_in(rally).filter(|t| t.id != id && t.ranked && t.team.allied(team)).count();
+      senses.squads.push(squad as u32);
+    }
+    senses.hostile.clear();
+    senses.hostile.extend(σ.bases.iter().filter(|b| b.guards_against(team)).map(|b| b.area));
+    senses.shapes.clear();
+    senses.shapes.extend(world.shapes_in(view).copied());
     let notice = self.profile.by_skill(0.55, 0.95) as f64;
-    self.senses.bullets.clear();
-    self.senses.bullets.extend(
+    senses.bullets.clear();
+    senses.bullets.extend(
       world
         .bullets_in(Rect::squarec(pos, Self::THREAT_RADIUS * 2.0))
-        .filter(|b| b.owner_id != id && !b.team.allied(team) && rng.random_bool(notice))
+        .filter(|b| !b.tags.has(Mend::PICKUP) && b.owner_id != id && !b.team.allied(team) && rng.random_bool(notice))
         .copied(),
+    );
+    senses.pickups.clear();
+    senses.pickups.extend(
+      world.bullets_in(Rect::squarec(pos, Self::PICKUP_REACH * 2.0)).filter(|b| b.tags.has(Mend::PICKUP)).copied(),
     );
 
     let b = Ballistics::of(tank, σ.dt);
@@ -40,10 +64,15 @@ impl BotAI {
     if self.mode != Mode::Flee {
       self.foe = None;
     }
+    if self.mode != Mode::Siege {
+      let senses = &mut self.senses;
+      senses.hostile.extend(senses.posts.iter().map(|p| Rect::squarec(p.pos, Dominator::SIGHT * 2.0)));
+    }
     self.plan(tank, σ, &b, hp, rng);
   }
 
   fn decide(&mut self, tank: &TankData, b: &Ballistics, hp: f32, dt: f32, rng: &mut impl Rng) {
+    self.check_siege(hp);
     let pos = tank.pos;
     let calm = self.recent_damage < 0.02
       && self
@@ -52,18 +81,34 @@ impl BotAI {
         .iter()
         .all(|t| t.invulnerable || t.pos.distance_squared(pos) > Self::CALM_RADIUS * Self::CALM_RADIUS);
 
-    if let Some(foe) = self.flee_from(b.range(), hp) {
+    if let Some(foe) = self.flee_from(b.range(), hp, tank.level) {
       self.enter(Mode::Flee);
       self.foe = Some(foe);
       self.target = None;
       return;
     }
+    if let Some(pickup) = self.pick_pickup(tank, hp) {
+      self.enter(Mode::Mend);
+      self.mend_own = pickup.owner_id == tank.id;
+      self.target = Some(Track::from(&pickup));
+      return;
+    }
     if self.mode == Mode::Idle && self.idle_for > 0.0 && calm {
       return;
     }
-    if let Some(enemy) = self.pick_enemy(b.range()) {
+    if let Some(enemy) = self.pick_enemy(b.range(), tank.level) {
       self.enter(Mode::Fight);
       self.aim_at(enemy, rng);
+      return;
+    }
+    if let Some(post) = self.pick_ward(tank, hp) {
+      self.enter(Mode::Defend);
+      self.target = Some(post);
+      return;
+    }
+    if let Some(post) = self.pick_post(tank, hp) {
+      self.enter(Mode::Siege);
+      self.aim_at(post, rng);
       return;
     }
     if self.mode == Mode::Farm && self.target.is_none() && self.retarget_in > 0.0 {
@@ -85,9 +130,13 @@ impl BotAI {
 
   fn refresh_target(&mut self, rng: &mut impl Rng) {
     let Some(t) = self.target else { return };
+    let senses = &self.senses;
     let seen = match self.mode {
-      Mode::Fight => self.senses.tanks.iter().find(|x| x.id == t.id).map(Track::from),
-      Mode::Farm => self.senses.shapes.iter().find(|x| x.id == t.id).map(Track::from),
+      Mode::Fight => senses.tanks.iter().find(|x| x.id == t.id).map(Track::from),
+      Mode::Farm => senses.shapes.iter().find(|x| x.id == t.id).map(Track::from),
+      Mode::Mend => senses.pickups.iter().find(|x| x.id == t.id).map(Track::from),
+      Mode::Siege => senses.posts.iter().find(|x| x.id == t.id).map(Track::from),
+      Mode::Defend => senses.holdings.iter().find(|x| x.id == t.id).map(Track::from),
       _ => None,
     };
     if seen.is_none() && self.mode == Mode::Farm && rng.random_bool(0.6) {
@@ -123,7 +172,7 @@ impl BotAI {
     }
   }
 
-  fn flee_from(&self, range: f32, hp: f32) -> Option<Track> {
+  fn flee_from(&self, range: f32, hp: f32, level: u8) -> Option<Track> {
     let reach = range * 1.15;
     let mut worst: Option<(f32, usize)> = None;
     let (mut pressure, mut aimers, mut near) = (0.0, 0, 0);
@@ -141,7 +190,7 @@ impl BotAI {
     let (_, i) = worst?;
     let th = self.senses.threats[i];
 
-    let brave = 1.4 + self.profile.aggression * 0.9;
+    let brave = 1.4 + self.profile.aggression * Self::boldness(level) * 0.9;
     let hurt = hp < self.profile.caution;
     let outclassed = th.ratio > brave && th.dist < range * 0.8;
     let overwhelmed = pressure > brave * 1.5;
@@ -150,11 +199,12 @@ impl BotAI {
     (hurt || outclassed || overwhelmed || swarmed || committed).then(|| Track::from(&self.senses.tanks[i]))
   }
 
-  fn pick_enemy(&self, range: f32) -> Option<Track> {
+  fn pick_enemy(&self, range: f32, level: u8) -> Option<Track> {
     let reach = range.max(900.0) * 1.1;
     let current = if self.mode == Mode::Fight { self.target.map(|t| t.id) } else { None };
     let grudge = self.grudge.map(|(id, left)| (id, left / self.grudge_span()));
-    let aggression = self.profile.aggression;
+    let bold = Self::boldness(level);
+    let aggression = self.profile.aggression * bold;
 
     let mut best: Option<(f32, &SeenTank)> = None;
     for (t, th) in self.senses.tanks.iter().zip(&self.senses.threats) {
@@ -164,7 +214,7 @@ impl BotAI {
       let mut score = aggression * (1.25 - th.dist / reach) / th.ratio.max(0.5).sqrt();
       let hurt = t.health / t.max_health.max(1.0);
       if th.aiming {
-        score += 0.4 + 0.3 * th.ratio.min(2.0);
+        score += (0.4 + 0.3 * th.ratio.min(2.0)) * bold;
       } else if t.firing && hurt < 0.6 {
         score += 0.35 * aggression;
       }
@@ -188,37 +238,25 @@ impl BotAI {
     (score > threshold).then(|| Track::from(t))
   }
 
-  fn pick_shape(&self, tank: &TankData, b: &Ballistics, dt: f32) -> Option<Track> {
-    let pos = tank.pos;
-    let dps = (tank.shot.damage / tank.cadence.actual().max(0.05)).max(1.0);
-    let speed = Ballistics::top_speed(tank.acceleration.actual()) / dt.max(1e-3);
-    let reach = b.range() * 0.55;
-    let patience = self.profile.attention * 60.0 + 10.0;
-    let current = if self.mode == Mode::Farm { self.target.map(|t| t.id) } else { None };
+  pub(super) fn exposed(&self, pos: Vec2) -> bool {
+    self.senses.hostile.iter().any(|zone| zone.contains(pos))
+      || self.senses.posts.iter().any(|p| p.pos.distance_squared(pos) < Dominator::SIGHT * Dominator::SIGHT)
+  }
 
-    let mut best: Option<(f32, &SeenShape)> = None;
-    for s in &self.senses.shapes {
-      let ttk = s.health / dps;
-      if ttk > patience {
-        continue;
-      }
-      let travel = (s.pos.distance(pos) - reach).max(0.0) / speed;
-      let mut value = s.xp as f32 / (ttk + travel + 0.8);
-      let crowded = self
-        .senses
-        .tanks
-        .iter()
-        .any(|t| !t.invulnerable && t.pos.distance_squared(s.pos) < Self::CROWDED_SHAPE * Self::CROWDED_SHAPE);
-      if crowded {
-        value *= 0.35;
-      }
-      if Some(s.id) == current {
-        value *= 1.35;
-      }
-      if best.is_none_or(|(v, _)| value > v) {
-        best = Some((value, s));
-      }
+  fn pick_pickup(&self, tank: &TankData, hp: f32) -> Option<SeenBullet> {
+    if hp >= Self::HURT {
+      return None;
     }
-    best.map(|(_, s)| Track::from(s))
+    let danger = Self::PICKUP_DANGER * Self::PICKUP_DANGER;
+    let guarded = |p: &SeenBullet| self.senses.tanks.iter().any(|t| t.pos.distance_squared(p.pos) < danger);
+    self
+      .senses
+      .pickups
+      .iter()
+      .filter(|p| !self.exposed(p.pos) && !guarded(p))
+      .map(|p| (p, p.pos.distance(tank.pos)))
+      .filter(|&(_, d)| d < Self::PICKUP_REACH)
+      .min_by(|a, b| a.1.total_cmp(&b.1))
+      .map(|(p, _)| *p)
   }
 }

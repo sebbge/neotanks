@@ -220,8 +220,12 @@ export class UI {
     this.deathScreen.render(canvas, death, dt);
   }
 
-  public notify(text: string) {
-    this.notice.show(text);
+  public notify(text: string, color?: string, duration?: number) {
+    this.notice.show(text, color, duration);
+  }
+
+  public clearNotices() {
+    this.notice.clear();
   }
 
   public renderNotice(canvas: Canvas, dt: number) {

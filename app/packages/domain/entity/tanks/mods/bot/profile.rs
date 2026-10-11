@@ -82,7 +82,7 @@ impl Build {
   }
 
   pub fn class_weight(self, tags: Tags) -> f32 {
-    if tags.has(role::DRONES) || tags.has(role::BOSS) {
+    if tags.has(role::DRONES) || tags.has(role::BOSS) || tags.has(role::SUPPORT) {
       return 0.0;
     }
     match self {
@@ -139,7 +139,7 @@ impl BotProfile {
     Self::lerp(low, high, self.skill)
   }
 
-  fn lerp(a: f32, b: f32, t: f32) -> f32 {
+  pub(super) fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
   }
 }

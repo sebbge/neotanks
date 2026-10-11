@@ -1,7 +1,7 @@
 export const POS_SCALE = 8;
 export const RADIUS_SCALE = 8;
 export const FOV_SCALE = 10000;
-const ANGLE_TO_RAD = (Math.PI * 2) / 65536;
+export const ANGLE_TO_RAD = (Math.PI * 2) / 65536;
 
 export class Track {
   public p0 = 0;

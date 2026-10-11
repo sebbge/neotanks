@@ -32,7 +32,12 @@ export namespace Protocol {
     angleOffset: number;
     bbox: IPoly;
     retract: number;
+    turret: number | null;
     parts: CannonPart[];
+  }
+  export interface TurretDef {
+    offset: Vec2;
+    radius: number;
   }
   export interface Evolution {
     mId: number;
@@ -44,6 +49,7 @@ export namespace Protocol {
     to: Evolution[];
     bbox: RPoly;
     cannons: CannonDef[];
+    turrets: TurretDef[];
   }
   export interface Defs {
     tanks: TankDef[];

@@ -26,7 +26,6 @@ export interface SnapshotSink {
 }
 
 const HEALTH_SCALE = 100 / 255;
-
 export class InputPacket {
   public decode(data: ArrayBuffer, sink: SnapshotSink): Decoded | null {
     if (data.byteLength === 0) throw Err.Protocol.InvalidPacket('Empty packet');
@@ -47,6 +46,10 @@ export class InputPacket {
         return {type, payload: {tps: r.u16(), tick: r.u16()}};
       case InputPacket.Opcode.Error:
         return {type, payload: {message: r.strVar()}};
+      case InputPacket.Opcode.Bases:
+        return {type, payload: this.bases(r)};
+      case InputPacket.Opcode.Notify:
+        return {type, payload: {paint: readPaint(r), duration: r.f32(), text: r.strVar()}};
     }
 
     throw Err.Protocol.UnknownPacket();
@@ -69,7 +72,7 @@ export class InputPacket {
     if (flags & Flag.Updates) {
       for (let n = r.varU32(); n > 0; n--) {
         const slot = r.varU32();
-        const mask = r.u8();
+        const mask = r.varU32();
         const spawn = (mask & Field.Spawn) !== 0;
 
         let e: Entity | undefined;
@@ -119,6 +122,11 @@ export class InputPacket {
           if (mask & Field.Fire) e.fire(r.varU32());
           if (mask & Field.Level) e.setLevel(r.u8(), r.varU32() / RADIUS_SCALE);
           if (mask & Field.Model) e.setModel(r.varU32(), readPaint(r));
+          if (mask & Field.Turret) {
+            const turns: number[] = [];
+            for (let n = r.u8(); n > 0; n--) turns.push(r.varI32());
+            e.turn(turns);
+          }
         }
       }
     }
@@ -169,7 +177,7 @@ export class InputPacket {
     for (let n = r.u8(); n > 0; n--) xpPerLevel.push(r.varU32());
 
     const bases: InputPacket.Base[] = [];
-    for (let n = r.u8(); n > 0; n--) bases.push({team: r.u8(), area: rect()});
+    for (let n = r.u8(); n > 0; n--) bases.push({team: r.optU8(), area: rect()});
 
     const tankDefCount = r.u8();
     const tanks: Protocol.TankDef[] = [];
@@ -193,6 +201,7 @@ export class InputPacket {
 
         const cannonBbox = this.poly(r);
         const retract = r.f32();
+        const turret = r.optU8();
 
         const parts: Protocol.CannonPart[] = [];
         for (let p = r.u8(); p > 0; p--) {
@@ -200,10 +209,13 @@ export class InputPacket {
           parts.push({offset, bbox: this.poly(r)});
         }
 
-        cannons.push({dist, angleOffset, bbox: cannonBbox, retract, parts});
+        cannons.push({dist, angleOffset, bbox: cannonBbox, retract, turret, parts});
       }
 
-      tanks.push({mId: kindId, name, to, bbox, cannons});
+      const turrets: Protocol.TurretDef[] = [];
+      for (let t = r.u8(); t > 0; t--) turrets.push({offset: new Vec2(r.f32(), r.f32()), radius: r.f32()});
+
+      tanks.push({mId: kindId, name, to, bbox, cannons, turrets});
     }
 
     return {playerId, tickRate, mode, regenDelay, worldBounds, xpPerLevel, bases, defs: {tanks}};
@@ -214,6 +226,12 @@ export class InputPacket {
     const vertices: Vec2[] = [];
     for (let v = r.u8(); v > 0; v--) vertices.push(new Vec2(r.f32(), r.f32()));
     return {radius, vertices};
+  }
+
+  private bases(r: Reader): InputPacket.Bases {
+    const teams: (number | null)[] = [];
+    for (let n = r.u8(); n > 0; n--) teams.push(r.optU8());
+    return {teams};
   }
 
   private death(r: Reader): InputPacket.Death {
@@ -271,6 +289,8 @@ export namespace InputPacket {
     Leaderboard: 0x04,
     Pong: 0x05,
     Error: 0x06,
+    Bases: 0x07,
+    Notify: 0x08,
   } as const;
 
   export const Flag = {Reset: 1 << 0, Removals: 1 << 1, Updates: 1 << 2, Self: 1 << 3} as const;
@@ -283,9 +303,10 @@ export namespace InputPacket {
     Angle: 1 << 2,
     Health: 1 << 3,
     Fire: 1 << 4,
-    Level: 1 << 5,
-    Model: 1 << 6,
-    Spawn: 1 << 7,
+    Spawn: 1 << 5,
+    Turret: 1 << 6,
+    Level: 1 << 7,
+    Model: 1 << 8,
   } as const;
   export const SelfField = {
     Slot: 1 << 0,
@@ -323,6 +344,14 @@ export namespace InputPacket {
   export interface Error {
     message: string;
   }
+  export interface Bases {
+    teams: (number | null)[];
+  }
+  export interface Notify {
+    paint: Protocol.Paint;
+    duration: number;
+    text: string;
+  }
   export interface Welcome {
     playerId: number;
     tickRate: number;
@@ -334,7 +363,7 @@ export namespace InputPacket {
     defs: {tanks: Protocol.TankDef[]};
   }
   export interface Base {
-    team: number;
+    team: number | null;
     area: Rect;
   }
   export type Focus = {slot: number} | {base: number};
@@ -352,6 +381,8 @@ type PacketMap = {
   [InputPacket.Opcode.Leaderboard]: InputPacket.Leaderboard;
   [InputPacket.Opcode.Pong]: InputPacket.Pong;
   [InputPacket.Opcode.Error]: InputPacket.Error;
+  [InputPacket.Opcode.Bases]: InputPacket.Bases;
+  [InputPacket.Opcode.Notify]: InputPacket.Notify;
 };
 export type Decoded<K extends keyof PacketMap = keyof PacketMap> = {
   [P in K]: {type: P; payload: PacketMap[P]};

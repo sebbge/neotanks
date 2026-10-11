@@ -1,29 +1,45 @@
-use super::{GridEntity, World, rules::Base};
+use super::{GridEntity, World};
 use crate::entity::{Shape, Tank};
 use crate::types::{Rect, Team, Vec2};
 
 impl World {
   const SHAPE_CLEARANCE: f32 = 60.0;
 
-  pub fn base(&self, team: Team) -> Option<&'static Base> {
-    self.mode.bases.iter().find(|b| b.team == team)
+  pub fn seed(&mut self, mut next_id: impl FnMut() -> u32) {
+    for fixture in std::mem::take(&mut self.fixtures) {
+      let id = next_id();
+      self.place((fixture.spawn)(id, fixture.pos, fixture.name.to_string()), fixture.team);
+      if let Some(base) = fixture.holds.and_then(|i| self.bases.get_mut(i)) {
+        base.holder = Some(id);
+        base.team = fixture.team;
+      }
+    }
+  }
+
+  pub fn place(&mut self, mut tank: Tank, team: Option<Team>) {
+    tank.set_team(team);
+    tank.prev_pos = tank.pos;
+    tank.serial = self.ids.lock().unwrap().next_serial();
+    tank.t_invulnerable = 0.0;
+    self.entities.tanks.insert(tank.id, tank);
   }
 
   fn team_of(&self, id: u32) -> Option<Team> {
     self.teams.get(&id).copied()
   }
 
-  fn assign_team(&mut self, id: u32) -> Option<&'static Base> {
+  fn assign_team(&mut self, id: u32) -> Option<Team> {
     if let Some(team) = self.team_of(id) {
-      return self.base(team);
+      return Some(team);
     }
+    let homes: Vec<Team> = self.bases.iter().filter(|b| b.guard).filter_map(|b| b.team).collect();
     let size = |team: Team| self.teams.values().filter(|&&t| t == team).count();
-    let fewest = self.mode.bases.iter().map(|b| size(b.team)).min()?;
-    let open: Vec<&'static Base> = self.mode.bases.iter().filter(|b| size(b.team) == fewest).collect();
+    let fewest = homes.iter().map(|&t| size(t)).min()?;
+    let open: Vec<Team> = homes.iter().copied().filter(|&t| size(t) == fewest).collect();
     use rand::seq::IndexedRandom;
-    let base = *open.choose(&mut rand::rng())?;
-    self.teams.insert(id, base.team);
-    Some(base)
+    let team = *open.choose(&mut rand::rng())?;
+    self.teams.insert(id, team);
+    Some(team)
   }
 
   pub fn spawn(&self, id: u32, name: String) -> Option<Tank> {
@@ -34,7 +50,8 @@ impl World {
     let mut rng = rand::rng();
     let clearance = entity_radius * 2.5;
     let query_half = (clearance + entity_radius).max(256.0);
-    let in_base = |p: Vec2| outside_bases && self.mode.bases.iter().any(|b| b.area.overlaps_circle(p, entity_radius));
+    let in_base =
+      |p: Vec2| outside_bases && self.bases.iter().any(|b| b.guard && b.area.overlaps_circle(p, entity_radius));
 
     let mut fallback = None;
     for _ in 0..50 {
@@ -82,11 +99,12 @@ impl World {
     self.entities.bullets.retain(|_, b| b.owner_id != id);
     self.sim.deaths.remove(&id);
 
-    let home = if tank.traits.teams { self.assign_team(id) } else { None };
-    if let Some(base) = home {
-      tank.set_team(Some(base.team));
+    let team = if tank.traits.teams { self.assign_team(id) } else { None };
+    if team.is_some() {
+      tank.set_team(team);
     }
-    let area = home.map_or(self.arena, |b| b.area);
+    let home = team.and_then(|t| self.home(t)).map(|b| b.area);
+    let area = home.unwrap_or(self.arena);
     tank.pos = self.safe_spawn_pos(&area, tank.bbox.radius, home.is_none());
     tank.prev_pos = tank.pos;
     tank.serial = self.ids.lock().unwrap().next_serial();

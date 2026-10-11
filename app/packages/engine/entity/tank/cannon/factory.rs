@@ -18,6 +18,7 @@ pub struct CannonModel {
   pub spread: f32,
   pub kickback: f32,
   pub max_alive_bullets: Option<u8>,
+  pub period: u8,
   pub retract: f32,
 }
 impl CannonModel {
@@ -26,9 +27,10 @@ impl CannonModel {
     self.parts.iter().fold(x + self.bbox.radius, |tip, p| tip.max(x + p.offset.split().0 + p.bbox.radius))
   }
 
-  pub fn create(&self, index: u8) -> Cannon {
+  pub fn create(&self, index: u8, turret: Option<u8>) -> Cannon {
     Cannon {
       index,
+      turret,
       alive_bullets: 0,
       mount: Mount {
         dir: Vec2::from_angle(Angle::ZERO),
@@ -44,7 +46,9 @@ impl CannonModel {
         spread: self.spread,
         kickback: self.kickback,
         max_alive_bullets: self.max_alive_bullets,
+        period: self.period.max(1),
       },
+      wait: 0,
       retract_f: self.retract,
       recoil: 0.0,
       shots: 0,

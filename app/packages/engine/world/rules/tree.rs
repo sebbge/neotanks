@@ -1,4 +1,4 @@
-use super::defs::{CannonDef, PartDef, TankDef};
+use super::defs::{CannonDef, PartDef, TankDef, TurretDef};
 use crate::{
   entity::tank::{
     Tank, TankData,
@@ -31,6 +31,7 @@ impl EvolveTree {
       .filter_map(|&mid| self.node(mid).map(|_target| Evolution { mid, level: node.required_level }))
       .collect();
 
+    let unit = node.model.bbox.radius;
     TankDef {
       mid: node.model.mid,
       name: node.name,
@@ -38,20 +39,22 @@ impl EvolveTree {
       bbox: node.model.bbox.clone(),
       cannons: node
         .model
-        .cannons
-        .iter()
-        .map(|c| CannonDef {
-          dist: c.dist / node.model.bbox.radius,
+        .mounts()
+        .map(|(turret, c)| CannonDef {
+          dist: c.dist / unit,
           angle_offset: c.angle_offset.to_radians(),
           bbox: c.bbox.clone(),
-          parts: c
-            .parts
-            .iter()
-            .map(|p| PartDef { offset: p.offset / node.model.bbox.radius, bbox: p.bbox.clone() })
-            .collect(),
+          parts: c.parts.iter().map(|p| PartDef { offset: p.offset / unit, bbox: p.bbox.clone() }).collect(),
           retract: c.retract,
           bullet_bbox: c.bullet.bbox.clone(),
+          turret,
         })
+        .collect(),
+      turrets: node
+        .model
+        .turrets
+        .iter()
+        .map(|t| TurretDef { offset: t.offset / unit, radius: t.radius / unit })
         .collect(),
     }
   }

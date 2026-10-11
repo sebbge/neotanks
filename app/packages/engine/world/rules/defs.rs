@@ -15,6 +15,13 @@ pub struct CannonDef {
   pub parts: Vec<PartDef>,
   pub retract: f32,
   pub bullet_bbox: RPoly,
+  pub turret: Option<u8>,
+}
+
+#[non_exhaustive]
+pub struct TurretDef {
+  pub offset: Vec2,
+  pub radius: f32,
 }
 
 #[non_exhaustive]
@@ -24,4 +31,5 @@ pub struct TankDef {
   pub to: Vec<Evolution>,
   pub bbox: RPoly,
   pub cannons: Vec<CannonDef>,
+  pub turrets: Vec<TurretDef>,
 }

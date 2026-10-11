@@ -3,28 +3,45 @@ import type {Canvas} from '@/world/render';
 const FONT = {fontFamily: 'Fredoka, Arial', fontWeight: 'bold'} as const;
 const DURATION = 2.5;
 const FADE = 0.4;
+const MAX_LINES = 5;
+const TOP = 90;
+const SPACING = 30;
+
+interface Line {
+  text: string;
+  color: string;
+  duration: number;
+  age: number;
+}
 
 export class Notice {
-  private text = '';
-  private age = DURATION;
+  private lines: Line[] = [];
 
-  public show(text: string) {
-    this.text = text;
-    this.age = 0;
+  public show(text: string, color = '#FFFFFF', duration = DURATION) {
+    this.lines = this.lines.filter((l) => l.text !== text);
+    this.lines.unshift({text, color, duration, age: 0});
+    this.lines.length = Math.min(this.lines.length, MAX_LINES);
+  }
+
+  public clear() {
+    this.lines = [];
   }
 
   public render(canvas: Canvas, dt: number) {
-    if (this.age >= DURATION) return;
-    this.age += dt;
+    for (const line of this.lines) line.age += dt;
+    this.lines = this.lines.filter((l) => l.duration < 0 || l.age < l.duration);
+    if (this.lines.length === 0) return;
 
     const ctx = canvas.getCtx();
     const {width} = canvas.getDimensions();
-    const alpha = Math.min(1, (DURATION - this.age) / FADE, this.age / 0.1);
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = Math.max(0, alpha);
-    canvas.drawText(ctx, this.text, width / 2, 90, 22, 5, FONT, '#FFFFFF', '#333');
+    this.lines.forEach((line, i) => {
+      const fadeOut = line.duration < 0 ? 1 : (line.duration - line.age) / FADE;
+      ctx.globalAlpha = Math.max(0, Math.min(1, fadeOut, line.age / 0.1));
+      canvas.drawText(ctx, line.text, width / 2, TOP + i * SPACING, 22, 5, FONT, line.color, '#333');
+    });
     ctx.restore();
   }
 }

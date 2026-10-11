@@ -36,7 +36,7 @@ impl Camera {
       return Viewpoint { center: t.pos, fov: t.fov.actual(), target: None };
     }
     let target = self.target.and_then(|key| match key {
-      GridEntity::Base(team) => world.base(team).map(|b| b.area.center()),
+      GridEntity::Base(idx) => world.base(idx).map(|b| b.area.center()),
       key => world.entity(key).map(|e| e.pos),
     });
     match target {

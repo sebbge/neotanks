@@ -4,6 +4,7 @@ import {Controller} from '@/controller';
 import {World} from './world';
 import {Player} from './player';
 import {UI, StatPanel} from './ui';
+import {paintColor} from './world/palette';
 
 export const SYNC_BASE_FOV = 0.55;
 export const SYNC_READY_FOV = 0.37;
@@ -100,6 +101,19 @@ export class Game {
     this.world.setDefs(payload.defs);
     this.world.setTickRate(payload.tickRate);
     this.world.setXpTable(payload.xpPerLevel);
+    this.ui.clearNotices();
+    if (this.state === Game.State.Playing) {
+      this.state = Game.State.Ready;
+      this.ui.setVisible(true);
+    }
+  }
+
+  public p_bases(payload: Protocol.Packet.Input.Bases) {
+    this.world.setBaseTeams(payload.teams);
+  }
+
+  public p_notify(payload: Protocol.Packet.Input.Notify) {
+    this.ui.notify(payload.text, paintColor(payload.paint), payload.duration);
   }
 
   public p_death(payload: Protocol.Packet.Input.Death) {
@@ -171,6 +185,7 @@ export class Game {
 
       this.world.spectate(dt, {x: 0, y: 0}, SYNC_READY_FOV, 0);
       this.world.render.render(this.player, net, this.world.bounds, null, renderTick, dt);
+      this.ui.renderNotice(this.world.render.canvas, dt);
     }
   };
 }

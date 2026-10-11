@@ -5,7 +5,7 @@ pub mod sim;
 pub use sim::{Ctx, Death, Effect, Effects, GridEntity, SimEvent, Visible};
 
 pub mod rules;
-use rules::{GameMode, Leaderboard, WorldRules, defs::TankDef};
+use rules::{Base, Fixture, GameMode, Leaderboard, WorldRules, defs::TankDef};
 
 mod command;
 pub use command::{Tweak, WorldCommand, WorldEvent};
@@ -13,6 +13,7 @@ pub use command::{Tweak, WorldCommand, WorldEvent};
 mod ids;
 pub use ids::{IdAllocator, Ids};
 
+mod bases;
 mod spawn;
 
 pub type ShapeSpawner = fn(pos: Vec2, arena: &Rect) -> Shape;
@@ -26,10 +27,15 @@ pub struct World {
   sim: sim::Sim,
   leaderboard: Leaderboard,
   teams: FxHashMap<u32, Team>,
+  bases: Vec<Base>,
+  bases_version: u32,
+  fixtures: Vec<Fixture>,
+  locked: bool,
 }
 impl World {
   pub fn new(mode: &'static GameMode) -> Self {
     let arena = Rect::square(mode.arena);
+    let layout = (mode.layout)();
     Self {
       arena,
       mode,
@@ -38,7 +44,19 @@ impl World {
       sim: sim::Sim::new(arena),
       leaderboard: Leaderboard::default(),
       teams: FxHashMap::default(),
+      bases: layout.bases,
+      bases_version: 0,
+      fixtures: layout.fixtures,
+      locked: false,
     }
+  }
+
+  pub fn lock(&mut self) {
+    self.locked = true;
+  }
+
+  pub fn alive_players(&self) -> usize {
+    self.tanks().filter(|t| t.traits.ranked).count()
   }
 
   #[inline]
@@ -53,8 +71,9 @@ impl World {
 
   pub fn simulate(&mut self, dt: f32) {
     let state =
-      sim::Step { rules: &self.mode.rules, bounds: &self.arena, bases: self.mode.bases, tree: self.mode.tree, dt };
+      sim::Step { rules: &self.mode.rules, bounds: &self.arena, bases: &self.bases, tree: self.mode.tree, dt };
     self.sim.simulate(&state, &self.ids, &mut self.entities);
+    self.sync_bases();
 
     let evolutions: Vec<(u32, u16)> =
       self.entities.tanks.values_mut().filter_map(|t| t.requests.evolve.take().map(|mid| (t.id, mid))).collect();
@@ -102,6 +121,10 @@ impl World {
     self.entities.bullets.values()
   }
 
+  pub fn shapes(&self) -> impl Iterator<Item = &Shape> {
+    self.entities.shapes.values()
+  }
+
   pub fn entity(&self, key: GridEntity) -> Option<&Entity> {
     match key {
       GridEntity::Tank(id) => self.tank(id).map(|t| &t.base),
@@ -132,7 +155,7 @@ impl World {
       GridEntity::Tank(id) => self.tank(id).map(|t| t.name.clone()),
       GridEntity::Shape(id) => self.shape(id).map(|s| s.name.clone()),
       GridEntity::Bullet(id) => self.bullet(id).and_then(|b| self.tank(b.owner_id)).map(|t| t.name.clone()),
-      GridEntity::Base(team) => self.base(team).map(|b| b.name.to_string()),
+      GridEntity::Base(idx) => self.base(idx).map(|b| b.name.to_string()),
     }
   }
 

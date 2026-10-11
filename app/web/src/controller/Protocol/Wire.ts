@@ -26,6 +26,11 @@ export class Reader {
     return this.view.getUint8(this.offset++);
   }
 
+  public optU8(): number | null {
+    const v = this.u8();
+    return v === 0xff ? null : v;
+  }
+
   public u16(): number {
     const v = this.view.getUint16(this.offset, true);
     this.offset += 2;
