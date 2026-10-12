@@ -151,20 +151,7 @@ export class EvolutionUI {
     const cached = this.reachCache.get(def.mId);
     if (cached !== undefined) return cached;
 
-    let reach = 1;
-    const extend = (origin: {x: number; y: number}, poly: Protocol.IPoly) => {
-      const polyScale = poly.radius / def.bbox.radius;
-      for (const v of poly.vertices) {
-        reach = Math.max(reach, Math.hypot(origin.x + v.x * polyScale, origin.y + v.y * polyScale));
-      }
-    };
-    for (const c of def.cannons) {
-      const mount = c.turret === null ? null : def.turrets[c.turret]?.offset;
-      const dist = mount ? {x: c.dist.x + Math.hypot(mount.x, mount.y), y: c.dist.y} : c.dist;
-      extend(dist, c.bbox);
-      for (const p of c.parts) extend({x: dist.x + p.offset.x, y: dist.y + p.offset.y}, p.bbox);
-    }
-
+    const reach = Tank.reach(def);
     this.reachCache.set(def.mId, reach);
     return reach;
   }

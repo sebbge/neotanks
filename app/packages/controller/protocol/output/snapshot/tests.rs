@@ -28,6 +28,7 @@ struct Client {
   focus: Option<Focus>,
   vitals: Option<[u32; 4]>,
   radar: Vec<[u8; 2]>,
+  leader: Option<[i32; 2]>,
   progress: Option<(u8, u32, u8, u32)>,
   stats: Vec<(u8, u8, u8)>,
   fov: Option<u32>,
@@ -148,6 +149,9 @@ impl Client {
       if mask & SelfSent::S_RADAR != 0 {
         let n = r.var_u32().unwrap();
         self.radar = (0..n).map(|_| [r.u8().unwrap(), r.u8().unwrap()]).collect();
+      }
+      if mask & SelfSent::S_LEADER != 0 {
+        self.leader = (r.u8().unwrap() != 0).then(|| [r.var_i32().unwrap(), r.var_i32().unwrap()]);
       }
     }
 
@@ -401,4 +405,34 @@ fn radar_shows_far_own_bullets() {
     let pos = Vec2::new(cell(x, min.split().0, max.split().0), cell(y, min.split().1, max.split().1));
     assert!(pos.distance(home) > 2000.0, "radar repeats a bullet that is already in view");
   }
+}
+
+#[test]
+fn leader_arrow_skips_self() {
+  let mut h = Harness::new(3);
+  let leader = 101;
+  h.world.handle(WorldCommand::Set { id: leader, tweak: engine::world::Tweak::Xp(50_000) });
+  for _ in 0..8 {
+    h.step();
+  }
+  let want = Quant::vec(h.world.tank(leader).unwrap().pos);
+  let [x, y] = h.client.leader.expect("leader never sent");
+  let tol = Quant::pos(200.0);
+  assert!((x - want[0]).abs() < tol && (y - want[1]).abs() < tol, "leader arrow at {x},{y}, leader at {want:?}");
+
+  h.world.handle(WorldCommand::Set { id: PLAYER, tweak: engine::world::Tweak::Xp(500_000) });
+  for _ in 0..8 {
+    h.step();
+  }
+  assert_eq!(h.client.leader, None, "the leader is pointed at itself");
+}
+
+#[test]
+fn leader_arrow_needs_max_level() {
+  let mut h = Harness::new(3);
+  h.world.handle(WorldCommand::Set { id: 101, tweak: engine::world::Tweak::Xp(10_000) });
+  for _ in 0..8 {
+    h.step();
+  }
+  assert_eq!(h.client.leader, None, "arrow shown for a leader below level 50");
 }

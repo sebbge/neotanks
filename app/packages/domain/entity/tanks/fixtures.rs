@@ -5,6 +5,7 @@ impl Dominator {
 
   const TANK: TankModel = TankModel {
     mid: 45,
+    class: TankClass::F,
     traits: TankTraits::special(Paint::Rgb(0xC0C0C0)).teamed(),
     stats: &[],
     bbox: RPoly::circle(160.0),
@@ -20,6 +21,7 @@ impl Dominator {
   };
 }
 
+/// ![DestroyerDominator](https://localhost:5174/tank/DestroyerDominator.png)
 pub struct DestroyerDominator;
 impl TankFactory for DestroyerDominator {
   const MODEL: TankModel = TankModel {
@@ -35,6 +37,7 @@ impl TankFactory for DestroyerDominator {
   };
 }
 
+/// ![GunnerDominator](https://localhost:5174/tank/GunnerDominator.png)
 pub struct GunnerDominator;
 impl GunnerDominator {
   const BULLET: BulletModel = BulletModel { bbox: RPoly::circle(0.6), health: 5.0, speed: 1.2, ..Standard::BULLET };
@@ -59,6 +62,7 @@ impl TankFactory for GunnerDominator {
   };
 }
 
+/// ![TrapperDominator](https://localhost:5174/tank/TrapperDominator.png)
 pub struct TrapperDominator;
 impl TrapperDominator {
   const TRAP: BulletModel = BulletModel { health: 20.0, damage: 3.0, speed: 4.0, lifetime: 3.2, ..Standard::TRAP };
@@ -117,6 +121,7 @@ impl<const N: u8> BaseDrones<N> {
 impl<const N: u8> TankFactory for BaseDrones<N> {
   const MODEL: TankModel = TankModel {
     mid: 900,
+    class: None,
     traits: TankTraits::GHOST,
     stats: &[],
     bbox: RPoly::circle(50.0),

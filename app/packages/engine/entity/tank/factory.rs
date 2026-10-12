@@ -2,6 +2,12 @@ use super::module::ModuleSet;
 use super::{Entity, StatLevel, Tank, TankData, TankRequests, cannon::CannonModel, turret::TurretModel};
 use crate::types::{Angle, Incr, MouseInput, Paint, RPoly, Tags, Vec2};
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ClassDef {
+  pub name: &'static str,
+  pub rgb: u32,
+}
+
 #[derive(Clone, Copy)]
 pub struct TankTraits {
   pub ranked: bool,
@@ -45,6 +51,7 @@ pub struct StatDef {
 
 pub struct TankModel {
   pub mid: u16,
+  pub class: Option<ClassDef>,
   pub traits: TankTraits,
   pub stats: &'static [StatDef],
   pub max_health: f32,

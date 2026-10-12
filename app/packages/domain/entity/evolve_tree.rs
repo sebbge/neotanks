@@ -1,35 +1,40 @@
 use engine::meta::rules::tree::*;
 
 use super::tanks::*;
-pub static EVOLVE_TREE: EvolveTree = EvolveTree(tanks! {
-  Basic       => { level: 15, to: [Twin, Sniper, MachineGun, FlankGuard, Trapper] },
-  // A class (Tier 1)
-  Twin        => { level: 30, to: [TripleShot, QuadTank, TwinFlank] },
-  Sniper      => { level: 30, to: [Assassin, Trapper, Overseer, Sentry] },
-  MachineGun  => { level: 30, to: [Destroyer] },
-  FlankGuard  => { level: 30, to: [TriAngle, QuadTank, TwinFlank, Sentry] },
-  Trapper     => { level: 30, to: [HTrapper, MegaTrapper, MegaHTrapper] },
-  // B class (Tier 2)
-  TripleShot  => { level: 45, to: [] },
-  QuadTank    => { level: 45, to: [OctoTank] },
-  TriAngle    => { level: 45, to: [] },
-  Destroyer   => { level: 45, to: [] },
-  TwinFlank   => { level: 45, to: [] },
-  Assassin    => { level: 45, to: [] },
-  Overseer    => { level: 45, to: [] },
-  Sentry      => { level: 45, to: [Bastion] },
-  HTrapper    => { level: 45, to: [MegaHTrapper] },
-  // C class (Tier 3)
-  OctoTank    => { level: 45, to: [] },
-  MegaTrapper => { level: 45, to: [] },
-  MegaHTrapper => { level: 45, to: [] },
-  Bastion     => { level: 45, to: [] },
-  // dev tanks
-  ArenaCloser => { level: 75, to: [] },
-  DestroyerDominator => { level: 75, to: [] },
-  GunnerDominator    => { level: 75, to: [] },
-  TrapperDominator   => { level: 75, to: [] },
-});
+pub static EVOLVE_TREE: EvolveTree = EvolveTree {
+  tags: role::NAMES,
+  nodes: tanks! {
+    Basic       => { level: 15, to: [Twin, Sniper, MachineGun, Trapper, FlankGuard] },
+    //
+    Twin        => { level: 30, to: [TripleShot, QuadTank, TwinFlank] },
+    Sniper      => { level: 30, to: [Assassin] },
+    MachineGun  => { level: 30, to: [Destroyer] },
+    Trapper     => { level: 30, to: [Overseer, HTrapper, MegaTrapper] },
+    FlankGuard  => { level: 30, to: [TriAngle, QuadTank, TwinFlank] },
+    //
+    TripleShot  => { level: 45, to: [] },
+    QuadTank    => { level: 45, to: [OctoTank] },
+    TwinFlank   => { level: 45, to: [] },
+    Assassin    => { level: 45, to: [] },
+    TriAngle    => { level: 45, to: [Booster] },
+    Destroyer   => { level: 45, to: [] },
+    Overseer    => { level: 45, to: [] },
+    HTrapper    => { level: 45, to: [HSentry] },
+    MegaTrapper => { level: 45, to: [Sentry] },
+    //
+    Sentry      => { level: 45, to: [Bastion] },
+    OctoTank    => { level: 45, to: [] },
+    Bastion     => { level: 45, to: [] },
+    Booster     => { level: 45, to: [] },
+    HSentry     => { level: 45, to: [HBastion] },
+    HBastion    => { level: 45, to: [] },
+    // dev tanks
+    ArenaCloser => { level: 75, to: [] },
+    DestroyerDominator => { level: 75, to: [] },
+    GunnerDominator    => { level: 75, to: [] },
+    TrapperDominator   => { level: 75, to: [] },
+  },
+};
 
 #[cfg(test)]
 mod tests {
@@ -58,7 +63,7 @@ mod tests {
 
   #[test]
   fn every_bullet_wears_out_on_hit() {
-    for node in EVOLVE_TREE.0.iter().filter(|n| n.model.mid != ArenaCloser::MODEL.mid) {
+    for node in EVOLVE_TREE.nodes.iter().filter(|n| n.model.mid != ArenaCloser::MODEL.mid) {
       let tank = (node.spawn)(1, Vec2::ZERO, String::new());
       for cannon in tank.cannons() {
         let mut bullet = cannon.barrel.bullet.create(&tank, cannon, 0, Vec2::ZERO, Vec2::new(1.0, 0.0));

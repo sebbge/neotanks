@@ -1,4 +1,5 @@
 use super::tree::Evolution;
+use crate::entity::tank::factory::ClassDef;
 use crate::types::{Angle, IPoly, RPoly, Radians, Vec2};
 
 #[non_exhaustive]
@@ -28,6 +29,8 @@ pub struct TurretDef {
 pub struct TankDef {
   pub mid: u16,
   pub name: &'static str,
+  pub class: Option<ClassDef>,
+  pub tags: Vec<&'static str>,
   pub to: Vec<Evolution>,
   pub bbox: RPoly,
   pub cannons: Vec<CannonDef>,

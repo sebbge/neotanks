@@ -21,7 +21,8 @@ impl Domination {
 
   const DOMINATORS: [TankSpawn; 3] = [DestroyerDominator::spawn, GunnerDominator::spawn, TrapperDominator::spawn];
 
-  const RULES: WorldRules = WorldRules { shape_xp_multiplier: 2.0, bullet_tank_damage: 0.5, ..Teams::RULES };
+  const RULES: WorldRules =
+    WorldRules { shape_xp_multiplier: 2.0, bullet_tank_damage: 0.5, leader_arrow: false, ..Teams::RULES };
 
   fn layout() -> Layout {
     let top = rand::rng().random_bool(0.5);

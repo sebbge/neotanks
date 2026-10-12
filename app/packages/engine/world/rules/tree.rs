@@ -4,7 +4,7 @@ use crate::{
     Tank, TankData,
     factory::{TankModel, TankTraits},
   },
-  types::Vec2,
+  types::{Tags, Vec2},
 };
 
 pub struct Evolution {
@@ -22,7 +22,10 @@ pub struct ModelNode {
 }
 
 #[derive(Clone, Copy)]
-pub struct EvolveTree(pub &'static [ModelNode]);
+pub struct EvolveTree {
+  pub nodes: &'static [ModelNode],
+  pub tags: &'static [&'static str],
+}
 impl EvolveTree {
   fn def(&self, node: &ModelNode) -> TankDef {
     let to = node
@@ -35,6 +38,8 @@ impl EvolveTree {
     TankDef {
       mid: node.model.mid,
       name: node.name,
+      class: node.model.class,
+      tags: self.tag_names(node.model.traits.tags),
       to,
       bbox: node.model.bbox.clone(),
       cannons: node
@@ -59,12 +64,16 @@ impl EvolveTree {
     }
   }
 
+  fn tag_names(&self, tags: Tags) -> Vec<&'static str> {
+    self.tags.iter().enumerate().filter(|&(bit, _)| tags.has(Tags(1 << bit))).map(|(_, &name)| name).collect()
+  }
+
   pub fn defs(&self) -> Vec<TankDef> {
-    self.0.iter().map(|n| self.def(n)).collect()
+    self.nodes.iter().map(|n| self.def(n)).collect()
   }
 
   fn node(&self, mid: u16) -> Option<&'static ModelNode> {
-    self.0.iter().find(|n| n.model.mid == mid)
+    self.nodes.iter().find(|n| n.model.mid == mid)
   }
 
   pub fn traits(&self, mid: u16) -> Option<TankTraits> {
@@ -78,7 +87,7 @@ impl EvolveTree {
   pub fn find(&self, name: &str) -> Option<u16> {
     let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
     let name = plain(name);
-    self.0.iter().find(|n| plain(n.name) == name).map(|n| n.model.mid)
+    self.nodes.iter().find(|n| plain(n.name) == name).map(|n| n.model.mid)
   }
 
   pub fn name(&self, mid: u16) -> Option<&'static str> {
@@ -94,7 +103,7 @@ impl EvolveTree {
   }
 
   pub fn spawn_root(&self, tid: u32, name: String) -> Option<Tank> {
-    self.0.first().map(|n| (n.spawn)(tid, Vec2::ZERO, name))
+    self.nodes.first().map(|n| (n.spawn)(tid, Vec2::ZERO, name))
   }
 
   pub fn spawn_from(&self, (from, to): (u16, u16), prev: &TankData) -> Option<Tank> {

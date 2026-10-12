@@ -20,13 +20,15 @@ impl BulletModule for Projectile {
   }
 }
 
-#[derive(Default)]
-pub struct Trap;
+pub struct Trap(pub f32);
+impl Trap {
+  pub const FRICTION: f32 = 0.9;
+}
 impl BulletModule for Trap {
   fn on_update(&mut self, bullet: &mut BulletData, ctx: &mut BulletCtx) -> ModuleAction {
     let σ = ctx.σ;
     bullet.vel_apply(σ);
-    bullet.vel.scale(σ.decay(Projectile::FRICTION));
+    bullet.vel.scale(σ.decay(self.0));
 
     ModuleAction::Keep
   }
@@ -38,6 +40,7 @@ pub struct Mend {
 }
 impl Mend {
   pub const PICKUP: Tags = Tags(1 << 0);
+  const ENEMY_SHARE: f32 = 0.4;
 
   pub const fn new(heal: f32) -> Self {
     Self { heal, clear: false }
@@ -61,7 +64,8 @@ impl BulletModule for Mend {
     let Some(tank) = by.tank else { return Contact::Pass };
     if tank != bullet.owner_id || self.clear {
       bullet.health = 0.0;
-      fx.heal(tank, self.heal);
+      let friendly = tank == bullet.owner_id || bullet.team.allied(by.team);
+      fx.heal(tank, if friendly { self.heal } else { self.heal * Self::ENEMY_SHARE });
     }
     Contact::Pass
   }

@@ -43,6 +43,7 @@ export class Tank extends NetEntity {
   public team: number | null = null;
   public vitals: Protocol.Packet.Input.Vitals | null = null;
   public radar: [number, number][] = [];
+  public leader: {x: number; y: number} | null = null;
 
   public healthBar: HealthBar = new HealthBar(HEALTH_MAX);
 
@@ -194,6 +195,23 @@ export class Tank extends NetEntity {
     });
 
     ctx.restore();
+  }
+
+  public static reach(def: Protocol.TankDef): number {
+    let reach = 1;
+    const extend = (origin: {x: number; y: number}, poly: Protocol.IPoly) => {
+      const polyScale = poly.radius / def.bbox.radius;
+      for (const v of poly.vertices) {
+        reach = Math.max(reach, Math.hypot(origin.x + v.x * polyScale, origin.y + v.y * polyScale));
+      }
+    };
+    for (const c of def.cannons) {
+      const mount = c.turret === null ? null : def.turrets[c.turret]?.offset;
+      const dist = mount ? {x: c.dist.x + Math.hypot(mount.x, mount.y), y: c.dist.y} : c.dist;
+      extend(dist, c.bbox);
+      for (const p of c.parts) extend({x: dist.x + p.offset.x, y: dist.y + p.offset.y}, p.bbox);
+    }
+    return reach;
   }
 
   private static cannon(

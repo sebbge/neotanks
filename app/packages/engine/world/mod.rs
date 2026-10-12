@@ -27,6 +27,7 @@ pub struct World {
   sim: sim::Sim,
   leaderboard: Leaderboard,
   teams: FxHashMap<u32, Team>,
+  respawns: FxHashMap<u32, u32>,
   bases: Vec<Base>,
   bases_version: u32,
   fixtures: Vec<Fixture>,
@@ -44,6 +45,7 @@ impl World {
       sim: sim::Sim::new(arena),
       leaderboard: Leaderboard::default(),
       teams: FxHashMap::default(),
+      respawns: FxHashMap::default(),
       bases: layout.bases,
       bases_version: 0,
       fixtures: layout.fixtures,
@@ -57,6 +59,10 @@ impl World {
 
   pub fn alive_players(&self) -> usize {
     self.tanks().filter(|t| t.traits.ranked).count()
+  }
+
+  pub fn leader(&self) -> Option<&Tank> {
+    self.leaderboard.entries.first().and_then(|e| self.tank(e.id))
   }
 
   #[inline]
@@ -147,7 +153,11 @@ impl World {
   }
 
   pub fn take_deaths(&mut self, out: &mut Vec<(u32, sim::Death)>) {
-    out.extend(self.sim.deaths.drain());
+    let rules = &self.mode.rules;
+    for (id, death) in self.sim.deaths.drain() {
+      self.respawns.insert(id, rules.respawn_xp(death.0.xp));
+      out.push((id, death));
+    }
   }
 
   pub fn killer_name(&self, killer: GridEntity) -> Option<String> {

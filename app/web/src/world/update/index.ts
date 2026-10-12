@@ -20,6 +20,7 @@ export class SelfState {
   public fov = 0.55;
   public vitals: Protocol.Packet.Input.Vitals | null = null;
   public radar: [number, number][] = [];
+  public leader: {x: number; y: number} | null = null;
 
   public reset() {
     this.slot = null;
@@ -32,6 +33,7 @@ export class SelfState {
     this.fov = 0.55;
     this.vitals = null;
     this.radar = [];
+    this.leader = null;
   }
 }
 
@@ -146,6 +148,10 @@ export class Updater implements SnapshotSink {
 
   public selfRadar(radar: [number, number][]) {
     this.self.radar = radar;
+  }
+
+  public selfLeader(leader: {x: number; y: number} | null) {
+    this.self.leader = leader;
   }
 
   //

@@ -27,8 +27,14 @@ pub struct WorldRules {
   pub base_damage: f32,
   pub base_push: f32,
   pub bullet_tank_damage: f32,
+  pub leader_arrow: bool,
+  pub respawn_curve: f32,
 }
 impl WorldRules {
+  pub fn respawn_xp(&self, xp: u32) -> u32 {
+    (xp as f32).powf(self.respawn_curve) as u32
+  }
+
   pub fn max_level(&self) -> u8 {
     self.levels.len().clamp(1, u8::MAX as usize) as u8
   }

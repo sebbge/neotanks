@@ -37,6 +37,9 @@ pub mod role {
   pub const DRONES: Tags = Tags(1 << 7);
   pub const BOSS: Tags = Tags(1 << 8);
   pub const SUPPORT: Tags = Tags(1 << 9);
+
+  pub const NAMES: &[&str] =
+    &["spray", "close", "sniper", "heavy", "flank", "melee", "trapper", "drones", "boss", "support"];
 }
 
 struct Standard;
@@ -59,7 +62,7 @@ impl Standard {
     bbox: RPoly::polygon(Self::TRAP_SIZE, 3).starred(),
     health: 2.0,
     lifetime: 8.0,
-    modules: &[mod_!(Trap), mod_!(BasicDamage)],
+    modules: &[mod_!(Trap(Trap::FRICTION)), mod_!(BasicDamage)],
     ..Self::BULLET
   };
 
@@ -91,6 +94,7 @@ impl Standard {
 
   const TANK: TankModel = TankModel {
     mid: 0,
+    class: None,
     traits: TankTraits::PLAYABLE,
     stats: Self::STATS,
     bbox: RPoly::circle(50.0),
@@ -133,13 +137,27 @@ mod b;
 pub use b::*;
 mod c;
 pub use c::*;
-mod dev;
-pub use dev::*;
+mod d;
+pub use d::*;
+mod e;
+pub use e::*;
+mod f;
+pub use f::*;
 mod fixtures;
 pub use fixtures::*;
 
 // ============================ //
 // # utils
+pub struct TankClass;
+impl TankClass {
+  pub const A: Option<ClassDef> = Some(ClassDef { name: "A", rgb: 0x63D471 });
+  pub const B: Option<ClassDef> = Some(ClassDef { name: "B", rgb: 0x4FC3F7 });
+  pub const C: Option<ClassDef> = Some(ClassDef { name: "C", rgb: 0xA56CF2 });
+  pub const D: Option<ClassDef> = Some(ClassDef { name: "D", rgb: 0xFF9F43 });
+  pub const E: Option<ClassDef> = Some(ClassDef { name: "E", rgb: 0xFFD93D });
+  pub const F: Option<ClassDef> = Some(ClassDef { name: "F", rgb: 0xFF6EC7 });
+}
+
 #[allow(unused)]
 pub enum TankFov {
   Nearest,

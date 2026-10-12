@@ -1,6 +1,7 @@
 use super::*;
 // ============================ //
 
+/// ![ArenaCloser](https://localhost:5174/tank/ArenaCloser.png)
 pub struct ArenaCloser;
 impl ArenaCloser {
   pub const PAINT: Paint = Paint::Rgb(0xFFD93D);
@@ -15,6 +16,7 @@ impl ArenaCloser {
 impl TankFactory for ArenaCloser {
   const MODEL: TankModel = TankModel {
     mid: 777,
+    class: TankClass::F,
     traits: TankTraits::special(Self::PAINT).tagged(role::BOSS).rigid(),
     stats: &[],
     bbox: RPoly::circle(150.0),

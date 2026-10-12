@@ -156,7 +156,6 @@ export class UI {
 
   private autoConnect() {
     const url = this.getRegionUrl();
-    console.log(url);
     if (!url) return;
     this.controller.setUrl(url);
     this.controller
@@ -181,6 +180,7 @@ export class UI {
 
   private handleJoin() {
     this.saveLastJoin();
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
     this.onJoin(this.getName());
   }
 
@@ -243,3 +243,5 @@ export {Leaderboard} from './Leaderboard';
 export {DeathScreen} from './DeathScreen';
 export {GameStats} from './GameStats';
 export {Minimap} from './Minimap';
+export {LeaderArrow} from './LeaderArrow';
+export {Vignette} from './Vignette';

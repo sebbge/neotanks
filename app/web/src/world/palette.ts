@@ -12,9 +12,11 @@ export const HEALTH_MID = '#FFB347';
 export const HEALTH_LOW = '#F77D7D';
 export const REGEN = '#F7A8B8';
 
+export const HEALTH_LOW_BELOW = 0.3;
+
 export function healthColor(fraction: number): string {
   if (fraction >= 0.6) return HEALTH_HIGH;
-  if (fraction >= 0.3) return HEALTH_MID;
+  if (fraction >= HEALTH_LOW_BELOW) return HEALTH_MID;
   return HEALTH_LOW;
 }
 

@@ -68,6 +68,8 @@ impl Standard {
     base_damage: 0.0,
     base_push: 0.0,
     bullet_tank_damage: 1.0,
+    leader_arrow: true,
+    respawn_curve: 0.9,
   };
 
   fn shape(pos: Vec2, arena: &Rect) -> Shape {

@@ -34,6 +34,12 @@ impl WorldInfo {
     for def in defs.iter().take(255) {
       buf.u16(def.mid);
       buf.str8(def.name);
+      buf.str8(def.class.map_or("", |c| c.name));
+      buf.u24(def.class.map_or(0, |c| c.rgb));
+      buf.u8(def.tags.len().min(255) as u8);
+      for tag in def.tags.iter().take(255) {
+        buf.str8(tag);
+      }
 
       buf.u8(def.to.len().min(255) as u8);
       for evo in def.to.iter().take(255) {

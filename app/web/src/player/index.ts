@@ -63,6 +63,7 @@ export class Player {
     this.tank.fov = self.fov;
     this.tank.vitals = self.vitals;
     this.tank.radar = self.radar;
+    this.tank.leader = self.leader;
     if (this.death) this.clearDeath();
   }
 

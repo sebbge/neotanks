@@ -47,6 +47,8 @@ pub struct Game {
 }
 
 impl Game {
+  const KILL_NOTICE: f32 = 3.0;
+
   pub fn spawn(gid: &str, mut world: World, rate: Rate, ids: IdSource) -> GameHandle {
     let (tx, rx) = mpsc::channel(256);
 
@@ -160,6 +162,17 @@ impl Game {
     world.take_deaths(&mut self.deaths);
 
     for (victim_id, (victim, killer)) in &self.deaths {
+      if let GridEntity::Tank(killer_id) = *killer
+        && killer_id != *victim_id
+        && self.sessions.contains_key(&killer_id)
+      {
+        let name = if victim.name.is_empty() { "an unnamed tank" } else { &victim.name };
+        let _ = self.players.send_to(
+          killer_id,
+          output::Notify { text: &format!("You killed {name}"), paint: victim.paint, duration: Self::KILL_NOTICE }
+            .encode(),
+        );
+      }
       if self.bots.on_death(*victim_id) {
         continue;
       }

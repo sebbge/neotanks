@@ -23,6 +23,7 @@ export interface SnapshotSink {
   selfFov(fov: number): void;
   selfVitals(vitals: InputPacket.Vitals): void;
   selfRadar(radar: [number, number][]): void;
+  selfLeader(leader: {x: number; y: number} | null): void;
 }
 
 const HEALTH_SCALE = 100 / 255;
@@ -159,6 +160,9 @@ export class InputPacket {
         for (let n = r.varU32(); n > 0; n--) radar.push([r.u8() / 255, r.u8() / 255]);
         sink.selfRadar(radar);
       }
+      if (mask & SelfField.Leader) {
+        sink.selfLeader(r.u8() ? {x: r.varI32() / POS_SCALE, y: r.varI32() / POS_SCALE} : null);
+      }
     }
 
     if (r.remaining !== 0) throw Err.Protocol.InvalidPacket('Trailing bytes in snapshot');
@@ -185,6 +189,11 @@ export class InputPacket {
     for (let i = 0; i < tankDefCount; i++) {
       const kindId = r.u16();
       const name = r.str8();
+      const className = r.str8();
+      const classColor = hexColor(r.u24());
+      const tankClass = className ? {name: className, color: classColor} : null;
+      const tags: string[] = [];
+      for (let t = r.u8(); t > 0; t--) tags.push(r.str8());
       const toCount = r.u8();
       const to: {mId: number; level: number}[] = [];
       for (let f = 0; f < toCount; f++) to.push({mId: r.u16(), level: r.u8()});
@@ -215,7 +224,7 @@ export class InputPacket {
       const turrets: Protocol.TurretDef[] = [];
       for (let t = r.u8(); t > 0; t--) turrets.push({offset: new Vec2(r.f32(), r.f32()), radius: r.f32()});
 
-      tanks.push({mId: kindId, name, to, bbox, cannons, turrets});
+      tanks.push({mId: kindId, name, class: tankClass, tags, to, bbox, cannons, turrets});
     }
 
     return {playerId, tickRate, mode, regenDelay, worldBounds, xpPerLevel, bases, defs: {tanks}};
@@ -316,6 +325,7 @@ export namespace InputPacket {
     Focus: 1 << 4,
     Vitals: 1 << 5,
     Radar: 1 << 6,
+    Leader: 1 << 7,
   } as const;
 
   export interface Pong {

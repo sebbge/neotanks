@@ -104,6 +104,7 @@ pub(super) struct SelfSent {
   fov: Option<u32>,
   vitals: Option<[u32; 4]>,
   radar: Radar,
+  pub(super) leader: Option<[i32; 2]>,
 }
 impl SelfSent {
   pub(super) const S_SLOT: u8 = 1 << 0;
@@ -113,6 +114,7 @@ impl SelfSent {
   pub(super) const S_FOCUS: u8 = 1 << 4;
   pub(super) const S_VITALS: u8 = 1 << 5;
   pub(super) const S_RADAR: u8 = 1 << 6;
+  pub(super) const S_LEADER: u8 = 1 << 7;
 
   pub(super) fn write(
     &mut self,

@@ -1,6 +1,7 @@
 use super::*;
 // ============================ //
 
+/// ![TripleShot](https://localhost:5174/tank/TripleShot.png)
 pub struct TripleShot;
 impl TripleShot {
   const BULLET: BulletModel = BulletModel { damage: 0.7, ..Standard::BULLET };
@@ -8,6 +9,7 @@ impl TripleShot {
 impl TankFactory for TripleShot {
   const MODEL: TankModel = TankModel {
     mid: 3,
+    class: TankClass::B,
     traits: TankTraits::PLAYABLE.tagged(role::SPRAY),
     cannons: &[
       CannonModel { bullet: &Self::BULLET, ..Standard::aimed(-45.0) },
@@ -18,6 +20,7 @@ impl TankFactory for TripleShot {
   };
 }
 
+/// ![QuadTank](https://localhost:5174/tank/QuadTank.png)
 pub struct QuadTank;
 impl QuadTank {
   const BULLET: BulletModel = BulletModel { damage: 0.75, ..Standard::BULLET };
@@ -25,6 +28,7 @@ impl QuadTank {
 impl TankFactory for QuadTank {
   const MODEL: TankModel = TankModel {
     mid: 4,
+    class: TankClass::B,
     traits: TankTraits::PLAYABLE.tagged(role::FLANK),
     cannons: &[
       CannonModel { bullet: &Self::BULLET, ..Standard::aimed(180.0) },
@@ -36,11 +40,12 @@ impl TankFactory for QuadTank {
   };
 }
 
+/// ![TriAngle](https://localhost:5174/tank/TriAngle.png)
 pub struct TriAngle;
 impl TriAngle {
   const THRUST: BulletModel = BulletModel { damage: 0.2, lifetime: 0.5, ..Standard::BULLET };
 
-  const fn thruster(angle: f32) -> CannonModel {
+  pub(super) const fn thruster(angle: f32) -> CannonModel {
     CannonModel {
       dist: Vec2::new(40.0, 0.0),
       secondary: true,
@@ -53,16 +58,19 @@ impl TriAngle {
 impl TankFactory for TriAngle {
   const MODEL: TankModel = TankModel {
     mid: 9,
+    class: TankClass::B,
     traits: TankTraits::PLAYABLE.tagged(role::FLANK.with(role::MELEE)),
     cannons: &[CannonModel { kickback: 0.2, ..Standard::CANNON }, Self::thruster(210.0), Self::thruster(150.0)],
     ..Standard::TANK
   };
 }
 
+/// ![Destroyer](https://localhost:5174/tank/Destroyer.png)
 pub struct Destroyer;
 impl TankFactory for Destroyer {
   const MODEL: TankModel = TankModel {
     mid: 10,
+    class: TankClass::B,
     traits: TankTraits::PLAYABLE.tagged(role::HEAVY),
     cadence: 2.4,
     cannons: &[CannonModel {
@@ -76,6 +84,7 @@ impl TankFactory for Destroyer {
   };
 }
 
+/// ![TwinFlank](https://localhost:5174/tank/TwinFlank.png)
 pub struct TwinFlank;
 impl TwinFlank {
   const BULLET: BulletModel = BulletModel { damage: 0.5, ..Standard::BULLET };
@@ -87,6 +96,7 @@ impl TwinFlank {
 impl TankFactory for TwinFlank {
   const MODEL: TankModel = TankModel {
     mid: 13,
+    class: TankClass::B,
     traits: TankTraits::PLAYABLE.tagged(role::FLANK),
     cannons: &[
       Self::cannon(0.0, -26.0, false),
@@ -98,10 +108,12 @@ impl TankFactory for TwinFlank {
   };
 }
 
+/// ![Assassin](https://localhost:5174/tank/Assassin.png)
 pub struct Assassin;
 impl TankFactory for Assassin {
   const MODEL: TankModel = TankModel {
     mid: 15,
+    class: TankClass::B,
     traits: TankTraits::PLAYABLE.tagged(role::SNIPER),
     fov: TankFov::Far.scale(),
     cadence: 1.2,
@@ -116,6 +128,7 @@ impl TankFactory for Assassin {
   };
 }
 
+/// ![Trapper](https://localhost:5174/tank/Trapper.png)
 pub struct Trapper;
 impl Trapper {
   pub(super) const CANNON: CannonModel = CannonModel {
@@ -129,6 +142,7 @@ impl Trapper {
 impl TankFactory for Trapper {
   const MODEL: TankModel = TankModel {
     mid: 31,
+    class: TankClass::B,
     traits: TankTraits::PLAYABLE.tagged(role::TRAPPER),
     cadence: 0.9,
     cannons: &[Self::CANNON],
@@ -136,24 +150,7 @@ impl TankFactory for Trapper {
   };
 }
 
-pub struct Sentry;
-impl Sentry {
-  const fn launcher(angle: f32) -> CannonModel {
-    CannonModel { angle_offset: Angle::new(angle), bullet: &HTrapper::TRAP, ..Trapper::CANNON }
-  }
-}
-impl TankFactory for Sentry {
-  const MODEL: TankModel = TankModel {
-    mid: 40,
-    traits: TankTraits::PLAYABLE.tagged(role::TRAPPER.with(role::SUPPORT)),
-    cadence: 0.9,
-    modules: standard_mods!(true, mod_!(AutoTurrets::new(Standard::AUTO_SIGHT))),
-    cannons: &[Self::launcher(0.0), Self::launcher(90.0), Self::launcher(180.0), Self::launcher(-90.0)],
-    turrets: &[Standard::AUTO_TURRET],
-    ..Standard::TANK
-  };
-}
-
+/// ![Overseer](https://localhost:5174/tank/Overseer.png)
 pub struct Overseer;
 impl Overseer {
   const DRONE: BulletModel = BulletModel {
@@ -180,6 +177,7 @@ impl Overseer {
 impl TankFactory for Overseer {
   const MODEL: TankModel = TankModel {
     mid: 11,
+    class: TankClass::B,
     traits: TankTraits::PLAYABLE.tagged(role::DRONES),
     fov: TankFov::Near.scale(),
     cadence: 3.6,

@@ -109,7 +109,7 @@ impl World {
     tank.prev_pos = tank.pos;
     tank.serial = self.ids.lock().unwrap().next_serial();
     tank.t_invulnerable = self.rules().spawn_protection;
-    tank.gain_xp(0, self.rules());
+    tank.gain_xp(self.respawns.remove(&id).unwrap_or(0), self.rules());
 
     self.entities.tanks.insert(id, tank);
     // println!("Player {} joined", id);
@@ -118,6 +118,7 @@ impl World {
 
   pub(super) fn remove_tank(&mut self, id: u32) {
     self.teams.remove(&id);
+    self.respawns.remove(&id);
     self.entities.bullets.retain(|_, b| b.owner_id != id);
     self.sim.deaths.remove(&id);
 

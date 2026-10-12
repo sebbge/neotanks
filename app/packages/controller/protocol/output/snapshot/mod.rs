@@ -1,4 +1,4 @@
-use crate::protocol::wire::WireWrite;
+use crate::protocol::{quant::Quant, wire::WireWrite};
 use bytes::{Bytes, BytesMut};
 use engine::entity::{Bullet, Shape, Tank};
 use engine::types::{Rect, Vec2};
@@ -118,7 +118,8 @@ impl Encoder {
     let focus = view.focus(viewpoint.target);
     let tank = world.tank(view.player_id);
     let own_mask = view.sent.write(&mut self.own, slot, focus, tank, world.rules().regen_delay)
-      | self.write_radar(view, world, outer, tick);
+      | self.write_radar(view, world, outer, tick)
+      | self.write_leader(view, world, tick);
 
     let (removals, updates) = (&self.removals, &self.updates);
     let out = &mut self.out;
@@ -181,5 +182,31 @@ impl Encoder {
     }
     self.radar.scan(world, view.player_id, near);
     view.sent.write_radar(&mut self.own, &self.radar)
+  }
+
+  fn write_leader(&mut self, view: &mut ClientView, world: &World, tick: u32) -> u8 {
+    if !tick.is_multiple_of(Radar::EVERY) {
+      return 0;
+    }
+    let leader = world
+      .rules()
+      .leader_arrow
+      .then(|| world.leader())
+      .flatten()
+      .filter(|t| t.id != view.player_id && t.level >= world.rules().max_level())
+      .map(|t| Quant::vec(t.pos));
+    if leader == view.sent.leader {
+      return 0;
+    }
+    match leader {
+      Some([x, y]) => {
+        self.own.u8(1);
+        self.own.var_i32(x);
+        self.own.var_i32(y);
+      }
+      None => self.own.u8(0),
+    }
+    view.sent.leader = leader;
+    view::SelfSent::S_LEADER
   }
 }

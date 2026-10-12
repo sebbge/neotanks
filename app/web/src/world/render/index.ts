@@ -5,7 +5,7 @@ import {Rect} from '@/types';
 
 import {type Entities, Tank, Shape} from '@/world/entity';
 
-import {XPBar, Leaderboard, GameStats, Minimap} from '@/ui';
+import {XPBar, Leaderboard, GameStats, Minimap, LeaderArrow, Vignette} from '@/ui';
 
 import {Canvas} from './canvas';
 import {Player} from '@/player';
@@ -41,6 +41,8 @@ export class Renderer {
   private leaderboard: Leaderboard;
   private gameStats: GameStats;
   private minimap: Minimap;
+  private leaderArrow = new LeaderArrow();
+  private vignette = new Vignette();
 
   private readonly DEBUG_MODE: boolean = false; //DEBUG
 
@@ -335,7 +337,9 @@ export class Renderer {
     //
 
     const localTank = player.getTank();
+    this.vignette.render(this.canvas, localTank, dt);
     if (!localTank) return;
+    this.leaderArrow.render(this.canvas, localTank, dt);
     this.xpBar.render(this.canvas, localTank, dt);
 
     const counts = {

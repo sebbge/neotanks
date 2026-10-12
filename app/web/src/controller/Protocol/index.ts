@@ -43,9 +43,15 @@ export namespace Protocol {
     mId: number;
     level: number;
   }
+  export interface TankClass {
+    name: string;
+    color: string;
+  }
   export interface TankDef {
     mId: number;
     name: string;
+    class: TankClass | null;
+    tags: string[];
     to: Evolution[];
     bbox: RPoly;
     cannons: CannonDef[];

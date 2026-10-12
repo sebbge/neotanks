@@ -1,6 +1,6 @@
 import type {Plugin} from 'vite';
 
-const REGIONS = {
+export const REGIONS = {
   local: {
     url: 'ws://localhost:3001',
     lobbies: [
