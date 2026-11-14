@@ -2,6 +2,7 @@ import type {Plugin} from 'vite';
 
 export const REGIONS = {
   local: {
+    name: 'Local',
     url: 'ws://localhost:3001',
     lobbies: [
       {

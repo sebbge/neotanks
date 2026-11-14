@@ -45,8 +45,7 @@ export class CustomSelect {
 
   public refresh() {
     const selected = this.select.options[this.select.selectedIndex];
-    const label = this.trigger.querySelector('.cs-label')!;
-    label.textContent = selected ? selected.textContent || '' : '';
+    CustomSelect.fill(this.trigger.querySelector('.cs-label')!, selected);
 
     this.dropdown.innerHTML = '';
 
@@ -55,7 +54,7 @@ export class CustomSelect {
       const item = document.createElement('div');
       item.className = 'cs-option';
       if (i === this.select.selectedIndex) item.classList.add('selected');
-      item.textContent = opt.textContent || '';
+      CustomSelect.fill(item, opt);
       item.dataset.value = opt.value;
 
       item.addEventListener('click', (e) => {
@@ -68,6 +67,19 @@ export class CustomSelect {
 
       this.dropdown.appendChild(item);
     }
+  }
+
+  private static fill(el: Element, opt: HTMLOptionElement | undefined) {
+    el.replaceChildren();
+    if (!opt) return;
+    if (opt.dataset.icon) {
+      const icon = document.createElement('img');
+      icon.className = 'cs-icon';
+      icon.src = opt.dataset.icon;
+      icon.alt = '';
+      el.appendChild(icon);
+    }
+    el.append(opt.textContent || '');
   }
 
   private toggle() {

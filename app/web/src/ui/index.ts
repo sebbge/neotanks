@@ -16,6 +16,8 @@ interface Lobby {
 }
 
 interface Region {
+  name: string;
+  icon?: string;
   url: string;
   lobbies: Lobby[];
 }
@@ -102,9 +104,11 @@ export class UI {
     const saved = this.lastJoin.region;
 
     for (const key of keys) {
+      const region = this.master[key]!;
       const opt = document.createElement('option');
       opt.value = key;
-      opt.textContent = key.charAt(0).toUpperCase() + key.slice(1);
+      opt.textContent = region.name;
+      if (region.icon) opt.dataset.icon = region.icon;
       this.regionSelect.appendChild(opt);
     }
 
