@@ -1,0 +1,21 @@
+name: neotanks
+
+services:
+  server:
+    image: ghcr.io/sebbge/neotanks-server:${TAG:-latest}
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    mem_limit: 512m
+    networks:
+      edge:
+        aliases: [neotanks]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+
+networks:
+  edge:
+    external: true

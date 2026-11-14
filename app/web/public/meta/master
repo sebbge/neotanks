@@ -1,0 +1,13 @@
+{
+  "us-east": {
+    "name": "US East",
+    "icon": "/flags/us.svg",
+    "url": "wss://neotanks.hexakor.com",
+    "lobbies": [
+      {"id": "ffa", "name": "FFA"},
+      {"id": "t2", "name": "2 Teams"},
+      {"id": "t4", "name": "4 Teams"},
+      {"id": "dom", "name": "Domination"}
+    ]
+  }
+}

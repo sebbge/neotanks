@@ -1,0 +1,3 @@
+neotanks.hexakor.com {
+	reverse_proxy neotanks:3001
+}
