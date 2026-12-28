@@ -48,7 +48,6 @@ jobs:
 
   deploy:
     needs: image
-    if: vars.DEPLOY_HOST != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +65,7 @@ jobs:
 
       - name: deploy
         env:
-          TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+          TARGET: ${{ vars.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
         run: |
           ssh "$TARGET" "mkdir -p /opt/neotanks"
           scp deploy/docker-compose.yml "$TARGET:/opt/neotanks/"

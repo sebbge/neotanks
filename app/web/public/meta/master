@@ -2,7 +2,7 @@
   "us-east": {
     "name": "US East",
     "icon": "/flags/us.svg",
-    "url": "wss://neotanks.hexakor.com",
+    "url": "wss://neotanks.sebbge.com",
     "lobbies": [
       {"id": "ffa", "name": "FFA"},
       {"id": "t2", "name": "2 Teams"},
