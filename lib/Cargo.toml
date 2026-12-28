@@ -1,11 +1,5 @@
 [workspace]
-members = [
-    "app/packages/engine",
-    "app/packages/domain",
-    "app/packages/controller",
-    "app/packages/console",
-    "app/packages/server",
-]
+members = ["engine", "domain", "controller", "console", "server"]
 resolver = "3"
 
 [workspace.package]

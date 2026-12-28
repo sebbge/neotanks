@@ -1,10 +1,10 @@
 [package]
-name = "newtanks-server"
+name = "neotanks-server"
 version.workspace = true
 edition.workspace = true
 
 [[bin]]
-name = "newtanks-server"
+name = "neotanks-server"
 path = "main.rs"
 
 [dependencies]

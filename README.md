@@ -10,7 +10,7 @@ Inspired by [diep.io](https://diep.io) and other .io games.
 
 ## Play
 
-Try it at [neotanks.pages.dev](https://neotanks.pages.dev). The live version is deployed from the `showcase` branch.
+Try it at [neotanks.pages.dev](https://neotanks.pages.dev).
 
 ## Roadmap
 

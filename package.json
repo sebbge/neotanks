@@ -1,7 +1,0 @@
-{
-  "name": "newtanks",
-  "private": true,
-  "workspaces": [
-    "app/web"
-  ]
-}

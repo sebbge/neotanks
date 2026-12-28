@@ -2,10 +2,9 @@ name: server
 
 on:
   push:
-    branches: [showcase]
+    branches: [main]
     paths:
-      - 'Cargo.toml'
-      - 'app/packages/**'
+      - 'lib/**'
       - 'deploy/**'
       - '.github/workflows/server.yml'
   workflow_dispatch:
@@ -36,8 +35,7 @@ jobs:
 
       - uses: docker/build-push-action@v6
         with:
-          context: .
-          file: deploy/Dockerfile
+          context: lib
           platforms: linux/amd64
           push: true
           tags: |

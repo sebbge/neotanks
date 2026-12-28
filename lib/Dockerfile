@@ -4,19 +4,17 @@ ENV CARGO_TARGET_DIR=/target
 WORKDIR /src
 
 FROM chef AS recipe
-COPY Cargo.toml ./
-COPY app/packages app/packages
+COPY . .
 RUN cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS builder
 COPY --from=recipe /src/recipe.json recipe.json
 RUN cargo chef cook --release --recipe-path recipe.json
-COPY Cargo.toml ./
-COPY app/packages app/packages
-RUN cargo build --release -p newtanks-server \
-  && cp /target/release/newtanks-server /newtanks-server
+COPY . .
+RUN cargo build --release --locked -p neotanks-server \
+  && cp /target/release/neotanks-server /neotanks-server
 
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=builder /newtanks-server /newtanks-server
+COPY --from=builder /neotanks-server /neotanks-server
 EXPOSE 3001
-ENTRYPOINT ["/newtanks-server"]
+ENTRYPOINT ["/neotanks-server"]
