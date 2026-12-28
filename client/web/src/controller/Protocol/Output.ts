@@ -1,8 +1,8 @@
+import type {Vec2} from '@/types';
+
 import {Writer, type Bytes} from './Wire';
 
 export class OutputPacket {
-  private move = (v: number) => (v < -0.5 ? 0b00 : v > 0.5 ? 0b10 : 0b01);
-
   public ping(): Bytes {
     return new Writer(1).u8(OutputPacket.Opcode.Ping).bytes();
   }
@@ -12,13 +12,16 @@ export class OutputPacket {
   }
 
   public input(p: OutputPacket.Input): Bytes {
+    const {Flag} = OutputPacket;
+    const moving = p.move.x !== 0 || p.move.y !== 0;
     const flags =
-      (this.move(p.x) & 0b11) |
-      ((this.move(p.y) & 0b11) << 2) |
-      (p.leftClick ? 16 : 0) |
-      (p.rightClick ? 32 : 0) |
-      (p.auto ? 64 : 0);
-    return new Writer(12).u8(OutputPacket.Opcode.Input).u8(flags).varI32(p.dx).varI32(p.dy).bytes();
+      (moving ? Flag.Move : 0) |
+      (p.leftClick ? Flag.Left : 0) |
+      (p.rightClick ? Flag.Right : 0) |
+      (p.auto ? Flag.Auto : 0);
+    const out = new Writer(13).u8(OutputPacket.Opcode.Input).u8(flags);
+    if (moving) out.u8(Math.round((Math.atan2(p.move.y, p.move.x) / (Math.PI * 2)) * 256));
+    return out.varI32(p.dx).varI32(p.dy).bytes();
   }
 
   public upgrade(p: OutputPacket.Upgrade): Bytes {
@@ -43,12 +46,13 @@ export namespace OutputPacket {
     Lobby: 0x05,
   } as const;
 
+  export const Flag = {Move: 1 << 0, Left: 1 << 1, Right: 1 << 2, Auto: 1 << 3} as const;
+
   export interface Join {
     name: string;
   }
   export interface Input {
-    x: number;
-    y: number;
+    move: Vec2;
     dx: number;
     dy: number;
     leftClick: boolean;

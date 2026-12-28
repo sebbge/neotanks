@@ -1,10 +1,12 @@
+use super::quant::Quant;
 use super::wire::Reader;
+use engine::types::Vec2;
 
 #[derive(Debug, PartialEq)]
 pub enum ClientMessage {
   Ping,
   Join { name: String },
-  Input { x: f32, y: f32, left: bool, right: bool, auto: bool, dx: i32, dy: i32 },
+  Input { mov: Vec2, left: bool, right: bool, auto: bool, dx: i32, dy: i32 },
   Upgrade { stat: u8 },
   Evolve { mid: u16 },
   Lobby { gid: String },
@@ -17,6 +19,11 @@ impl ClientMessage {
   const EVOLVE: u8 = 0x04;
   const LOBBY: u8 = 0x05;
 
+  const MOVE: u8 = 1 << 0;
+  const LEFT: u8 = 1 << 1;
+  const RIGHT: u8 = 1 << 2;
+  const AUTO: u8 = 1 << 3;
+
   pub const MAX_NAME_CHARS: usize = 24; //todo(23)
 
   pub fn decode(data: &[u8]) -> Option<Self> {
@@ -26,16 +33,13 @@ impl ClientMessage {
       Self::JOIN => Self::Join { name: Self::sanitize_name(r.str8()?) },
       Self::INPUT => {
         let flags = r.u8()?;
-        let dx = r.var_i32()?;
-        let dy = r.var_i32()?;
         Self::Input {
-          x: Self::axis(flags & 0b11),
-          y: Self::axis((flags >> 2) & 0b11),
-          left: flags & (1 << 4) != 0,
-          right: flags & (1 << 5) != 0,
-          auto: flags & (1 << 6) != 0,
-          dx,
-          dy,
+          mov: if flags & Self::MOVE != 0 { Quant::direction(r.u8()?) } else { Vec2::ZERO },
+          left: flags & Self::LEFT != 0,
+          right: flags & Self::RIGHT != 0,
+          auto: flags & Self::AUTO != 0,
+          dx: r.var_i32()?,
+          dy: r.var_i32()?,
         }
       }
       Self::UPGRADE => Self::Upgrade { stat: r.u8()? },
@@ -44,15 +48,6 @@ impl ClientMessage {
       _ => return None,
     };
     r.is_empty().then_some(msg)
-  }
-
-  #[inline]
-  fn axis(bits: u8) -> f32 {
-    match bits {
-      0b00 => -1.0,
-      0b10 => 1.0,
-      _ => 0.0,
-    }
   }
 
   fn sanitize_name(raw: &str) -> String {
@@ -70,14 +65,18 @@ mod tests {
   fn input_decode() {
     let mut buf = BytesMut::new();
     buf.u8(ClientMessage::INPUT);
-    buf.u8((0b10 << 2) | (1 << 4));
+    buf.u8(ClientMessage::MOVE | ClientMessage::LEFT);
+    buf.u8(96);
     buf.var_i32(-300);
     buf.var_i32(5);
-    let input = ClientMessage::Input { x: -1.0, y: 1.0, left: true, right: false, auto: false, dx: -300, dy: 5 };
+    let mov = Quant::direction(96);
+    let input = ClientMessage::Input { mov, left: true, right: false, auto: false, dx: -300, dy: 5 };
     assert_eq!(ClientMessage::decode(&buf), Some(input));
 
     buf.u8(0);
     assert_eq!(ClientMessage::decode(&buf), None);
+    let still = ClientMessage::Input { mov: Vec2::ZERO, left: false, right: false, auto: false, dx: 0, dy: 0 };
+    assert_eq!(ClientMessage::decode(&[ClientMessage::INPUT, 0, 0, 0]), Some(still));
     assert_eq!(ClientMessage::decode(&[ClientMessage::INPUT, 0]), None);
     assert_eq!(ClientMessage::decode(&[]), None);
     assert_eq!(ClientMessage::decode(&[0xEE]), None);

@@ -25,19 +25,16 @@ export const REGIONS = {
   },
 };
 
-const routes: Record<string, unknown> = {
-  '/meta/master': REGIONS,
-};
-
 export function apiPlugin(): Plugin {
   return {
     name: 'api',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const data = routes[req.url!];
-        if (data === undefined) return next();
+        if (req.url !== '/meta/master') return next();
+        const {hostname} = new URL(`http://${req.headers.host}`);
+        const local = {...REGIONS.local, url: REGIONS.local.url.replace('localhost', hostname)};
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(data));
+        res.end(JSON.stringify({...REGIONS, local}));
       });
     },
   };

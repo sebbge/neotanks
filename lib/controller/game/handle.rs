@@ -7,7 +7,7 @@ use engine::types::Vec2;
 use engine::world::WorldCommand;
 
 use std::sync::Arc;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 pub type GameTx = mpsc::Sender<ClientInputCommand>;
 
@@ -50,8 +50,7 @@ impl GameHandle {
       ClientMessage::Join { name } => {
         let _ = self.tx.send(ClientInputCommand::World(WorldCommand::Join { id, name })).await;
       }
-      ClientMessage::Input { x, y, left, right, auto, dx, dy } => {
-        let mov = Vec2::new(x, y);
+      ClientMessage::Input { mov, left, right, auto, dx, dy } => {
         let aim = Vec2::new(dx as f32, dy as f32);
         let _ = self.tx.send(ClientInputCommand::World(WorldCommand::Input { id, mov, aim, left, right, auto })).await;
       }
@@ -76,7 +75,9 @@ impl GameHandle {
   }
 
   pub async fn disconnect(&self, id: u32) {
-    let _ = self.tx.send(ClientInputCommand::Disconnect { id }).await;
+    let (done, gone) = oneshot::channel();
+    let _ = self.tx.send(ClientInputCommand::Disconnect { id, done }).await;
+    let _ = gone.await;
   }
 }
 

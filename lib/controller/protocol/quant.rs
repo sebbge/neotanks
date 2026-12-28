@@ -1,10 +1,11 @@
-use engine::types::Vec2;
+use engine::types::{Angle, Vec2};
 use std::f32::consts::TAU;
 
 pub struct Quant;
 impl Quant {
   const POS_SCALE: f32 = 8.0;
   const ANGLE_SCALE: f32 = 65536.0;
+  const DIRECTION_SCALE: f32 = 256.0;
   const RADIUS_SCALE: f32 = 8.0;
   const FOV_SCALE: f32 = 10000.0;
 
@@ -22,6 +23,11 @@ impl Quant {
   #[inline]
   pub fn angle(radians: f32) -> u16 {
     ((radians / TAU).rem_euclid(1.0) * Self::ANGLE_SCALE).round() as u32 as u16
+  }
+
+  #[inline]
+  pub fn direction(v: u8) -> Vec2 {
+    Vec2::from_angle(Angle::radians(v as f32 / Self::DIRECTION_SCALE * TAU))
   }
 
   #[inline]
@@ -62,5 +68,14 @@ mod tests {
     assert_eq!(Quant::health(80.0, 50.0), u8::MAX);
     assert_eq!(Quant::health(0.0, 50.0), 0);
     assert_eq!(Quant::health(10.0, 0.0), 0);
+  }
+
+  #[test]
+  fn direction_keeps_its_angle() {
+    for v in 0..=u8::MAX {
+      let angle = Quant::angle(Quant::direction(v).angle());
+      let error = angle.wrapping_sub((v as u16) << 8) as i16;
+      assert!(error.abs() <= 1, "direction {v} became {angle}");
+    }
   }
 }

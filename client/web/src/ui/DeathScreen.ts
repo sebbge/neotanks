@@ -1,5 +1,4 @@
 import type {Protocol} from '@/controller/Protocol';
-import type {Inputs} from '@/player';
 import type {Canvas} from '@/world/render';
 
 const FONT = {fontFamily: 'Fredoka, Arial', fontWeight: 'bold'} as const;
@@ -12,6 +11,7 @@ const BUTTON_W = 220;
 const BUTTON_H = 56;
 const BUTTON_RADIUS = 14;
 const BUTTON_OFFSET_Y = 110;
+const BUTTON_BOTTOM = 200;
 const BUTTON_COLOR = '#7ADB6E';
 
 const STAT_GAP = 210;
@@ -22,33 +22,28 @@ export class DeathScreen {
   private shown: Protocol.Packet.Input.Death | null = null;
   private fade = 0;
   private hover = 0;
-  private armed = false;
 
-  constructor(
-    private inputs: Inputs,
-    private onRespawn: () => void
-  ) {}
+  constructor(private onRespawn: () => void) {}
 
   public render(canvas: Canvas, death: Protocol.Packet.Input.Death, dt: number): void {
     if (death !== this.shown) {
       this.shown = death;
       this.fade = 0;
       this.hover = 0;
-      this.armed = false;
     }
     this.fade = Math.min(1, this.fade + FADE_SPEED * dt);
 
     const ctx = canvas.getCtx();
-    const {width, height} = canvas.getDimensions();
+    const {width, height} = canvas.hud;
     const centerX = width / 2;
 
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    canvas.hud.begin();
     ctx.globalAlpha = this.fade;
 
     this.shade(ctx, width, height);
     this.title(canvas, death, centerX, height * 0.17);
-    this.button(canvas, centerX, height / 2 + BUTTON_OFFSET_Y, dt);
+    this.button(canvas, centerX, Math.min(height / 2 + BUTTON_OFFSET_Y, height - BUTTON_BOTTOM), dt);
     this.stats(canvas, death, centerX, height - 110);
 
     ctx.restore();
@@ -75,15 +70,9 @@ export class DeathScreen {
     const ctx = canvas.getCtx();
     const left = x - BUTTON_W / 2;
     const top = y - BUTTON_H / 2;
-    const {x: mx, y: my} = this.inputs.mousePos;
-    const over = mx >= left && mx <= left + BUTTON_W && my >= top && my <= top + BUTTON_H;
 
-    canvas.getElement().style.cursor = over ? 'pointer' : 'default';
-    if (!this.inputs.leftClick) this.armed = true;
-    if (over && this.armed && this.inputs.leftClick) {
-      this.inputs.leftClick = false;
-      this.onRespawn();
-    }
+    canvas.getElement().style.cursor = 'default';
+    const over = canvas.hud.spot(left, top, BUTTON_W, BUTTON_H, this.onRespawn);
 
     this.hover += ((over ? 1 : 0) - this.hover) * Math.min(1, HOVER_SPEED * dt);
     const scale = 1 + this.hover * 0.05;
@@ -102,6 +91,7 @@ export class DeathScreen {
     canvas.drawText(ctx, 'Respawn', 0, 1, 26, 5, FONT, '#FFFFFF', canvas.darkenColor(BUTTON_COLOR, 0.45));
     ctx.restore();
 
+    if (canvas.hud.touch) return;
     canvas.drawText(ctx, 'or press ENTER', x, y + BUTTON_H / 2 + 24, 14, 3, LABEL_FONT, '#EEEEEE', '#333');
   }
 

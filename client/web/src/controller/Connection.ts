@@ -4,8 +4,8 @@ type Handler = (data: ArrayBuffer) => void;
 export class Connection {
   private ws: WebSocket | null = null;
 
-  private connected = false;
   private attempts = 0;
+  private retry: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private url: string,
@@ -21,39 +21,39 @@ export class Connection {
   }
 
   public isConnected(): boolean {
-    return this.connected;
+    return this.ws?.readyState === WebSocket.OPEN;
   }
 
   public async connect(): Promise<boolean> {
+    clearTimeout(this.retry);
     return new Promise((resolve, reject) => {
-      this.ws = new WebSocket(this.url);
-      this.ws.binaryType = 'arraybuffer';
+      const ws = new WebSocket(this.url);
+      ws.binaryType = 'arraybuffer';
+      this.ws = ws;
 
       let settled = false;
 
-      this.ws.onopen = () => {
+      ws.onopen = () => {
         if (settled) return;
         settled = true;
 
-        this.connected = true;
         this.attempts = 0;
         resolve(true);
       };
 
-      this.ws.onmessage = (event) => {
+      ws.onmessage = (event) => {
         if (event.data instanceof ArrayBuffer) this.handle(event.data);
       };
 
-      this.ws.onclose = () => {
-        this.connected = false;
+      ws.onclose = () => {
         if (!settled) {
           settled = true;
           reject(new Error('Connection closed before open'));
         }
-        this.reconnect();
+        if (this.ws === ws) this.reconnect();
       };
 
-      this.ws.onerror = (error) => {
+      ws.onerror = (error) => {
         if (settled) return;
         settled = true;
         reject(error);
@@ -63,7 +63,7 @@ export class Connection {
 
   private reconnect(): void {
     this.attempts++;
-    setTimeout(() => this.connect().catch(() => {}), 3000);
+    this.retry = setTimeout(() => this.connect().catch(() => {}), 3000);
   }
 
   public send(data: Bytes): boolean {
@@ -75,9 +75,6 @@ export class Connection {
   }
 
   public disconnect(): void {
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
-    }
+    this.ws?.close();
   }
 }

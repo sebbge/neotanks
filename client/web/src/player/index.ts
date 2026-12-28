@@ -1,9 +1,9 @@
 import type {Protocol} from '@/controller/Protocol';
 import type {Canvas} from '@/world/render';
 
-import {Vec2} from '@/types';
 import type {World} from '@/world';
 import type {Tank} from '@/world/entity';
+import {Inputs} from './inputs';
 
 export class Player {
   private id: number | null = null;
@@ -67,61 +67,17 @@ export class Player {
     if (this.death) this.clearDeath();
   }
 
-  public buildInput(canvas: Canvas): Protocol.Packet.Output.Input | null {
+  public buildInput(canvas: Canvas, def: Protocol.TankDef | undefined): Protocol.Packet.Output.Input | null {
     if (!this.tank) return null;
 
-    let moveX = 0;
-    let moveY = 0;
-    if (this.inputs.keys.has('KeyW') || this.inputs.keys.has('ArrowUp')) moveY -= 1;
-    if (this.inputs.keys.has('KeyS') || this.inputs.keys.has('ArrowDown')) moveY += 1;
-    if (this.inputs.keys.has('KeyA') || this.inputs.keys.has('ArrowLeft')) moveX -= 1;
-    if (this.inputs.keys.has('KeyD') || this.inputs.keys.has('ArrowRight')) moveX += 1;
-
-    const mouseWorldPos = canvas.camera.screenToWorld(this.inputs.mousePos.x, this.inputs.mousePos.y);
-    const dx = Math.round(mouseWorldPos.x - this.tank.pos.x);
-    const dy = Math.round(mouseWorldPos.y - this.tank.pos.y);
+    const {move, aim, fire, alt, auto} = this.inputs.read(canvas, this.tank.pos, def);
+    const dx = Math.round(aim.x);
+    const dy = Math.round(aim.y);
 
     if (dx !== 0 || dy !== 0) this.tank.tAngle = Math.atan2(dy, dx);
 
-    return {
-      x: moveX,
-      y: moveY,
-      dx,
-      dy,
-      leftClick: this.inputs.leftClick,
-      rightClick: this.inputs.rightClick,
-      auto: this.inputs.auto,
-    };
+    return {move, dx, dy, leftClick: fire, rightClick: alt, auto};
   }
 }
 
-export class Inputs {
-  public keys: Set<string> = new Set();
-  public mousePos: Vec2 = Vec2.zero();
-  public leftClick = false;
-  public rightClick = false;
-  public auto = false;
-
-  public setup(canvas: Canvas, onKey: (e: KeyboardEvent) => void): void {
-    canvas.getElement().addEventListener('mousemove', (e) => {
-      this.mousePos = canvas.camera.screenToCanvas(e.clientX, e.clientY);
-    });
-    canvas.getElement().addEventListener('mousedown', (e) => {
-      if (e.button === 0) this.leftClick = true;
-      if (e.button === 2) this.rightClick = true;
-    });
-    canvas.getElement().addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.leftClick = false;
-      if (e.button === 2) this.rightClick = false;
-    });
-    canvas.getElement().addEventListener('contextmenu', (e) => e.preventDefault());
-
-    // keyboard
-    window.addEventListener('keydown', (e) => {
-      this.keys.add(e.code);
-      onKey(e);
-    });
-
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-  }
-}
+export type {Inputs};

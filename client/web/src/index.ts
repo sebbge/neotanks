@@ -3,7 +3,8 @@ import type {Protocol, SnapshotSink} from '@/controller/Protocol';
 import {Controller} from '@/controller';
 import {World} from './world';
 import {Player} from './player';
-import {UI, StatPanel} from './ui';
+import {UI, Stats} from './ui';
+import {Tank} from './world/entity';
 import {paintColor} from './world/palette';
 
 export const SYNC_BASE_FOV = 0.55;
@@ -32,14 +33,13 @@ export class Game {
         this.world.render.toggleStats();
       }
       if (e.code === 'KeyE' && !e.repeat && this.state === Game.State.Playing) {
-        const auto = (this.player.inputs.auto = !this.player.inputs.auto);
-        this.ui.notify(auto ? 'Auto mode: ON' : 'Auto mode: OFF');
+        this.ui.toggleAuto();
       }
 
       // stats
       const tank = this.player.getTank();
       if (tank && e.key >= '1' && e.key <= '8') {
-        const stat = StatPanel.available(tank)[parseInt(e.key) - 1];
+        const stat = Stats.available(tank)[parseInt(e.key) - 1];
         if (stat !== undefined) this.controller.upgradeStat(stat);
       }
     });
@@ -152,6 +152,7 @@ export class Game {
     if (this.state === Game.State.Ready && localTank) this.state = Game.State.Playing;
 
     const net = {
+      region: this.ui.getRegionName(),
       latency: this.controller.latency,
       avgPacketSize: this.controller.avgPacketSize,
       bytesPerSec: this.controller.bytesPerSec,
@@ -161,12 +162,10 @@ export class Game {
     if (this.state === Game.State.Playing) {
       this.ui.setVisible(false);
 
+      const def = localTank ? this.world.render.defOf(localTank.kindId) : undefined;
       if (localTank) {
-        const input = this.player.buildInput(this.world.render.canvas);
-        if (input) {
-          if (this.ui.capturesPointer()) input.leftClick = false;
-          this.controller.input(input);
-        }
+        const input = this.player.buildInput(this.world.render.canvas, def);
+        if (input) this.controller.input(input);
         this.world.spectate(dt, localTank.pos, localTank.fov);
       } else this.world.spectateFocus(dt, SYNC_READY_FOV);
 
@@ -174,6 +173,7 @@ export class Game {
 
       const death = this.player.getDeath();
       if (localTank) {
+        this.ui.renderTouch(this.world.render.canvas, Tank.hasDrones(def));
         this.ui.renderEvolution(this.world.render.canvas, localTank, this.world.render.defs.get(), dt);
         this.ui.renderStats(this.world.render.canvas, localTank, dt);
       } else if (death) {

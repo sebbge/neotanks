@@ -5,9 +5,10 @@ import type {Inputs} from '@/player';
 import type {Tank} from '@/world/entity';
 import {EvolutionUI} from './Evolutions';
 import {DeathScreen} from './DeathScreen';
-import {StatPanel} from './StatPanel';
+import {Stats} from './stats';
 import {CustomSelect} from './CustomSelect';
 import {Notice} from './Notice';
+import {TouchControls} from './TouchControls';
 import {Theme} from '@/theme';
 
 interface Lobby {
@@ -40,8 +41,9 @@ export class UI {
   private lobbySelect: HTMLSelectElement;
 
   private evolutionUI: EvolutionUI;
-  private statPanel: StatPanel;
+  private stats: Stats;
   private deathScreen: DeathScreen;
+  private touchControls: TouchControls;
   private notice = new Notice();
   private regionCS: CustomSelect;
   private lobbyCS: CustomSelect;
@@ -50,7 +52,7 @@ export class UI {
 
   constructor(
     private controller: Controller,
-    inputs: Inputs,
+    private inputs: Inputs,
     private onJoin: (name: string) => void,
     onRespawn: () => void
   ) {
@@ -61,9 +63,10 @@ export class UI {
     this.lobbySelect = document.getElementById('lobby-select') as HTMLSelectElement;
     this.nameInput.value = this.lastJoin.name ?? '';
 
-    this.evolutionUI = new EvolutionUI(controller, inputs);
-    this.statPanel = new StatPanel(controller, inputs);
-    this.deathScreen = new DeathScreen(inputs, onRespawn);
+    this.evolutionUI = new EvolutionUI(controller);
+    this.stats = new Stats(controller);
+    this.deathScreen = new DeathScreen(onRespawn);
+    this.touchControls = new TouchControls(inputs, () => this.toggleAuto());
 
     this.regionCS = new CustomSelect(this.regionSelect);
     this.lobbyCS = new CustomSelect(this.lobbySelect);
@@ -178,14 +181,30 @@ export class UI {
     return region.url;
   }
 
+  public getRegionName(): string {
+    const url = this.controller.getUrl();
+    return Object.values(this.master).find((region) => region.url === url)?.name ?? '';
+  }
+
   public getLobbyId(): string {
     return this.lobbySelect.value;
   }
 
   private handleJoin() {
     this.saveLastJoin();
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    this.enterFullscreen();
     this.onJoin(this.getName());
+  }
+
+  private async enterFullscreen() {
+    if (document.fullscreenElement) return;
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const orientation = screen.orientation as ScreenOrientation & {lock?: (to: 'landscape') => Promise<void>};
+    if (touch && !orientation?.lock) return;
+    try {
+      await document.documentElement.requestFullscreen();
+      if (touch) await orientation.lock?.('landscape');
+    } catch {}
   }
 
   public getName(): string {
@@ -217,11 +236,21 @@ export class UI {
   }
 
   public renderStats(canvas: Canvas, tank: Tank, dt: number) {
-    this.statPanel.render(canvas, tank, dt);
+    this.stats.render(canvas, tank, dt);
   }
 
   public renderDeath(canvas: Canvas, death: Protocol.Packet.Input.Death, dt: number) {
+    this.stats.reset();
     this.deathScreen.render(canvas, death, dt);
+  }
+
+  public renderTouch(canvas: Canvas, drones: boolean) {
+    this.touchControls.render(canvas, drones);
+  }
+
+  public toggleAuto() {
+    const auto = (this.inputs.auto = !this.inputs.auto);
+    this.notify(auto ? 'Auto mode: ON' : 'Auto mode: OFF');
   }
 
   public notify(text: string, color?: string, duration?: number) {
@@ -235,14 +264,10 @@ export class UI {
   public renderNotice(canvas: Canvas, dt: number) {
     this.notice.render(canvas, dt);
   }
-
-  public capturesPointer(): boolean {
-    return this.evolutionUI.capturesPointer() || this.statPanel.capturesPointer();
-  }
 }
 
 export {XPBar} from './XPBar';
-export {StatPanel} from './StatPanel';
+export {Stats} from './stats';
 export {Leaderboard} from './Leaderboard';
 export {DeathScreen} from './DeathScreen';
 export {GameStats} from './GameStats';

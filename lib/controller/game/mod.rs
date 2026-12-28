@@ -112,7 +112,10 @@ impl Game {
         }
       }
       ClientInputCommand::Connect { player } => self.handle_connect(player),
-      ClientInputCommand::Disconnect { id } => self.handle_disconnect(id),
+      ClientInputCommand::Disconnect { id, done } => {
+        self.handle_disconnect(id);
+        let _ = done.send(());
+      }
       ClientInputCommand::Bots(cmd) => self.bots.command(cmd),
     }
   }

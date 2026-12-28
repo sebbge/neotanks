@@ -51,6 +51,10 @@ export class Renderer {
     this.defsById = new Map(defs.tanks.map((d) => [d.mId, d]));
   }
 
+  public defOf(mid: number): Protocol.TankDef | undefined {
+    return this.defsById.get(mid);
+  }
+
   public setXpTable(table: number[]) {
     this.xpTable = table;
     this.xpBar.setTable(table);
@@ -133,6 +137,22 @@ export class Renderer {
     }
   }
 
+  private aimLine(tank: Tank | null) {
+    if (!tank || !this.canvas.hud.touch) return;
+    const ctx = this.canvas.getCtx();
+    const {width, height} = this.canvas.getDimensions();
+    const {grid, gridAlpha} = Theme.palette;
+    const {x, y} = this.canvas.camera.worldToScreen(tank.pos);
+    const reach = Math.hypot(width, height);
+
+    ctx.strokeStyle = `rgba(${grid}, ${gridAlpha})`;
+    ctx.lineWidth = this.canvas.camera.lineWidth(5);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(tank.angle) * reach, y + Math.sin(tank.angle) * reach);
+    ctx.stroke();
+  }
+
   public entity(bounds: Rect | null, renderTick: number, dt: number): void {
     const ctx = this.canvas.getCtx();
 
@@ -149,16 +169,16 @@ export class Renderer {
       }
     }
     for (const tank of this.entities.tanks.values()) {
-      this.renderTank(tank, bounds, renderTick, dt);
+      this.renderTank(tank, dt);
       if (this.DEBUG_MODE) {
         this.debug__showHitbox(ctx, tank);
       }
     }
   }
 
-  private renderTank(tank: Tank, bounds: Rect | null, renderTick: number, dt: number) {
+  private renderTank(tank: Tank, dt: number) {
     const tankDef = this.defsById.get(tank.kindId);
-    if (tankDef) tank.render(this.canvas, tankDef, bounds, renderTick, dt);
+    if (tankDef) tank.render(this.canvas, tankDef, dt);
     else console.warn('No tank def');
   }
 
@@ -323,12 +343,15 @@ export class Renderer {
     renderTick: number,
     dt: number
   ): void {
+    for (const tank of this.entities.tanks.values()) tank.animate(renderTick, dt, bounds);
+
     this.clear();
     this.grid();
     if (bounds) this.worldBounds(bounds);
     this.teamBases();
     this.light(player.getTank(), dt);
     this.glow();
+    this.aimLine(player.getTank());
     this.entity(bounds, renderTick, dt);
     this.deathEffects();
     this.shade();
@@ -349,8 +372,8 @@ export class Renderer {
     };
     this.fps += ((dt > 0 ? 1 / dt : 0) - this.fps) * 0.1;
 
-    const defOf = (mid: number) => this.defsById.get(mid);
-    const def = defOf(localTank.kindId);
+    const defOf = (mid: number) => this.defOf(mid);
+    const def = this.defOf(localTank.kindId);
     this.gameStats.render(this.canvas, {
       net,
       counts,
@@ -377,6 +400,7 @@ export class Renderer {
 export type {Canvas};
 
 export interface NetStats {
+  region: string;
   latency: number;
   avgPacketSize: number;
   bytesPerSec: number;

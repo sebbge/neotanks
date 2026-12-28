@@ -15,10 +15,10 @@ export class LeaderArrow {
   private angle: number | null = null;
 
   public render(canvas: Canvas, tank: Tank, dt: number): void {
-    const {width, height} = canvas.getDimensions();
-    const camera = canvas.camera;
-    const origin = camera.worldToScreen(tank.pos);
-    const leader = tank.leader ? camera.worldToScreen(tank.leader) : null;
+    const {camera, hud} = canvas;
+    const {width, height} = hud;
+    const origin = hud.from(camera.worldToScreen(tank.pos));
+    const leader = tank.leader ? hud.from(camera.worldToScreen(tank.leader)) : null;
 
     const offscreen =
       leader !== null &&
@@ -48,7 +48,7 @@ export class LeaderArrow {
 
     const ctx = canvas.getCtx();
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    hud.begin();
     ctx.globalAlpha = this.alpha * MAX_ALPHA;
     ctx.translate(origin.x + dx * reach, origin.y + dy * reach);
     ctx.rotate(this.angle);

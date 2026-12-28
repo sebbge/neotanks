@@ -54,7 +54,7 @@ export class GameStats {
   public render(canvas: Canvas, info: GameInfo): void {
     if (!this.visible) return;
     const ctx = canvas.getCtx();
-    const {latency, avgPacketSize, bytesPerSec, tps} = info.net;
+    const {region, latency, avgPacketSize, bytesPerSec, tps} = info.net;
     const palette = Theme.palette;
     let y = 18;
 
@@ -80,9 +80,9 @@ export class GameStats {
     };
 
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    canvas.hud.begin();
 
-    line('Region: Local');
+    line(`Region: ${region}`);
     line(`Mode: ${info.mode}`);
     line(`Players: ${info.players}`);
 

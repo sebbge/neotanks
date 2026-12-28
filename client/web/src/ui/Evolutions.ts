@@ -1,7 +1,6 @@
 import type {Controller} from '@/controller';
 import type {Protocol} from '@/controller/Protocol';
 import type {Canvas} from '@/world/render';
-import type {Inputs} from '@/player';
 
 import {Tank} from '@/world/entity';
 
@@ -11,7 +10,6 @@ export class EvolutionUI {
   private size = 76;
   private gap = 8;
   private margin = 16;
-  private radius = 10;
   private headerH = 24;
 
   private progress = 0;
@@ -22,21 +20,12 @@ export class EvolutionUI {
   private shown: number[] = [];
   private shownKey = '';
   private hoverAnim: number[] = [];
-  private hovered = -1;
   private reachCache = new Map<number, number>();
 
-  constructor(
-    private controller: Controller,
-    private inputs: Inputs
-  ) {}
-
-  public capturesPointer(): boolean {
-    return this.hovered !== -1;
-  }
+  constructor(private controller: Controller) {}
 
   public render(canvas: Canvas, tank: Tank, defs: Protocol.Defs, dt: number) {
     canvas.getElement().style.cursor = 'crosshair';
-    this.hovered = -1;
 
     const currentDef = defs.tanks.find((t) => t.mId === tank.kindId);
     const available = currentDef ? currentDef.to.filter((e) => tank.level >= e.level).map((e) => e.mId) : [];
@@ -57,35 +46,38 @@ export class EvolutionUI {
 
     if (this.progress === 0 || this.shown.length === 0) return;
 
+    const {hud} = canvas;
+    const {width, height, touch} = hud;
     const {size, gap} = this;
-    const cols = Math.ceil(Math.sqrt(this.shown.length));
+    const cols = touch ? this.shown.length : Math.ceil(Math.sqrt(this.shown.length));
     const rows = Math.ceil(this.shown.length / cols);
     const gridW = cols * size + (cols - 1) * gap;
     const gridH = rows * size + (rows - 1) * gap;
 
-    const {height} = canvas.getDimensions();
-    const startX = this.margin - (1 - this.progress) * (this.margin + gridW + 24);
-    const startY = height / 2 - (gridH + this.headerH) / 2 + this.headerH;
+    const hidden = 1 - this.progress;
+    const startX = touch ? (width - gridW) / 2 : this.margin - hidden * (this.margin + gridW + 24);
+    const startY = touch
+      ? this.margin - hidden * (this.margin + gridH + this.headerH)
+      : height / 2 - (gridH + this.headerH) / 2 + this.headerH;
     const interactive = active && this.progress > 0.9;
 
     const ctx = canvas.getCtx();
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    hud.begin();
 
     canvas.drawText(
       ctx,
       'Evolve',
-      startX + 2,
-      startY - this.headerH / 2,
+      touch ? width / 2 : startX + 2,
+      touch ? startY + gridH + this.headerH / 2 + 4 : startY - this.headerH / 2,
       16,
       4,
-      {fontFamily: 'Fredoka, Arial', fontWeight: 'bold', textAlign: 'left'},
+      {fontFamily: 'Fredoka, Arial', fontWeight: 'bold', textAlign: touch ? 'center' : 'left'},
       '#FFD780',
       '#000'
     );
 
-    const mx = this.inputs.mousePos.x;
-    const my = this.inputs.mousePos.y;
+    if (touch && interactive) hud.spot(startX, startY, gridW, gridH);
     const hoverSmoothing = Math.min(1, 14 * dt);
 
     this.shown.forEach((mId, index) => {
@@ -95,21 +87,11 @@ export class EvolutionUI {
       const x = startX + (index % cols) * (size + gap);
       const y = startY + Math.floor(index / cols) * (size + gap);
 
-      const hover = interactive && mx >= x && mx <= x + size && my >= y && my <= y + size;
-      if (hover) {
-        this.hovered = index;
-        canvas.getElement().style.cursor = 'pointer';
-        if (this.inputs.leftClick) {
-          this.controller.evolve(mId);
-          this.inputs.leftClick = false;
-        }
-      }
+      const hover = interactive && hud.spot(x, y, size, size, () => this.controller.evolve(mId));
 
       const h = (this.hoverAnim[index] ?? 0) + ((hover ? 1 : 0) - (this.hoverAnim[index] ?? 0)) * hoverSmoothing;
       this.hoverAnim[index] = h;
 
-      const baseColor = CARD_COLORS[index % CARD_COLORS.length]!;
-      const color = canvas.blendTo(baseColor, '#ffffff', h * 0.3);
       const scale = 1 + h * 0.06;
       const cx = x + size / 2;
       const cy = y + size / 2;
@@ -119,21 +101,7 @@ export class EvolutionUI {
       ctx.scale(scale, scale);
 
       const half = size / 2;
-      canvas.roundRect(ctx, -half, -half, size, size, this.radius);
-      ctx.fillStyle = color;
-      ctx.fill();
-
-      ctx.save();
-      canvas.roundRect(ctx, -half, -half, size, size, this.radius);
-      ctx.clip();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-      ctx.fillRect(-half, -half, size, size * 0.45);
-      ctx.restore();
-
-      ctx.strokeStyle = canvas.darkenColor(baseColor, 0.6);
-      ctx.lineWidth = 3;
-      canvas.roundRect(ctx, -half, -half, size, size, this.radius);
-      ctx.stroke();
+      canvas.card(ctx, -half, -half, size, CARD_COLORS[index % CARD_COLORS.length]!, h * 0.3);
 
       const tankRadius = Math.min(size * 0.24, (half - 8) / this.getReach(evoDef));
       ctx.lineWidth = 2;

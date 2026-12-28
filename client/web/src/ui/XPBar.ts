@@ -1,5 +1,8 @@
 import type {Canvas} from '@/world/render';
 import {Tank} from '@/world/entity';
+import {Minimap} from './Minimap';
+
+const TOUCH_GAP = 8;
 
 type XPBarPhase = 'normal' | 'fill' | 'reset' | 'progress';
 export class XPBar {
@@ -20,14 +23,15 @@ export class XPBar {
 
   public render(canvas: Canvas, tank: Tank, dt: number): void {
     const ctx = canvas.getCtx();
-    const canvasD = canvas.getDimensions();
-    const barWidth = 320;
+    const {width, height, touch} = canvas.hud;
+    const map = Minimap.area(canvas.hud);
+    const barWidth = touch ? map.w : 320;
     const barHeight = 22;
     const radius = barHeight / 2;
 
-    const centerX = canvasD.width / 2;
-    const left = centerX - barWidth / 2;
-    const y = canvasD.height - 52;
+    const left = touch ? map.x : (width - barWidth) / 2;
+    const centerX = left + barWidth / 2;
+    const y = touch ? map.y - TOUCH_GAP - barHeight : height - 52;
 
     const xpCurrentLevel = this.xpPerLevel[tank.level - 1] ?? 0;
     const xpNextLevel = this.xpPerLevel[tank.level] ?? xpCurrentLevel;
@@ -77,6 +81,9 @@ export class XPBar {
     const clamped = Math.max(0, Math.min(1, this.percent));
 
     ctx.save();
+    canvas.hud.begin();
+
+    ctx.save();
     canvas.roundRect(ctx, left - 1, y - 1, barWidth + 2, barHeight + 2, radius + 1);
     ctx.clip();
 
@@ -98,5 +105,6 @@ export class XPBar {
     canvas.drawText(ctx, `Level ${this.level}`, centerX, y + barHeight / 2, 14, 3, {
       fontFamily: 'Fredoka, Arial',
     });
+    ctx.restore();
   }
 }

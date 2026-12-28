@@ -13,6 +13,7 @@ import {outline} from './outline';
 const RECOIL_RETURN_SECS = 0.3;
 const ANGLE_SMOOTHING = 24;
 const NAME_SIZE = 0.48;
+const TOUCH_NAME_SIZE = 14;
 const NAME_OUTLINE = 0.16;
 const CANNON_FILL = '#999999';
 const CANNON_STROKE = '#777777';
@@ -102,7 +103,7 @@ export class Tank extends NetEntity {
     this.team = paint.kind === 'team' ? paint.team : null;
   }
 
-  private animate(renderTick: number, dt: number, bounds: Rect | null) {
+  public animate(renderTick: number, dt: number, bounds: Rect | null) {
     this.advance(renderTick, dt);
     if (bounds) {
       const clamped = bounds.clampCircle(this.pos, this.radius);
@@ -197,6 +198,10 @@ export class Tank extends NetEntity {
     ctx.restore();
   }
 
+  public static hasDrones(def: Protocol.TankDef | undefined): boolean {
+    return def?.tags.includes('drones') ?? false;
+  }
+
   public static reach(def: Protocol.TankDef): number {
     let reach = 1;
     const extend = (origin: {x: number; y: number}, poly: Protocol.IPoly) => {
@@ -253,15 +258,13 @@ export class Tank extends NetEntity {
     else outline(ctx, 0, 0, radius, bbox.sides, bbox.angle, bbox.star);
   }
 
-  public render(canvas: Canvas, def: Protocol.TankDef, bounds: Rect | null, renderTick: number, dt: number) {
+  public render(canvas: Canvas, def: Protocol.TankDef, dt: number) {
     const ctx = canvas.getCtx();
     ctx.lineWidth = canvas.camera.lineWidth();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
     this.healthBar.update(dt, this.health, this.maxHealth);
-
-    this.animate(renderTick, dt, bounds);
 
     const screen = canvas.camera.worldToScreen(this.pos);
     const screenRadius = this.radius * canvas.camera.getScale();
@@ -298,7 +301,8 @@ export class Tank extends NetEntity {
       );
     }
 
-    const nameSize = screenRadius * NAME_SIZE;
+    const smallest = canvas.hud.touch ? TOUCH_NAME_SIZE * canvas.hud.scale : 0;
+    const nameSize = Math.max(screenRadius * NAME_SIZE, smallest);
     canvas.drawText(ctx, this.name, screen.x, screen.y - screenRadius - nameSize, nameSize, nameSize * NAME_OUTLINE, {
       fontWeight: 'normal',
       fontFamily: 'Fredoka, Arial',

@@ -1,28 +1,37 @@
 import type {Canvas} from '@/world/render';
+import type {Hud} from '@/world/render/canvas/hud';
 import type {Rect} from '@/types';
 import {Tank, type Bullet} from '@/world/entity';
 import type {Protocol} from '@/controller/Protocol';
 import {REGEN, healthColor, teamColor} from '@/world/palette';
 import {Theme} from '@/theme';
 
+const SIZE = 175;
+const MARGIN = 14;
+const TOUCH_TOP = 44;
+const PADDING = 2;
+const RADIUS = 10;
+const MAP_SIZE = SIZE - PADDING * 2;
 const ICON_RADIUS = 4;
 const SHOT_RADIUS = 2;
 const FOOTER_H = 22;
 const FOOTER_GAP = 4;
 const FOOTER_OUTLINE = '#555';
+const HEIGHT = PADDING + MAP_SIZE + FOOTER_GAP + FOOTER_H;
 const GLOW = 0.3;
 const PULSE_SECS = 0.9;
 const SMOOTHING = 10;
 
 export class Minimap {
-  private readonly size = 175;
-  private readonly margin = 14;
-  private readonly padding = 2;
-  private readonly radius = 10;
-
   private clock = 0;
   private health = 1;
   private regenLeft = 0;
+
+  public static area({touch, width, height}: Hud): {x: number; y: number; w: number; h: number} {
+    const x = touch ? MARGIN : width - SIZE - MARGIN;
+    const y = touch ? TOUCH_TOP : height - HEIGHT - MARGIN;
+    return {x, y, w: SIZE, h: HEIGHT};
+  }
 
   public render(
     canvas: Canvas,
@@ -35,47 +44,45 @@ export class Minimap {
     dt: number
   ): void {
     const ctx = canvas.getCtx();
-    const dim = canvas.getDimensions();
+    const {hud} = canvas;
 
-    const mapSize = this.size - this.padding * 2;
-    const height = this.padding + mapSize + FOOTER_GAP + FOOTER_H;
-    const outerX = dim.width - this.size - this.margin;
-    const outerY = dim.height - height - this.margin;
+    const {x: outerX, y: outerY} = Minimap.area(hud);
 
     ctx.save();
+    hud.begin();
 
     // bg
     ctx.fillStyle = Theme.palette.minimap;
-    canvas.roundRect(ctx, outerX, outerY, this.size, height, this.radius);
+    canvas.roundRect(ctx, outerX, outerY, SIZE, HEIGHT, RADIUS);
     ctx.fill();
 
     // border
     ctx.strokeStyle = '#555';
     ctx.lineWidth = 2.5;
-    canvas.roundRect(ctx, outerX, outerY, this.size, height, this.radius);
+    canvas.roundRect(ctx, outerX, outerY, SIZE, HEIGHT, RADIUS);
     ctx.stroke();
 
-    const mapX = outerX + this.padding;
-    const mapY = outerY + this.padding;
-    const footerTop = mapY + mapSize + FOOTER_GAP / 2;
+    const mapX = outerX + PADDING;
+    const mapY = outerY + PADDING;
+    const footerTop = mapY + MAP_SIZE + FOOTER_GAP / 2;
     ctx.save();
-    canvas.roundRect(ctx, outerX, outerY, this.size, height, this.radius);
+    canvas.roundRect(ctx, outerX, outerY, SIZE, HEIGHT, RADIUS);
     ctx.clip();
     ctx.fillStyle = FOOTER_OUTLINE;
-    ctx.fillRect(outerX, footerTop, this.size, outerY + height - footerTop);
-    const pieceTop = mapY + mapSize + FOOTER_GAP;
-    this.footer(canvas, tank, regenDelay, dt, outerX, pieceTop, this.size, outerY + height - pieceTop);
+    ctx.fillRect(outerX, footerTop, SIZE, outerY + HEIGHT - footerTop);
+    const pieceTop = mapY + MAP_SIZE + FOOTER_GAP;
+    this.footer(canvas, tank, regenDelay, dt, outerX, pieceTop, SIZE, outerY + HEIGHT - pieceTop);
     ctx.restore();
 
     ctx.strokeStyle = '#555';
     ctx.lineWidth = 2.5;
-    canvas.roundRect(ctx, outerX, outerY, this.size, height, this.radius);
+    canvas.roundRect(ctx, outerX, outerY, SIZE, HEIGHT, RADIUS);
     ctx.stroke();
 
     const worldW = bounds.max.x - bounds.min.x;
     const worldH = bounds.max.y - bounds.min.y;
-    const toMapX = (wx: number) => mapX + ((wx - bounds.min.x) / worldW) * mapSize;
-    const toMapY = (wy: number) => mapY + ((wy - bounds.min.y) / worldH) * mapSize;
+    const toMapX = (wx: number) => mapX + ((wx - bounds.min.x) / worldW) * MAP_SIZE;
+    const toMapY = (wy: number) => mapY + ((wy - bounds.min.y) / worldH) * MAP_SIZE;
 
     ctx.save();
     ctx.globalAlpha = 0.3;
@@ -97,7 +104,7 @@ export class Minimap {
     ctx.strokeStyle = canvas.darkenColor(tank.color);
     ctx.lineWidth = 1;
     for (const shot of shots) dot(toMapX(shot.pos.x), toMapY(shot.pos.y));
-    for (const [x, y] of tank.radar) dot(mapX + x * mapSize, mapY + y * mapSize);
+    for (const [x, y] of tank.radar) dot(mapX + x * MAP_SIZE, mapY + y * MAP_SIZE);
 
     if (def) {
       ctx.lineWidth = 1.2;

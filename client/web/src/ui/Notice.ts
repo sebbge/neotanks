@@ -6,6 +6,7 @@ const FADE = 0.4;
 const FADE_IN = 0.2;
 const MAX_LINES = 5;
 const TOP = 90;
+const TOUCH_TOP = 150;
 const SPACING = 30;
 
 interface Line {
@@ -34,14 +35,15 @@ export class Notice {
     if (this.lines.length === 0) return;
 
     const ctx = canvas.getCtx();
-    const {width} = canvas.getDimensions();
+    const {width, touch} = canvas.hud;
+    const top = touch ? TOUCH_TOP : TOP;
 
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    canvas.hud.begin();
     this.lines.forEach((line, i) => {
       const fadeOut = line.duration < 0 ? 1 : (line.duration - line.age) / FADE;
       ctx.globalAlpha = Math.max(0, Math.min(1, fadeOut, line.age / FADE_IN));
-      canvas.drawText(ctx, line.text, width / 2, TOP + i * SPACING, 22, 5, FONT, line.color, '#333');
+      canvas.drawText(ctx, line.text, width / 2, top + i * SPACING, 22, 5, FONT, line.color, '#333');
     });
     ctx.restore();
   }

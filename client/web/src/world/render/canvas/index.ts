@@ -1,14 +1,20 @@
 import {Camera} from './camera';
+import {Hud} from './hud';
+import {Screen} from './screen';
 import {Theme} from '@/theme';
 export class Canvas {
   private canvas: HTMLCanvasElement;
+  public screen: Screen;
   public camera: Camera;
+  public hud: Hud;
   private ctx: CanvasRenderingContext2D;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.camera = new Camera(this.canvas);
+    this.screen = new Screen(this.canvas);
+    this.camera = new Camera(this.screen);
     this.ctx = canvas.getContext('2d')!;
+    this.hud = new Hud(this.canvas, this.ctx, this.screen);
     this.ctx.lineJoin = 'round';
     this.ctx.lineCap = 'round';
   }
@@ -30,6 +36,7 @@ export class Canvas {
     this.ctx.globalAlpha = 1;
     this.ctx.globalCompositeOperation = 'source-over';
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.hud.clear();
   }
 
   private darkCache = new Map<string, string>();
@@ -111,6 +118,22 @@ export class Canvas {
     ctx.arcTo(x, y + h, x, y, r);
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
+  }
+
+  public card(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string, lighten: number = 0) {
+    this.roundRect(ctx, x, y, size, size, 10);
+    ctx.fillStyle = this.blendTo(color, '#ffffff', lighten);
+    ctx.fill();
+
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.fillRect(x, y, size, size * 0.45);
+    ctx.restore();
+
+    ctx.strokeStyle = this.darkenColor(color, 0.6);
+    ctx.lineWidth = 3;
+    ctx.stroke();
   }
 
   public drawText(

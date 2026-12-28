@@ -14,6 +14,7 @@ const ICON_RADIUS = 7;
 const ICON_ANGLE = -Math.PI / 4;
 const BAR_BACKGROUND = '#555';
 const BAR_OUTLINE = '#444';
+const TOUCH_ROWS = 5;
 const SMOOTHING = 8;
 const FADE_SPEED = 4;
 
@@ -46,18 +47,18 @@ export class Leaderboard {
     defOf: (mid: number) => Protocol.TankDef | undefined,
     dt: number
   ): void {
-    this.track(entries);
+    this.track(canvas.hud.touch ? entries.slice(0, TOUCH_ROWS) : entries);
     this.animate(dt);
     if (this.rows.size === 0) return;
 
     const ctx = canvas.getCtx();
-    const {width} = canvas.getDimensions();
+    const {width} = canvas.hud;
     const barX = width - MARGIN - BAR_W;
     const iconX = barX - ICON_W / 2;
     const firstY = MARGIN + TITLE_H;
 
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    canvas.hud.begin();
     canvas.drawText(ctx, 'Leaderboard', barX - ICON_W / 2 + (BAR_W + ICON_W) / 2, MARGIN + TITLE_H / 2, 20, 4, FONT);
 
     for (const row of this.rows.values()) {

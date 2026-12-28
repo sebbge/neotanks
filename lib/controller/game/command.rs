@@ -1,10 +1,11 @@
 use super::BotCommand;
 use super::player::Player;
 use engine::world::{Tweak, WorldCommand};
+use tokio::sync::oneshot;
 
 pub enum ClientInputCommand {
   Connect { player: Player },
-  Disconnect { id: u32 },
+  Disconnect { id: u32, done: oneshot::Sender<()> },
   World(WorldCommand),
   Bots(BotCommand),
 }
